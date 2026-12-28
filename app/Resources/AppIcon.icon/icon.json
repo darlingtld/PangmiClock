@@ -1,0 +1,245 @@
+{
+  "color-space-for-untagged-svg-colors": "display-p3",
+  "fill-specializations": [
+    {
+      "value": {
+        "linear-gradient": [
+          "display-p3:0.13,0.17,0.39,1.0",
+          "display-p3:0.02,0.03,0.08,1.0"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0.0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1.0
+          }
+        }
+      }
+    },
+    {
+      "appearance": "dark",
+      "value": {
+        "linear-gradient": [
+          "display-p3:0.035,0.04,0.10,1.0",
+          "display-p3:0.0,0.0,0.02,1.0"
+        ],
+        "orientation": {
+          "start": {
+            "x": 0.5,
+            "y": 0.0
+          },
+          "stop": {
+            "x": 0.5,
+            "y": 1.0
+          }
+        }
+      }
+    }
+  ],
+  "groups": [
+    {
+      "name": "Hands",
+      "lighting": "individual",
+      "specular-specializations": [
+        {
+          "value": "automatic"
+        },
+        {
+          "appearance": "dark",
+          "value": "inside"
+        }
+      ],
+      "translucency": {
+        "enabled": true,
+        "value": 0.14
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.35,
+        "depth": 0.3
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.55
+      },
+      "layers": [
+        {
+          "name": "Second",
+          "image-name": "second.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.96,1.0"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Hands",
+          "image-name": "hands.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.84,0.95,1.0,1.0"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.96,1.0"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Bodies",
+      "lighting": "individual",
+      "specular": "outside",
+      "translucency": {
+        "enabled": true,
+        "value": 0.12
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.55,
+        "depth": 0.5
+      },
+      "shadow": {
+        "kind": "layer-color",
+        "opacity": 0.5
+      },
+      "layers": [
+        {
+          "name": "Sun",
+          "image-name": "sun_body.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.96,1.0"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Moon",
+          "image-name": "moon.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.72,1.0"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Orbits",
+      "lighting": "combined",
+      "specular": "automatic",
+      "translucency": {
+        "enabled": true,
+        "value": 0.32
+      },
+      "refractivity": {
+        "enabled": true,
+        "strength": 0.4,
+        "depth": 0.38
+      },
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.35
+      },
+      "layers": [
+        {
+          "name": "Orbits",
+          "image-name": "orbits.svg",
+          "glass": true,
+          "fill-specializations": [
+            {
+              "value": "automatic"
+            },
+            {
+              "appearance": "dark",
+              "value": {
+                "solid": "display-p3:0.84,0.95,1.0,1.0"
+              }
+            },
+            {
+              "appearance": "tinted",
+              "value": {
+                "solid": "extended-gray:0.48,1.0"
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "Sky",
+      "lighting": "individual",
+      "specular": "off",
+      "layers": [
+        {
+          "name": "Stars",
+          "image-name": "stars.svg",
+          "glass": false,
+          "opacity": 0.85,
+          "hidden-specializations": [
+            {
+              "value": false
+            },
+            {
+              "appearance": "tinted",
+              "value": true
+            }
+          ]
+        },
+        {
+          "name": "Halo",
+          "image-name": "sun_halo.svg",
+          "glass": false,
+          "hidden-specializations": [
+            {
+              "value": false
+            },
+            {
+              "appearance": "tinted",
+              "value": true
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "supported-platforms": {
+    "squares": [
+      "iOS"
+    ]
+  }
+}

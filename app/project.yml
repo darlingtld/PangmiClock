@@ -22,6 +22,7 @@ targets:
     platform: iOS
     sources:
       - App
+      - path: Resources/AppIcon.icon
       - path: Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
       - path: Resources/Localized
@@ -57,7 +58,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pangmiclock.app
         OPEN_METEO_API_KEY: ""
-        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         # Debug builds (yours, on your own iPad) always have the Observatory Pass. Release builds never do.
         Debug:

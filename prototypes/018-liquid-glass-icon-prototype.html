@@ -1,0 +1,81 @@
+<!doctype html>
+<!-- PROTOTYPE (throwaway), ticket 018: four Liquid Glass icon variants rendered by Apple's ictool.
+     Regenerate renders: python3 prototypes/018-icon/generate.py
+     Open: prototypes/018-liquid-glass-icon-prototype.html?variant=A|B|C|D -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>PangmiClock icon prototype</title>
+<style>
+  :root { color-scheme: dark; font-family: -apple-system, "SF Pro Text", sans-serif; }
+  body { margin: 0; background: #101114; color: #e8e8ea; padding: 28px 28px 110px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.lede { margin: 0 0 22px; color: #9a9ca3; font-size: 13px; }
+  .row { display: flex; gap: 18px; flex-wrap: wrap; align-items: flex-end; margin-bottom: 26px; }
+  figure { margin: 0; text-align: center; }
+  figcaption { font-size: 11px; color: #9a9ca3; margin-top: 6px; }
+  .big img { width: 300px; height: 300px; }
+  .mid img { width: 190px; height: 190px; }
+  .wall { display: flex; gap: 22px; padding: 26px 30px; border-radius: 22px; align-items: center; }
+  .wall.light { background: linear-gradient(135deg, #f3d9c4, #b8c9ea); }
+  .wall.dark { background: linear-gradient(135deg, #1b1d2a, #050608); }
+  .wall.photo { background: radial-gradient(circle at 30% 20%, #f7b267, #f25c54 45%, #3a1c71); }
+  h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .08em; color: #c4a15a; margin: 0 0 10px; }
+  .bar { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); display: flex; gap: 10px;
+         align-items: center; background: #fff; color: #111; padding: 8px 12px; border-radius: 999px;
+         box-shadow: 0 8px 30px rgba(0,0,0,.5); font-size: 14px; font-weight: 600; z-index: 9; }
+  .bar button { border: 0; background: #111; color: #fff; width: 32px; height: 32px; border-radius: 50%; font-size: 16px; cursor: pointer; }
+  .bar span { min-width: 230px; text-align: center; }
+</style>
+</head>
+<body>
+<h1 id="title"></h1>
+<p class="lede">Every image below is Apple's real Liquid Glass renderer (<code>ictool</code>, design generation 27 unless noted) on the variant's <code>AppIcon.icon</code> bundle.</p>
+
+<h2>Showcase, generation 27</h2>
+<div class="row big" id="hero"></div>
+
+<h2>Clear and Tinted (mono) renditions</h2>
+<div class="row mid" id="mono"></div>
+
+<h2>Generation 26 (iOS 26), for comparison</h2>
+<div class="row mid" id="gen26"></div>
+
+<h2>Home Screen scale on three wallpapers (60 pt, 40 pt Spotlight, 29 pt Settings, at true point size)</h2>
+<div class="row" id="walls"></div>
+
+<div class="bar"><button id="prev" aria-label="Previous">&larr;</button><span id="label"></span><button id="next" aria-label="Next">&rarr;</button></div>
+
+<script>
+const VARIANTS = { A: "Observatory Enamel", B: "Smoked Crystal Ring", C: "Sculptural Relief", D: "Celestial Orrery" };
+const keys = Object.keys(VARIANTS);
+const params = new URLSearchParams(location.search);
+let v = keys.includes(params.get("variant")) ? params.get("variant") : "A";
+const src = (stem) => `018-icon/variants/${v}/renders/${stem}.png?${Date.now()}`;
+const fig = (stem, cap, size) => `<figure><img src="${src(stem)}" ${size ? `style="width:${size}px;height:${size}px"` : ""} alt="${cap}"><figcaption>${cap}</figcaption></figure>`;
+
+function render() {
+  document.getElementById("title").textContent = `Variant ${v}: ${VARIANTS[v]}`;
+  document.getElementById("label").textContent = `${v} (${VARIANTS[v]})`;
+  document.getElementById("hero").innerHTML = fig("g27_Default", "Default") + fig("g27_Dark", "Dark");
+  document.getElementById("mono").innerHTML = ["ClearLight", "ClearDark", "TintedLight", "TintedDark"].map((r) => fig(`g27_${r}`, r)).join("");
+  document.getElementById("gen26").innerHTML = fig("g26_Default", "Default, gen 26") + fig("g26_Dark", "Dark, gen 26");
+  const wall = (cls, rend) => `<div class="wall ${cls}">${[60, 40, 29].map((pt) => fig(`g27_${rend}_${pt}pt`, `${pt} pt`, pt)).join("")}</div>`;
+  document.getElementById("walls").innerHTML = wall("light", "Default") + wall("photo", "Default") + wall("dark", "Dark");
+}
+function go(step) {
+  v = keys[(keys.indexOf(v) + step + keys.length) % keys.length];
+  history.replaceState(null, "", `?variant=${v}`);
+  render();
+}
+document.getElementById("prev").onclick = () => go(-1);
+document.getElementById("next").onclick = () => go(1);
+addEventListener("keydown", (e) => {
+  if (e.target.closest("input, textarea, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") go(-1);
+  if (e.key === "ArrowRight") go(1);
+});
+render();
+</script>
+</body>
+</html>
