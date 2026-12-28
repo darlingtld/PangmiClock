@@ -197,6 +197,27 @@ public struct DialRenderer {
         ctx.stroke(minor, with: .color(ink.opacity(0.38)), style: StrokeStyle(lineWidth: R * 0.0028, lineCap: .round))
         ctx.stroke(major, with: .color(ink.opacity(0.85)), style: StrokeStyle(lineWidth: R * 0.0065, lineCap: .round))
 
+        if !mono && look.heat > 0.05 {
+            // One combined blur pass for all 13 glowing batons instead of 13 offscreen passes per frame.
+            ctx.drawLayer { glow in
+                glow.addFilter(.blur(radius: R * 0.012))
+                var hotDouble = Path()
+                for off in [-DialLayout.doubleBatonSpreadDegrees, DialLayout.doubleBatonSpreadDegrees] {
+                    hotDouble.move(to: polar(DialLayout.batonInner, Double(off)))
+                    hotDouble.addLine(to: polar(DialLayout.batonOuter, Double(off)))
+                }
+                glow.stroke(hotDouble, with: .color(ThermalLook.copper.opacity(0.7 * look.heat)),
+                            lineWidth: R * 0.0135 * 1.8)
+                var hotSingle = Path()
+                for h in 1..<12 {
+                    let deg = Double(h) * 30
+                    hotSingle.move(to: polar(DialLayout.batonInner, deg))
+                    hotSingle.addLine(to: polar(DialLayout.batonOuter, deg))
+                }
+                glow.stroke(hotSingle, with: .color(ThermalLook.copper.opacity(0.7 * look.heat)),
+                            lineWidth: R * DialLayout.batonWidth * 1.8)
+            }
+        }
         for h in 0..<12 {
             let deg = Double(h) * 30
             if h == 0 {
@@ -229,12 +250,6 @@ public struct DialRenderer {
         var shadow = line
         shadow = shadow.offsetBy(dx: R * 0.004, dy: R * 0.006)
         ctx.stroke(shadow, with: .color(theme.shadow), lineWidth: width)
-        if look.heat > 0.05 {
-            // Glowing hot.
-            var glow = ctx
-            glow.addFilter(.blur(radius: R * 0.012))
-            glow.stroke(line, with: .color(ThermalLook.copper.opacity(0.7 * look.heat)), lineWidth: width * 1.8)
-        }
         let dark = theme.isDark
         let metal = dark ? [Color(hex: 0xB8C4D4), Color(hex: 0xEDF4FC), Color(hex: 0x8593A6)]
                          : [Color(hex: 0x3C4654), Color(hex: 0x657285), Color(hex: 0x262E3A)]

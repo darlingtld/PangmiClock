@@ -1,0 +1,5 @@
+// Shared signing defaults (public, no personal Team ID).
+// Copy app/LocalSigning.xcconfig.example to app/LocalSigning.xcconfig (gitignored)
+// and set DEVELOPMENT_TEAM there, or select your Team in Xcode Signing & Capabilities.
+DEVELOPMENT_TEAM =
+#include? "LocalSigning.xcconfig"

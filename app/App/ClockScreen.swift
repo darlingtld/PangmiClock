@@ -6,6 +6,7 @@ import UIKit
 /// The full-screen timepiece (spec §6).
 struct ClockScreen: View {
     @Environment(ClockModel.self) private var model
+    @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var hSize
     @State private var clock = FrameClock()
@@ -62,6 +63,7 @@ struct ClockScreen: View {
                     openMeteoAttribution
                         .opacity(chromeVisible ? 1 : 0)
                         .allowsHitTesting(chromeVisible)
+                        .accessibilityHidden(!chromeVisible)
                         .animation(.easeInOut(duration: 0.4), value: chromeVisible)
                         .padding(.bottom, 20)
                 }
@@ -90,7 +92,8 @@ struct ClockScreen: View {
             revealChrome()
             model.places.requestLocation()
         }
-        .onChange(of: reduceMotion) { clock.reduceMotion = reduceMotion }
+        .onChange(of: scenePhase, initial: true) { clock.isActive = (scenePhase == .active) }
+        .onChange(of: reduceMotion, initial: true) { clock.reduceMotion = reduceMotion }
         .onChange(of: model.batteryThrottle, initial: true) { clock.batteryThrottle = model.batteryThrottle }
         .onChange(of: model.places.active.locationKey) {
             Task { await model.refreshWeather(isTravelMove: model.places.active.id == nil) }
@@ -186,33 +189,45 @@ struct ClockScreen: View {
     private func dial(_ frame: DialFrame, size: CGSize) -> some View {
         let side = min(size.width, size.height) * 0.99
         let dialR = DialRenderer.dialRadius(in: CGSize(width: side, height: side), surface: .app)
+        let doubleTap = SpatialTapGesture(count: 2, coordinateSpace: .local).onEnded { _ in
+            if model.isPreview {
+                model.returnToLive()
+            } else {
+                model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+            }
+        }
+        let singleTap = SpatialTapGesture(count: 1, coordinateSpace: .local).onEnded { value in
+            let location = value.location
+            if !model.isPreview, model.settings.companionsEnabled, clock.motion == .live {
+                let local = CGPoint(x: location.x - (size.width - side) / 2,
+                                    y: location.y - (size.height - side) / 2)
+                let hit = DialRenderer.keeperHitTarget(in: CGSize(width: side, height: side), frame: frame)
+                if hypot(local.x - hit.center.x, local.y - hit.center.y) <= hit.radius {
+                    model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+                    return
+                }
+                if DialRenderer.isInsideMinuteTipHitTarget(local, in: CGSize(width: side, height: side), frame: frame) {
+                    model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+                    return
+                }
+            }
+            revealChrome()
+        }
+        let lang = model.settings.language
         return DialCanvas(frame: frame)
             .frame(width: side, height: side)
             .frame(width: size.width, height: size.height)
             .contentShape(Circle().inset(by: (min(size.width, size.height) - side) / 2))
             .gesture(rehautDrag(center: CGPoint(x: size.width / 2, y: size.height / 2), radius: dialR))
-            .onTapGesture(count: 2) {
-                if model.isPreview {
-                    model.returnToLive()
-                } else {
-                    model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
-                }
+            .gesture(doubleTap.exclusively(before: singleTap))
+            .accessibilityAction(named: actionLabel(.pokeKeeper, lang)) {
+                model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
             }
-            .onTapGesture(coordinateSpace: .local) { location in
-                if !model.isPreview, model.settings.companionsEnabled, clock.motion == .live {
-                    let local = CGPoint(x: location.x - (size.width - side) / 2,
-                                        y: location.y - (size.height - side) / 2)
-                    let hit = DialRenderer.keeperHitTarget(in: CGSize(width: side, height: side), frame: frame)
-                    if hypot(local.x - hit.center.x, local.y - hit.center.y) <= hit.radius {
-                        model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
-                        return
-                    }
-                    if DialRenderer.isInsideMinuteTipHitTarget(local, in: CGSize(width: side, height: side), frame: frame) {
-                        model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
-                        return
-                    }
-                }
-                revealChrome()
+            .accessibilityAction(named: actionLabel(.pokeMinute, lang)) {
+                model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+            }
+            .accessibilityAction(named: actionLabel(.rerollSecond, lang)) {
+                model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
             }
             .onScrollGesture { model.scrub(by: $0 * 60) }
             .sensoryFeedback(.selection, trigger: Int(model.scrubOffset / 900))
@@ -253,13 +268,15 @@ struct ClockScreen: View {
     private func chrome(_ frame: DialFrame, layout: Layout, wideChrome: Bool) -> some View {
         let isOpen = supportsMargin ? marginVisible : showTelemetry
         let icon = supportsMargin ? "sidebar.trailing" : (isOpen ? "info.circle.fill" : "info.circle")
+        let lang = model.settings.language
+        let fallbackPlace = currentLocationLabel(lang)
         return HStack(alignment: .center, spacing: 14) {
             Menu {
                 ForEach(model.places.all, id: \.self) { p in
-                    Button(p.id == nil ? "\(p.name.isEmpty ? "Current Location" : p.name) ⌖" : p.name) { model.places.select(p) }
+                    Button(p.id == nil ? "\(p.name.isEmpty ? fallbackPlace : p.name) ⌖" : p.name) { model.places.select(p) }
                 }
             } label: {
-                Label(model.places.active.name.isEmpty ? "Current Location" : model.places.active.name,
+                Label(model.places.active.name.isEmpty ? fallbackPlace : model.places.active.name,
                       systemImage: model.places.active.id == nil ? "location.fill" : "mappin")
                     .font(.subheadline.weight(.medium))
             }
@@ -269,18 +286,18 @@ struct ClockScreen: View {
                 Spacer()
             }
             Button { toggleTelemetry() } label: {
-                Label(detailsLabel(model.settings.language), systemImage: icon)
+                Label(detailsLabel(lang), systemImage: icon)
                     .font(.subheadline.weight(.medium))
                     .padding(.horizontal, 12)
                     .padding(.vertical, 6)
                     .background(Capsule().fill(.white.opacity(isOpen ? 0.22 : 0.10)))
             }
-            .accessibilityLabel(detailsAccessibilityLabel(open: isOpen, language: model.settings.language))
+            .accessibilityLabel(detailsAccessibilityLabel(open: isOpen, language: lang))
             Button {
                 revealChrome()
                 showSettings = true
             } label: { Image(systemName: "gearshape") }
-                .accessibilityLabel("Settings")
+                .accessibilityLabel(settingsLabel(lang))
         }
         .font(.title3)
         .padding(.horizontal, 28)
@@ -288,6 +305,7 @@ struct ClockScreen: View {
         .foregroundStyle(.white.opacity(0.85))
         .opacity(chromeVisible ? 1 : 0)
         .allowsHitTesting(chromeVisible)
+        .accessibilityHidden(!chromeVisible)
         .animation(.easeInOut(duration: 0.4), value: chromeVisible)
     }
 
@@ -316,14 +334,56 @@ struct ClockScreen: View {
         }
     }
 
+    private enum DialAccessibilityAction { case pokeKeeper, pokeMinute, rerollSecond }
+
+    private func actionLabel(_ action: DialAccessibilityAction, _ language: DialLanguage) -> String {
+        switch (action, language) {
+        case (.pokeKeeper, .english): "Interact with Temperature Keeper"
+        case (.pokeKeeper, .simplifiedChinese): "轻点温守小人"
+        case (.pokeKeeper, .traditionalChinese): "輕點溫守小人"
+        case (.pokeMinute, .english): "Preview Minute-Hand Mover"
+        case (.pokeMinute, .simplifiedChinese): "预览分针推手"
+        case (.pokeMinute, .traditionalChinese): "預覽分針推手"
+        case (.rerollSecond, .english): "Switch Second-Hand Actor"
+        case (.rerollSecond, .simplifiedChinese): "切换秒针主角"
+        case (.rerollSecond, .traditionalChinese): "切換秒針主角"
+        }
+    }
+
+    private func currentLocationLabel(_ language: DialLanguage) -> String {
+        switch language {
+        case .english: "Current Location"
+        case .simplifiedChinese: "当前位置"
+        case .traditionalChinese: "目前位置"
+        }
+    }
+
+    private func settingsLabel(_ language: DialLanguage) -> String {
+        switch language {
+        case .english: "Settings"
+        case .simplifiedChinese: "设置"
+        case .traditionalChinese: "設定"
+        }
+    }
+
+    private func returnToLiveLabel(_ language: DialLanguage) -> String {
+        switch language {
+        case .english: "Return to Live"
+        case .simplifiedChinese: "返回实时"
+        case .traditionalChinese: "返回即時"
+        }
+    }
+
     private var returnPill: some View {
-        Button { model.returnToLive() } label: {
-            Text("\(offsetLabel) · Return to Live")
+        let title = returnToLiveLabel(model.settings.language)
+        return Button { model.returnToLive() } label: {
+            Text("\(offsetLabel) · \(title)")
                 .font(.footnote.weight(.semibold).monospacedDigit())
                 .padding(.horizontal, 16).padding(.vertical, 9)
                 .background(Capsule().fill(DialTheme.vermilion))
                 .foregroundStyle(.white)
         }
+        .accessibilityLabel(title)
         .padding(.bottom, 24)
     }
 

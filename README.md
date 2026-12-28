@@ -46,7 +46,7 @@ PangmiClock is not on the App Store yet, so you build and install it onto your o
    - Change **Bundle Identifier** to something unique to you (for example `com.<yourname>.pangmiclock.app` and `com.<yourname>.pangmiclock.app.widgets`).
    - If Xcode reports that `group.com.pangmiclock.shared` is unavailable on your team, replace that App Group ID on both targets with `group.com.<yourname>.pangmiclock.shared` and update `SharedStore.appGroup` in `app/Packages/ClockCore/Sources/ClockCore/SharedStore.swift` to match.
 
-   *(Prefer editing one file? Update `DEVELOPMENT_TEAM`, `bundleIdPrefix`, the two bundle IDs, and the App Group in `app/project.yml`, update `SharedStore.appGroup`, then run `cd app && xcodegen generate` before opening Xcode.)*
+   *(Prefer editing config files? Copy `app/LocalSigning.xcconfig.example` to `app/LocalSigning.xcconfig` (gitignored) and set your `DEVELOPMENT_TEAM` there. If you also need custom bundle IDs or a custom App Group, update `app/project.yml` and `SharedStore.appGroup`, then run `cd app && xcodegen generate` before opening Xcode.)*
 
 4. **Prepare your iPhone or iPad**:
    - Connect the device to your Mac by USB and tap **Trust** on the device prompt.

@@ -1,2 +1,6 @@
 "PangmiClock" = "PangmiClock";
 "The dial with the Temperature Keeper." = "The dial with the Temperature Keeper.";
+"Dial" = "Dial";
+"City" = "City";
+"Shows the observatory dial for a city." = "Shows the observatory dial for a city.";
+"Current Location" = "Current Location";

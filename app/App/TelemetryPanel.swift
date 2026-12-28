@@ -32,7 +32,8 @@ struct TelemetryPanel: View, Equatable {
     nonisolated static func == (lhs: TelemetryPanel, rhs: TelemetryPanel) -> Bool {
         lhs.date == rhs.date && lhs.place == rhs.place && lhs.language == rhs.language
             && lhs.boundary == rhs.boundary && lhs.snapshot == rhs.snapshot && lhs.archive == rhs.archive
-            && lhs.passActive == rhs.passActive && lhs.activeActor == rhs.activeActor && lhs.layout == rhs.layout
+            && lhs.passActive == rhs.passActive && lhs.activeActor == rhs.activeActor
+            && lhs.activeMinuteMover == rhs.activeMinuteMover && lhs.layout == rhs.layout
     }
 
     struct HourlyStripData {
@@ -241,19 +242,22 @@ struct TelemetryPanel: View, Equatable {
         let col = ThermalBand(feelsLike: h.apparentTemperature).color(dark: true)
         return VStack(spacing: 4) {
             Text(hourLabel(h.time))
-                .font(.system(size: 10.5, weight: .medium))
+                .font(.caption2.weight(.medium))
                 .foregroundStyle(.white.opacity(0.62))
                 .monospacedDigit()
                 .lineLimit(1)
+                .minimumScaleFactor(0.75)
             Image(systemName: conditionSymbol(h.category))
-                .font(.system(size: 12))
+                .font(.caption)
                 .symbolRenderingMode(.multicolor)
-                .frame(height: 15)
+                .frame(minHeight: 15)
             Text(!isRecorded && h.precipitationProbability >= 30 ? "\(Int(h.precipitationProbability.rounded()))%" : " ")
-                .font(.system(size: 9.5, weight: .medium))
+                .font(.caption2.weight(.medium))
                 .foregroundStyle(DialTheme.cobalt)
                 .monospacedDigit()
-                .frame(height: 11)
+                .lineLimit(1)
+                .minimumScaleFactor(0.75)
+                .frame(minHeight: 12)
             ZStack(alignment: .bottom) {
                 Capsule().fill(.white.opacity(0.08)).frame(width: 5, height: 24)
                 Capsule().fill(col).frame(width: 5, height: max(5, 24 * fillFrac))

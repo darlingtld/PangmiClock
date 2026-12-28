@@ -1,5 +1,6 @@
 import ClockCore
 import Foundation
+import os
 import SwiftUI
 
 // MARK: Minute-Hand Movers Domain Model & Director (spec §2.4)
@@ -134,16 +135,44 @@ public enum MinuteMoverDirector {
         return nil
     }
 
+    private struct MoverCacheKey: Hashable {
+        let targetEpochMinute: Int
+        let seed: UInt64
+        let anchor: Int?
+        let night: Bool
+        let sunLow: Bool
+        let offline: Bool
+        let category: WeatherCategory?
+        let feelsCold: Bool
+        let feelsFreezing: Bool
+        let windMid: Bool
+        let windHigh: Bool
+        let moonExtreme: Bool
+        let season: DialSeason
+        let hasFestival: Bool
+        let handStyle: HandStyle
+    }
+
+    private static let moverCache = OSAllocatedUnfairLock<[MoverCacheKey: MinuteHandMover]>(initialState: [:])
+
     /// Context-eligible movers and their positive weights for `frame` at civil minute `minuteOfHour`.
     public static func eligibleWeights(for frame: DialFrame, minuteOfHour: Int) -> [(MinuteHandMover, Double)] {
+        eligibleWeights(
+            for: frame,
+            minuteOfHour: minuteOfHour,
+            season: DialSeason.at(frame.date),
+            hasFestival: DialFestival.at(frame.date, timeZone: frame.timeZone) != nil
+        )
+    }
+
+    private static func eligibleWeights(for frame: DialFrame, minuteOfHour: Int,
+                                        season: DialSeason, hasFestival: Bool) -> [(MinuteHandMover, Double)] {
         let night = frame.isNight
         let wx = frame.weather
         let offline = wx.freshness == .unavailable
         let cat = offline ? nil : wx.category
         let feels = offline ? nil : wx.feelsLike
         let wind = offline ? 0.0 : (wx.windSpeed ?? 0.0)
-        let season = DialSeason.at(frame.date)
-        let festival = DialFestival.at(frame.date, timeZone: frame.timeZone)
         let isQuarter = ((minuteOfHour % 15) + 15) % 15 == 0
 
         var out: [(MinuteHandMover, Double)] = []
@@ -165,7 +194,7 @@ public enum MinuteMoverDirector {
                 out.append((mover, (season == .autumn || season == .winter) ? 2.4 : 1.0))
 
             case .origamiCrane:
-                out.append((mover, festival != nil ? 2.6 : 1.0))
+                out.append((mover, hasFestival ? 2.6 : 1.0))
 
             case .monarchButterfly:
                 guard !night, cat != .snow, cat != .storm else { continue }
@@ -217,26 +246,63 @@ public enum MinuteMoverDirector {
 
     /// Deterministically resolves the mover assigned to `targetEpochMinute` with a 3-minute anti-repeat cooldown.
     public static func mover(forEpochMinute targetEpochMinute: Int, frame: DialFrame) -> MinuteHandMover {
+        let season = DialSeason.at(frame.date)
+        let hasFestival = DialFestival.at(frame.date, timeZone: frame.timeZone) != nil
+        let wx = frame.weather
+        let offline = wx.freshness == .unavailable
+        let feels = offline ? nil : wx.feelsLike
+        let wind = offline ? 0.0 : (wx.windSpeed ?? 0.0)
+        let cacheKey = MoverCacheKey(
+            targetEpochMinute: targetEpochMinute,
+            seed: frame.castSeed,
+            anchor: frame.castAnchorMinute,
+            night: frame.isNight,
+            sunLow: frame.sky.sunAltitude <= -6,
+            offline: offline,
+            category: offline ? nil : wx.category,
+            feelsCold: (feels ?? 15) < 2,
+            feelsFreezing: (feels ?? 15) <= 2,
+            windMid: wind >= 12,
+            windHigh: wind >= 15,
+            moonExtreme: frame.sky.moonIllumination >= 0.9 || frame.sky.moonIllumination <= 0.1,
+            season: season,
+            hasFestival: hasFestival,
+            handStyle: frame.handStyle
+        )
+        if let hit = moverCache.withLock({ $0[cacheKey] }) {
+            return hit
+        }
+
         let dayFloor = targetEpochMinute - ((targetEpochMinute % 1440) + 1440) % 1440
         let rawAnchor = frame.castAnchorMinute ?? dayFloor
         let start = max(min(rawAnchor, targetEpochMinute), targetEpochMinute - 24)
         let seed = frame.castSeed ^ seedMask
 
+        // Precompute the two weight tables once (quarter-hour vs ordinary minute) outside the 25-step loop.
+        let ordinaryWeights = eligibleWeights(for: frame, minuteOfHour: 1, season: season, hasFestival: hasFestival)
+        let quarterWeights = eligibleWeights(for: frame, minuteOfHour: 0, season: season, hasFestival: hasFestival)
+
         var recent: [MinuteHandMover] = []
+        recent.reserveCapacity(4)
         var picked: MinuteHandMover = .sparrow
 
         for m in start...targetEpochMinute {
-            let minuteOfHour = ((m % 60) + 60) % 60
-            let all = eligibleWeights(for: frame, minuteOfHour: minuteOfHour)
-            let cooling = Set(recent)
-            let filtered = all.filter { !cooling.contains($0.0) }
+            let isQuarter = ((m % 15) + 15) % 15 == 0
+            let all = isQuarter ? quarterWeights : ordinaryWeights
+            let filtered = all.filter { !recent.contains($0.0) }
             let pool = filtered.isEmpty ? all : filtered
             let r = SecondHandCast.rand01(seed: seed, channel: UInt64(bitPattern: Int64(m)) &* 31 &+ 7)
             picked = weightedPick(pool, r: r)
             recent.append(picked)
             if recent.count > 3 { recent.removeFirst() }
         }
-        return picked
+
+        let result = picked
+        moverCache.withLock { cache in
+            if cache.count >= 64 { cache.removeAll(keepingCapacity: true) }
+            cache[cacheKey] = result
+        }
+        return result
     }
 
     /// Picks a fresh mover for a live minute-tip tap preview, excluding `current`.

@@ -1,2 +1,6 @@
 "PangmiClock" = "胖咪时钟";
 "The dial with the Temperature Keeper." = "带着温度小人的表盘。";
+"Dial" = "表盘";
+"City" = "城市";
+"Shows the observatory dial for a city." = "显示所选城市的天文台表盘。";
+"Current Location" = "当前位置";

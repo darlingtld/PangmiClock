@@ -1,5 +1,6 @@
 import ClockCore
 import Foundation
+import os
 
 /// Which surface is drawing the dial (spec §8).
 public enum DialSurface: Sendable, Equatable {
@@ -158,12 +159,26 @@ public struct DialFrame: Sendable {
     /// Seconds the minute hand takes to settle after it jumps.
     static let settleDuration = 0.9
 
-    /// - Parameter settled: ignore the bounce (used to place the date, which shouldn't jump with it).
-    func handAngles(settled: Bool = false) -> HandAngles {
+    private static let calendarCache = OSAllocatedUnfairLock<[String: Calendar]>(initialState: [:])
+
+    private static func gregorianCalendar(for timeZone: TimeZone) -> Calendar {
+        let id = timeZone.identifier
+        if let cached = calendarCache.withLock({ $0[id] }) { return cached }
         var cal = Calendar(identifier: .gregorian)
         cal.timeZone = timeZone
+        let built = cal
+        calendarCache.withLock { cache in
+            if cache.count >= 32 { cache.removeAll(keepingCapacity: true) }
+            cache[id] = built
+        }
+        return built
+    }
+
+    /// - Parameter settled: ignore the bounce (used to place the date, which shouldn't jump with it).
+    func handAngles(settled: Bool = false) -> HandAngles {
+        let cal = Self.gregorianCalendar(for: timeZone)
         let c = cal.dateComponents([.hour, .minute], from: date)
-        let hour = Double(c.hour! % 12), minute = Double(c.minute!)
+        let hour = Double((c.hour ?? 0) % 12), minute = Double(c.minute ?? 0)
         // Every time-zone offset in use is a whole number of minutes, so UTC seconds are local seconds.
         let intoMinute = date.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
         let animating = !settled && motion == .live && !isPreview && intoMinute < Self.settleDuration
@@ -184,10 +199,9 @@ public struct DialFrame: Sendable {
 
     /// Hour and minute as fractional values in `timeZone`.
     var clock: (hour: Double, minute: Double) {
-        var cal = Calendar(identifier: .gregorian)
-        cal.timeZone = timeZone
+        let cal = Self.gregorianCalendar(for: timeZone)
         let c = cal.dateComponents([.hour, .minute, .second], from: date)
-        let minute = Double(c.minute!) + Double(c.second!) / 60
-        return (Double(c.hour!).truncatingRemainder(dividingBy: 12) + minute / 60, minute)
+        let minute = Double(c.minute ?? 0) + Double(c.second ?? 0) / 60
+        return (Double(c.hour ?? 0).truncatingRemainder(dividingBy: 12) + minute / 60, minute)
     }
 }

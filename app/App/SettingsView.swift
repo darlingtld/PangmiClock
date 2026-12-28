@@ -9,28 +9,40 @@ struct SettingsView: View {
     @Environment(\.openURL) private var openURL
     @State private var search = CitySearch()
 
+    private var lang: DialLanguage { model.settings.language }
+
+    private func tr(_ en: String, _ hans: String, _ hant: String) -> String {
+        switch lang {
+        case .english: en
+        case .simplifiedChinese: hans
+        case .traditionalChinese: hant
+        }
+    }
+
     var body: some View {
         @Bindable var model = model
         NavigationStack {
             Form {
-                Section("Observatory Pass") {
+                Section(tr("Observatory Pass", "观星通行证", "觀星通行證")) {
                     if model.pass.isActive {
-                        Label("Active", systemImage: "checkmark.seal.fill")
+                        Label(tr("Active", "已激活", "已啟用"), systemImage: "checkmark.seal.fill")
                     } else {
                         SubscriptionStoreView(groupID: PassStore.subscriptionGroupID)
                             .frame(minHeight: 280)
-                        Button("Restore Purchases") { Task { try? await AppStore.sync(); await model.pass.refresh() } }
+                        Button(tr("Restore Purchases", "恢复购买", "恢復購買")) {
+                            Task { try? await AppStore.sync(); await model.pass.refresh() }
+                        }
                     }
                 }
-                Section("Cities") {
+                Section(tr("Cities", "城市", "城市")) {
                     Button {
                         model.places.selectCurrentLocation()
                         Task { await model.refreshLocationAndWeather(force: true) }
                     } label: {
                         HStack {
                             VStack(alignment: .leading, spacing: 2) {
-                                Label(currentLocationTitle(model.settings.language), systemImage: "location.fill")
-                                if let sub = currentLocationSubtitle(model.settings.language) {
+                                Label(currentLocationTitle(lang), systemImage: "location.fill")
+                                if let sub = currentLocationSubtitle(lang) {
                                     Text(sub).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
@@ -42,7 +54,7 @@ struct SettingsView: View {
                     }
                     .foregroundStyle(.primary)
                     if model.places.isLocationDenied, let url = URL(string: UIApplication.openSettingsURLString) {
-                        Button(openSettingsLabel(model.settings.language)) { openURL(url) }
+                        Button(openSettingsLabel(lang)) { openURL(url) }
                             .font(.footnote)
                     }
                     ForEach(model.places.saved) { place in
@@ -61,7 +73,7 @@ struct SettingsView: View {
                     }
                     .onDelete { idx in idx.map { model.places.saved[$0] }.forEach(model.places.remove) }
                     if model.places.saved.count < PlaceStore.maxSaved {
-                        TextField("Add a city", text: $search.query)
+                        TextField(tr("Add a city", "添加城市", "新增城市"), text: $search.query)
                         ForEach(search.results, id: \.self) { r in
                             Button("\(r.title) \(r.subtitle)") {
                                 Task {
@@ -72,57 +84,57 @@ struct SettingsView: View {
                         }
                     }
                 }
-                Section("Dial") {
-                    Picker("Language", selection: $model.settings.language) {
+                Section(tr("Dial", "表盘", "錶盤")) {
+                    Picker(tr("Language", "语言", "語言"), selection: $model.settings.language) {
                         Text("English").tag(DialLanguage.english)
                         Text("简体中文").tag(DialLanguage.simplifiedChinese)
                         Text("繁體中文").tag(DialLanguage.traditionalChinese)
                     }
-                    Picker("Hand style", selection: $model.settings.handStyle) {
+                    Picker(tr("Hand style", "指针风格", "指針風格"), selection: $model.settings.handStyle) {
                         ForEach(HandStyle.allCases) { style in
-                            Text(style.name(model.settings.language)).tag(style)
+                            Text(style.name(lang)).tag(style)
                         }
                     }
-                    Toggle("Always Dark", isOn: $model.settings.alwaysDark)
-                    Toggle(companionsLabel(model.settings.language), isOn: $model.settings.companionsEnabled)
+                    Toggle(tr("Always Dark", "深色表盘", "深色錶盤"), isOn: $model.settings.alwaysDark)
+                    Toggle(tr("Dial Companions", "表盘旅伴", "錶盤旅伴"), isOn: $model.settings.companionsEnabled)
                 }
                 Section {
-                    Picker("Keep screen on", selection: $model.settings.keepAwake) {
+                    Picker(tr("Keep screen on", "保持常亮", "保持常亮"), selection: $model.settings.keepAwake) {
                         ForEach(KeepAwake.allCases) { mode in
-                            Text(mode.name(model.settings.language)).tag(mode)
+                            Text(mode.name(lang)).tag(mode)
                         }
                     }
                     .pickerStyle(.segmented)
                 } header: {
-                    Text("Keep Screen On")
+                    Text(tr("Keep Screen On", "屏幕常亮", "螢幕常亮"))
                 } footer: {
                     Text(model.settings.keepAwake == .always
-                         ? "The screen stays on while the clock is open, even on battery. On battery the clock ticks once a second to save power, and it lets the screen sleep below 15% charge."
-                         : "Always keeps the screen on even on battery, for an iPad on a desk or nightstand.")
+                         ? tr("The screen stays on while the clock is open, even on battery. On battery the clock ticks once a second to save power, and it lets the screen sleep below 15% charge.",
+                              "时钟打开时即使使用电池也会保持常亮。未插电时自动降为每秒一跳以省电，电量低于 15% 时允许自动息屏。",
+                              "時鐘開啟時即使使用電池也會保持常亮。未插電時自動降為每秒一跳以省電，電量低於 15% 時允許自動休眠。")
+                         : tr("Always keeps the screen on even on battery, for an iPad on a desk or nightstand.",
+                              "选择「始终」可在未插电时也保持屏幕常亮，适合将 iPad 摆放在桌面或床头。",
+                              "選擇「始終」可在未插電時也保持螢幕常亮，適合將 iPad 擺放在桌面或床頭。"))
                 }
                 Section {
-                    Toggle("Strict Beijing Time", isOn: $model.settings.strictBeijingTime)
-                    Toggle("Zodiac year starts at 立春 Lichun", isOn: $model.settings.lichunYearBoundary)
+                    Toggle(tr("Strict Beijing Time", "严格北京时间", "嚴格北京時間"), isOn: $model.settings.strictBeijingTime)
+                    Toggle(tr("Zodiac year starts at 立春 Lichun", "生肖年以立春为界", "生肖年以立春為界"), isOn: $model.settings.lichunYearBoundary)
                 } header: {
-                    Text("Chinese Calendar")
+                    Text(tr("Chinese Calendar", "农历历法", "農曆曆法"))
                 } footer: {
-                    Text("By default the lunar date follows your local civil day and the zodiac year changes at Lunar New Year (GB/T 33661-2017).")
+                    Text(tr("By default the lunar date follows your local civil day and the zodiac year changes at Lunar New Year (GB/T 33661-2017).",
+                            "默认农历日期跟随当地自然日，生肖年以农历正月初一为界（GB/T 33661-2017）。",
+                            "預設農曆日期跟隨當地自然日，生肖年以農曆正月初一為界（GB/T 33661-2017）。"))
                 }
-                Section("About") {
-                    Link("Weather data by Open-Meteo.com (CC BY 4.0)", destination: URL(string: "https://open-meteo.com/")!)
-                    Link("Astronomy Engine by Don Cross (MIT)", destination: URL(string: "https://github.com/cosinekitty/astronomy")!)
+                Section(tr("About", "关于", "關於")) {
+                    Link(tr("Weather data by Open-Meteo.com (CC BY 4.0)", "天气数据由 Open-Meteo.com 提供（CC BY 4.0）", "天氣資料由 Open-Meteo.com 提供（CC BY 4.0）"),
+                         destination: URL(string: "https://open-meteo.com/")!)
+                    Link(tr("Astronomy Engine by Don Cross (MIT)", "天文算法：Astronomy Engine by Don Cross（MIT）", "天文演算法：Astronomy Engine by Don Cross（MIT）"),
+                         destination: URL(string: "https://github.com/cosinekitty/astronomy")!)
                 }
             }
-            .navigationTitle("Settings")
-            .toolbar { Button("Done") { dismiss() } }
-        }
-    }
-
-    private func companionsLabel(_ language: DialLanguage) -> String {
-        switch language {
-        case .english: "Dial Companions"
-        case .simplifiedChinese: "表盘旅伴"
-        case .traditionalChinese: "錶盤旅伴"
+            .navigationTitle(tr("Settings", "设置", "設定"))
+            .toolbar { Button(tr("Done", "完成", "完成")) { dismiss() } }
         }
     }
 

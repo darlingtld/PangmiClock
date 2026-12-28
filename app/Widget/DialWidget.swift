@@ -9,7 +9,14 @@ import WidgetKit
 struct CityEntity: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "City"
     static let defaultQuery = CityQuery()
-    static let currentLocation = CityEntity(id: "current", name: "Current Location", latitude: 0, longitude: 0, timeZoneID: "")
+    static var currentLocation: CityEntity {
+        let label: String = switch SharedPlaces.settings().language {
+        case .english: "Current Location"
+        case .simplifiedChinese: "当前位置"
+        case .traditionalChinese: "目前位置"
+        }
+        return CityEntity(id: "current", name: label, latitude: 0, longitude: 0, timeZoneID: "")
+    }
 
     var id: String
     var name: String
@@ -82,7 +89,8 @@ struct DialProvider: AppIntentTimelineProvider {
                           reducedAccuracy: place.isReducedAccuracy == true,
                           travelCooldown: isCurrent ? WeatherService.travelFetchCooldown : 0)
         }
-        let start = Calendar.current.dateInterval(of: .minute, for: Date())!.start
+        let now = Date()
+        let start = Calendar.current.dateInterval(of: .minute, for: now)?.start ?? now
         // 1-minute entries for 30 minutes, then 5-minute entries for 2.5 hours: 60 entries (spec §8).
         let offsets = (0..<30).map { Double($0) * 60 } + (0..<30).map { 1800 + Double($0) * 300 }
         let entries = offsets.map { DialEntry(date: start.addingTimeInterval($0), place: place, snapshot: snapshot, settings: settings) }
@@ -308,21 +316,21 @@ struct ExtraLargePanel: View {
                 if let s = snapshot, let h = s.hour(at: frame.date) {
                     let feels = frame.weather.feelsLike ?? h.apparentTemperature
                     GridRow {
-                        cell(zh ? "体感" : "Feels", "\(Int(feels.rounded()))°")
-                        cell(zh ? "湿度" : "Humidity", "\(Int(h.humidity.rounded()))%")
+                        cell(tr("Feels", "体感", "體感"), "\(Int(feels.rounded()))°")
+                        cell(tr("Humidity", "湿度", "濕度"), "\(Int(h.humidity.rounded()))%")
                     }
                     GridRow {
-                        cell(zh ? "风速" : "Wind", "\(Int(h.windSpeed.rounded())) km/h")
-                        cell(zh ? "降水" : "Rain", "\(Int(h.precipitationProbability.rounded()))%")
+                        cell(tr("Wind", "风速", "風速"), "\(Int(h.windSpeed.rounded())) km/h")
+                        cell(tr("Rain", "降水", "降水"), "\(Int(h.precipitationProbability.rounded()))%")
                     }
                 }
                 GridRow {
-                    cell(zh ? "日出" : "Sunrise", time(day.sunrise))
-                    cell(zh ? "日落" : "Sunset", time(day.sunset))
+                    cell(tr("Sunrise", "日出", "日出"), time(day.sunrise))
+                    cell(tr("Sunset", "日落", "日落"), time(day.sunset))
                 }
                 GridRow {
-                    cell(zh ? "月出" : "Moonrise", time(day.moonrise))
-                    cell(zh ? "月相" : "Moon", "\(Int((frame.sky.moonIllumination * 100).rounded()))%")
+                    cell(tr("Moonrise", "月出", "月出"), time(day.moonrise))
+                    cell(tr("Moon", "月相", "月相"), "\(Int((frame.sky.moonIllumination * 100).rounded()))%")
                 }
             }
             Spacer(minLength: 8)
@@ -368,6 +376,14 @@ struct ExtraLargePanel: View {
             }
         }
     }
+    private func tr(_ en: String, _ hans: String, _ hant: String) -> String {
+        switch language {
+        case .english: en
+        case .simplifiedChinese: hans
+        case .traditionalChinese: hant
+        }
+    }
+
     private func cell(_ label: String, _ value: String) -> some View {
         HStack(spacing: 8) {
             Text(label).foregroundStyle(.secondary).frame(minWidth: 56, alignment: .leading)

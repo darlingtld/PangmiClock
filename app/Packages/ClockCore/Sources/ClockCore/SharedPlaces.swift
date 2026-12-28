@@ -1,4 +1,7 @@
 import Foundation
+import os
+
+private let placesLog = Logger(subsystem: "com.pangmiclock", category: "places")
 
 /// Places and display settings shared with widgets through the App Group (spec §8).
 /// The app writes; widgets read.
@@ -109,11 +112,28 @@ public enum SharedPlaces {
     static var defaults: UserDefaults { SharedStore.shared().defaults }
 
     static func read<T: Decodable>(_ key: String) -> T? {
-        defaults.data(forKey: key).flatMap { try? JSONDecoder().decode(T.self, from: $0) }
+        guard let data = defaults.data(forKey: key) else { return nil }
+        do {
+            return try JSONDecoder().decode(T.self, from: data)
+        } catch {
+            placesLog.error("Failed to decode App Group key \(key, privacy: .public): \(String(describing: error), privacy: .private)")
+            if defaults.data(forKey: "\(key).corrupt") == nil {
+                defaults.set(data, forKey: "\(key).corrupt")
+            }
+            return nil
+        }
     }
 
     static func write<T: Encodable>(_ value: T?, _ key: String) {
-        defaults.set(value.flatMap { try? JSONEncoder().encode($0) }, forKey: key)
+        guard let value else {
+            defaults.removeObject(forKey: key)
+            return
+        }
+        do {
+            defaults.set(try JSONEncoder().encode(value), forKey: key)
+        } catch {
+            placesLog.error("Failed to encode App Group key \(key, privacy: .public): \(String(describing: error), privacy: .private)")
+        }
     }
 
     public static func saved() -> [Place] { read("places.saved") ?? [] }

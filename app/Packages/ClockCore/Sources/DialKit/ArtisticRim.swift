@@ -69,23 +69,25 @@ extension DialRenderer {
             .init(color: .clear, location: 1.0),
         ]), center: C, startRadius: 0, endRadius: R * 1.115))
 
-        // Directional solar flare / nocturnal aurora ribbons locked to real Sun & Moon azimuths.
+        // Directional solar flare / nocturnal aurora ribbons locked to real Sun & Moon azimuths (single filtered layer).
         let layers = warm ? 2 : 3
-        for k in 0..<layers {
-            let centerDeg = sunDeg + sin(t * (0.28 + Double(k) * 0.12) + Double(k) * 2.1) * 18 + (k == 1 ? 180 : 0)
-            let span = warm ? Double(58 + k * 14) : Double(72 + k * 18)
-            let rArc = R * (1.008 + CGFloat(k) * 0.017 + 0.004 * CGFloat(sin(t * 1.6 + Double(k))))
-            var arc = Path()
-            arc.addArc(center: C, radius: rArc,
-                       startAngle: .degrees(centerDeg - span / 2 - 90),
-                       endAngle: .degrees(centerDeg + span / 2 - 90), clockwise: false)
-            let col: Color = k == 0
-                ? (warm ? Color(hex: 0xFFD48A).opacity(0.68) : Color(hex: 0x87E0FF).opacity(0.58))
-                : (warm ? Color(hex: 0xDCAF69).opacity(0.34) : Color(hex: 0x9B82F5).opacity(0.36))
-            var gc = ctx
+        ctx.drawLayer { gc in
             gc.addFilter(.shadow(color: warm ? Color(hex: 0xF2B863) : Color(hex: 0x7DD3FC), radius: R * 0.025))
-            gc.stroke(arc, with: .color(col),
-                      style: StrokeStyle(lineWidth: R * (0.012 - CGFloat(k) * 0.0025), lineCap: .round))
+            for k in 0..<layers {
+                let centerDeg = (sunDeg + sin(t * (0.28 + Double(k) * 0.12) + Double(k) * 2.1) * 18 + (k == 1 ? 180 : 0))
+                    .truncatingRemainder(dividingBy: 360)
+                let span = warm ? Double(58 + k * 14) : Double(72 + k * 18)
+                let rArc = R * (1.008 + CGFloat(k) * 0.017 + 0.004 * CGFloat(sin(t * 1.6 + Double(k))))
+                var arc = Path()
+                arc.addArc(center: C, radius: rArc,
+                           startAngle: .degrees(centerDeg - span / 2 - 90),
+                           endAngle: .degrees(centerDeg + span / 2 - 90), clockwise: false)
+                let col: Color = k == 0
+                    ? (warm ? Color(hex: 0xFFD48A).opacity(0.68) : Color(hex: 0x87E0FF).opacity(0.58))
+                    : (warm ? Color(hex: 0xDCAF69).opacity(0.34) : Color(hex: 0x9B82F5).opacity(0.36))
+                gc.stroke(arc, with: .color(col),
+                          style: StrokeStyle(lineWidth: R * (0.012 - CGFloat(k) * 0.0025), lineCap: .round))
+            }
         }
 
         // Fine outer astrolabe orbit track + 12 starlight nodes brightening near the sweeping second hand.
@@ -105,18 +107,20 @@ extension DialRenderer {
     // MARK: 2. Ink Brush · Flowing Shan-Shui Celadon Wash + Vermilion Chop Seal
 
     private func drawInkBrushHalo(_ ctx: inout GraphicsContext, t: Double, secDeg: Double) {
-        for k in 0..<5 {
-            let drift = (t * (8 + Double(k) * 2.5) + Double(k) * 72).truncatingRemainder(dividingBy: 360)
-            let span = 55 + 15 * sin(t + Double(k))
-            let rArc = R * (1.018 + 0.012 * CGFloat(sin(t * 0.8 + Double(k))))
-            var arc = Path()
-            arc.addArc(center: C, radius: rArc, startAngle: .degrees(drift - 90),
-                       endAngle: .degrees(drift + span - 90), clockwise: false)
-            var ic = ctx
+        // Single offscreen blur pass for all 5 celadon wash arcs instead of 5 separate filter passes.
+        ctx.drawLayer { ic in
             ic.addFilter(.blur(radius: R * 0.018))
-            let col = k.isMultiple(of: 2) ? Color(hex: 0x549A9C).opacity(0.36) : Color(hex: 0x9AC6BA).opacity(0.24)
-            ic.stroke(arc, with: .color(col),
-                      style: StrokeStyle(lineWidth: R * (0.030 - CGFloat(k) * 0.003), lineCap: .round))
+            for k in 0..<5 {
+                let drift = (t * (8 + Double(k) * 2.5) + Double(k) * 72).truncatingRemainder(dividingBy: 360)
+                let span = 55 + 15 * sin(t + Double(k))
+                let rArc = R * (1.018 + 0.012 * CGFloat(sin(t * 0.8 + Double(k))))
+                var arc = Path()
+                arc.addArc(center: C, radius: rArc, startAngle: .degrees(drift - 90),
+                           endAngle: .degrees(drift + span - 90), clockwise: false)
+                let col = k.isMultiple(of: 2) ? Color(hex: 0x549A9C).opacity(0.36) : Color(hex: 0x9AC6BA).opacity(0.24)
+                ic.stroke(arc, with: .color(col),
+                          style: StrokeStyle(lineWidth: R * (0.030 - CGFloat(k) * 0.003), lineCap: .round))
+            }
         }
         if !frame.isPreview {
             let seal = polar(1.030, secDeg)

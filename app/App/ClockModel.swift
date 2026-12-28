@@ -19,7 +19,13 @@ final class ClockModel {
     var settings = SharedPlaces.settings() {
         didSet {
             SharedPlaces.setSettings(settings)
-            WidgetCenter.shared.reloadAllTimelines()
+            let affectsWidgets = settings.language != oldValue.language
+                || settings.alwaysDark != oldValue.alwaysDark
+                || settings.strictBeijingTime != oldValue.strictBeijingTime
+                || settings.handStyle != oldValue.handStyle
+            if affectsWidgets {
+                WidgetCenter.shared.reloadAllTimelines()
+            }
             if settings.language != oldValue.language {
                 let lang = settings.language
                 Task { await self.places.refreshLabelForLanguage(lang) }
@@ -210,9 +216,13 @@ final class ClockModel {
     /// Summons a fresh Minute-Hand Mover preview onto the live Minute Hand tip (2.0 s cooldown).
     func pokeMinuteMover(now: Date, ambientPhase: Double, beat: Double, motion: DialMotion) {
         guard !isPreview, settings.companionsEnabled, motion == .live else { return }
-        if let active = minuteTapState, now.timeIntervalSince(active.startedAt) < 2.0 { return }
+        if let active = minuteTapState {
+            let age = now.timeIntervalSince(active.startedAt)
+            if age < 2.0 { return }
+            if age >= MinuteMoverTapEvent.duration { minuteTapState = nil }
+        }
         let probe = frame(now: now, ambientPhase: ambientPhase, beat: beat, motion: motion)
-        let current = MinuteMoverDirector.resolve(for: probe)?.mover ?? minuteTapState?.mover
+        let current = MinuteMoverDirector.resolve(for: probe)?.mover
         let next = MinuteMoverDirector.nextTapMover(excluding: current, seed: castSeed,
                                                     step: minuteTapCount + 1, frame: probe)
         minuteTapState = (mover: next, startedAt: now)

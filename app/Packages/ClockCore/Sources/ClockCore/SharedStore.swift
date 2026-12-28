@@ -17,8 +17,7 @@ public struct SharedStore: Sendable {
         self.directory = directory
     }
 
-    /// The real App Group store, or a temporary one when the entitlement is missing (unsigned simulator builds).
-    public static func shared() -> SharedStore {
+    private static let cachedShared: SharedStore = {
         if let defaults = UserDefaults(suiteName: appGroup),
            let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
             return SharedStore(defaults: defaults, directory: dir)
@@ -26,7 +25,10 @@ public struct SharedStore: Sendable {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("PangmiClockShared", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return SharedStore(defaults: .standard, directory: dir)
-    }
+    }()
+
+    /// The real App Group store, or a temporary one when the entitlement is missing (unsigned simulator builds).
+    public static func shared() -> SharedStore { cachedShared }
 
     // MARK: Weather cache
 
@@ -125,7 +127,7 @@ public struct SharedStore: Sendable {
     }
 
     public func recordFailure(now: Date = Date()) {
-        let failures = defaults.integer(forKey: "backoff.failures") + 1
+        let failures = min(defaults.integer(forKey: "backoff.failures") + 1, 8)
         defaults.set(failures, forKey: "backoff.failures")
         let base: TimeInterval = [60, 300, 900, 3600][min(failures, 4) - 1]
         defaults.set(now.addingTimeInterval(base * Double.random(in: 0.8...1.2)).timeIntervalSince1970,
@@ -196,8 +198,12 @@ public struct WeatherService: Sendable {
             log.error("Weather fetch HTTP \(code, privacy: .public); backing off")
             store.recordFailure(now: now)
             return cached
+        } catch WeatherError.malformed {
+            log.error("Weather fetch returned malformed payload; backing off")
+            store.recordFailure(now: now)
+            return cached
         } catch {
-            log.error("Weather fetch failed: \(String(describing: error), privacy: .public)")
+            log.error("Weather fetch failed: \(String(describing: error), privacy: .private)")
             return cached
         }
     }

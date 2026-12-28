@@ -17,6 +17,8 @@ final class FrameClock {
 
     /// Set while the screen is held on without power (Keep Screen On: Always, unplugged).
     var batteryThrottle = false { didSet { if batteryThrottle != oldValue { apply() } } }
+    /// Pauses the display link whenever the scene is inactive or backgrounded to save battery.
+    var isActive = true { didSet { if isActive != oldValue { apply() } } }
 
     private(set) var now = Date()
     /// Monotonic seconds driving ambient weather motion.
@@ -26,7 +28,13 @@ final class FrameClock {
 
     private var link: UIUpdateLink?
     private var lastTick: TimeInterval = 0
-    private var observers: [NSObjectProtocol] = []
+    private nonisolated(unsafe) var observers: [NSObjectProtocol] = []
+
+    deinit {
+        for token in observers {
+            NotificationCenter.default.removeObserver(token)
+        }
+    }
 
     /// Second-hand steps per second. Pushed by the mouse or the wind it sweeps smoothly (60 steps a second
     /// keeps the paws on the hand); throttled it ticks once a second and the characters rest.
@@ -68,6 +76,19 @@ final class FrameClock {
 
     private func apply() {
         guard let link else { return }
+        guard isActive else {
+            // Clear continuous updates before disabling; setting it on a disabled link traps.
+            if link.isEnabled {
+                link.requiresContinuousUpdates = false
+                link.isEnabled = false
+            }
+            lastTick = 0
+            return
+        }
+        if !link.isEnabled {
+            link.isEnabled = true
+        }
+        link.requiresContinuousUpdates = true
         let tier = effectiveTier
         link.wantsLowLatencyEventDispatch = tier == .scrubbing
         link.preferredFrameRateRange = switch tier {
