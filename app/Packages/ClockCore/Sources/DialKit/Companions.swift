@@ -1,40 +1,7 @@
 import ClockCore
 import SwiftUI
 
-// MARK: Minute-hand visitors and Keeper pose
-
-/// Who lands on the minute hand. Night brings the owl and a flying squirrel, taking turns by minute.
-enum Visitor: Equatable {
-    case sparrow, owl, flyingSquirrel
-
-    static func choose(minute: Int, night: Bool) -> Visitor {
-        guard night else { return .sparrow }
-        return minute % 2 == 1 ? .flyingSquirrel : .owl
-    }
-}
-
-/// The bird that lands on the minute hand once a minute; its landing knocks the hand to the next minute.
-struct BirdVisit: Equatable {
-    enum Phase: Equatable { case arriving, perched, leaving }
-
-    var phase: Phase
-    /// 0..<1 through the phase.
-    var progress: Double
-    /// The minute the hand shows once the bird has landed; seeds the flight path.
-    var minute: Int
-
-    static let arrive = 4.0, perch = 3.5, leave = 3.0
-
-    /// The visit at `s` seconds into minute `minute`, or nil while the bird is away.
-    static func at(secondsIntoMinute s: Double, minute: Int) -> BirdVisit? {
-        if s >= 60 - arrive {
-            return BirdVisit(phase: .arriving, progress: (s - (60 - arrive)) / arrive, minute: (minute + 1) % 60)
-        }
-        if s < perch { return BirdVisit(phase: .perched, progress: s / perch, minute: minute) }
-        if s < perch + leave { return BirdVisit(phase: .leaving, progress: (s - perch) / leave, minute: minute) }
-        return nil
-    }
-}
+// MARK: Shared companion timing & solar helpers
 
 extension DialFrame {
     /// Seconds into the current minute, continuous.
@@ -145,16 +112,6 @@ struct Companions {
         c.fill(oval(0.25, -0.06, 0.04, 0.04), with: .color(paw))
         c.fill(oval(0.37, -0.04, 0.04, 0.04), with: .color(paw))
     }
-
-    /// Draws whichever visitor is landing on the minute hand.
-    func drawVisitor(_ ctx: inout GraphicsContext, _ visitor: Visitor, center: CGPoint, facingRight: Bool, flap: Double?) {
-        switch visitor {
-        case .sparrow: drawBird(&ctx, center: center, facingRight: facingRight, flap: flap, owl: false)
-        case .owl: drawBird(&ctx, center: center, facingRight: facingRight, flap: flap, owl: true)
-        case .flyingSquirrel: drawFlyingSquirrel(&ctx, center: center, facingRight: facingRight, glide: flap)
-        }
-    }
-
 
     // MARK: Bird
 

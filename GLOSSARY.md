@@ -69,8 +69,12 @@ Day-step offline Time-Scrubbing across +/- 1 year to preview future or past sola
 _Avoid_: Date picker preview, calendar jump
 
 **Dial Companions**:
-The miniature living creatures and poetic forces that animate the hands on the full-screen Dial, encompassing Second-Hand Actors, Rim Cameos, and minute-hand visitors.
+The miniature living creatures and poetic forces that animate the hands on the full-screen Dial, encompassing Second-Hand Actors, Rim Cameos, and Minute-Hand Movers.
 _Avoid_: Mascot, pet, sticker, cartoon overlay
+
+**Minute-Hand Mover**:
+One of the 13 rotating creatures, weather forces, or horological miniatures that trigger the Minute Hand's `:00` jump (or a live minute-tip tap preview) via five physical delivery archetypes: Sky Swoop, Baton Leap, Sky Drop, Breeze Push, and Horological Strike.
+_Avoid_: Minute bird, minute pet, jump animation
 
 **Second-Hand Actor**:
 The active creature, miniature vehicle, or natural force currently driving, riding, or orchestrating the sweep of the Weather Second Hand during a rotation.

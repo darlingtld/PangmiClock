@@ -181,9 +181,16 @@ public enum KeeperDirector {
         // Subtle cross-hand micro-reactions (never interrupt main vignette or doze/spyglass).
         if pose.vignette != .doze && pose.vignette != .spyglass && !storm {
             if s < 1.2 {
-                // Glance toward minute-hand bird arrival.
+                // Glance toward scheduled Minute-Hand Mover arrival.
                 let d = shortestAngleDelta(from: hourDeg, to: minuteDeg)
                 pose.glanceX = max(-1, min(1, d / 45.0)) * smoothstep(0, 0.4, 1.2 - s)
+            } else if let tap = frame.minuteTap,
+                      tap.elapsed >= MinuteMoverTapEvent.impactTime,
+                      tap.elapsed < MinuteMoverTapEvent.impactTime + 1.0 {
+                // Glance toward a tapped Minute-Hand Mover preview on impact.
+                let d = shortestAngleDelta(from: hourDeg, to: minuteDeg)
+                let rem = (MinuteMoverTapEvent.impactTime + 1.0) - tap.elapsed
+                pose.glanceX = max(-1, min(1, d / 45.0)) * smoothstep(0, 0.35, rem)
             } else {
                 let d = shortestAngleDelta(from: hourDeg, to: secondDeg)
                 if abs(d) < 18.0 {

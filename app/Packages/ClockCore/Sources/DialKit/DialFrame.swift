@@ -58,6 +58,8 @@ public struct DialFrame: Sendable {
     public var manualRelay: SecondHandRelay?
     /// Active direct-tap reaction and vignette advance on the Temperature Keeper (spec §6.5).
     public var keeperTap: KeeperTapEvent?
+    /// Active live preview visit summoned by tapping the Minute Hand outer shaft or pressing `m` (spec §6.5).
+    public var minuteTap: MinuteMoverTapEvent?
     /// Astrolabe bezel rotation in degrees driven by Time-Scrubbing drag (1 revolution = 12 hours).
     public var bezelRotation: Double
     /// 0...1 transient glow pulse while actively scrubbing the Rehaut bezel.
@@ -69,6 +71,7 @@ public struct DialFrame: Sendable {
                 motion: DialMotion = .snapshot, castSeed: UInt64 = 0, castAnchorMinute: Int? = nil,
                 castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
                 manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil,
+                minuteTap: MinuteMoverTapEvent? = nil,
                 bezelRotation: Double = 0, scrubPulse: Double = 0) {
         self.date = date
         self.timeZone = timeZone
@@ -89,6 +92,7 @@ public struct DialFrame: Sendable {
         self.companionsEnabled = companionsEnabled
         self.manualRelay = manualRelay
         self.keeperTap = keeperTap
+        self.minuteTap = minuteTap
         self.bezelRotation = bezelRotation
         self.scrubPulse = min(1, max(0, scrubPulse))
     }
@@ -106,6 +110,7 @@ public struct DialFrame: Sendable {
                             castSeed: UInt64 = 0, castAnchorMinute: Int? = nil,
                             castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
                             manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil,
+                            minuteTap: MinuteMoverTapEvent? = nil,
                             bezelRotation: Double = 0, scrubPulse: Double = 0) -> DialFrame {
         let rawSeconds = Double(Calendar.current.component(.second, from: date))
             + date.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
@@ -130,6 +135,7 @@ public struct DialFrame: Sendable {
             companionsEnabled: companionsEnabled,
             manualRelay: manualRelay,
             keeperTap: keeperTap,
+            minuteTap: minuteTap,
             bezelRotation: bezelRotation,
             scrubPulse: scrubPulse
         )
@@ -164,7 +170,15 @@ public struct DialFrame: Sendable {
         // Damped spring from the previous minute to this one: overshoots about 28% and settles in 0.9 s.
         let f = animating ? 1 - exp(-intoMinute * 8) * cos(intoMinute * 20) : 1
         let value = minute - 1 + f
-        return HandAngles(hour: (hour + value / 60) * 30, minute: value * 6,
+        // Playful non-time-advancing micro-nudge when a tapped Minute-Hand Mover impacts the tip.
+        var tapNudge = 0.0
+        if !settled, motion == .live, !isPreview, let tap = minuteTap,
+           tap.elapsed >= MinuteMoverTapEvent.impactTime,
+           tap.elapsed < MinuteMoverTapEvent.impactTime + 0.8 {
+            let dt = tap.elapsed - MinuteMoverTapEvent.impactTime
+            tapNudge = 1.35 * exp(-dt * 7.0) * sin(dt * 22.0)
+        }
+        return HandAngles(hour: (hour + value / 60) * 30, minute: value * 6 + tapNudge,
                           settle: animating ? intoMinute / Self.settleDuration : nil, minuteNumber: c.minute!)
     }
 

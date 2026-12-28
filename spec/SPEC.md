@@ -128,7 +128,7 @@ The hands never move on their own. In the full-screen app (when the **Dial Compa
 | Hand | Moved by |
 |---|---|
 | Second | A rotating cast of **Second-Hand Actors** (10 resident + 3 rare) spanning 6 distinct motion archetypes: **Rim Runner**, **Hand Rider**, **Front Tower**, **Track Glider**, **Tiny Crew**, and **Elemental Force**. Every actor is rendered in pure SwiftUI `Canvas` procedural vectors (**Variant A: Illustrated**) strictly inside the `0.58R..0.89R` outer stage band, keeping clear of the **Temperature Keeper** (`0.47R`) and **Dial Printing**. |
-| Minute | Jumps once a minute instead of creeping. A minute-hand visitor flies or glides in from the rim over the last 4 seconds (`56s..60s`) and lands on the minute hand's tip; its landing knocks the hand to the next minute with a damped bounce (~28% overshoot, settled in `0.9 s`), perches `3.5 s`, and leaves over `3.0 s` (`0s..6.5s`). A sparrow by day; an owl and an acorn-holding flying squirrel alternating by minute at night. |
+| Minute | Jumps once a minute instead of creeping. One of 13 **Minute-Hand Movers** triggers the `:00` jump (~28% damped bounce settling in `0.9 s`) inside the `56s..6.5s` exclusive window via five physical archetypes (**Sky Swoop**, **Baton Leap**, **Sky Drop**, **Breeze Push**, and **Horological Strike**), rotated every minute with a 3-minute cooldown and solar/weather/seasonal/quarter-hour weighting. |
 | Hour | **The Keeper** walks it along: he takes a step (hop, lean, lifted shoe) each time the minute hand jumps. |
 
 #### Second-Hand Actor Roster
@@ -152,7 +152,7 @@ The hands never move on their own. In the full-screen app (when the **Dial Compa
 - **Dual-polarity edge contrast**: pale plates (`darkness < 0.5`) apply a subtle dark ink hairline edge (`rgba(31, 36, 45, 0.42)`) so light figures never melt into warm-ivory porcelain; obsidian night plates (`isDark`) apply a light rim stroke (`rgba(218, 228, 244, 0.68)`) or warm self-glow. Compact iPhone dials (`R < 330`) retain the optical scale boost (`u = 0.095R` vs `0.075R`).
 - **Orientation rules**: Rim-grounded actors plant feet toward the inner rim (inverting across 12 o'clock); tangent-aligned flyers/swimmers face clockwise travel; gravity-upright figures remain vertically upright like the Keeper.
 - **Disjoint three-zone timeline**:
-  - `56s..6.5s`: minute-hand visitor exclusive (`BirdVisit`).
+  - `56s..6.5s`: **Minute-Hand Mover** exclusive (`MinuteMoverDirector`; `57.2s..5.0s` for `watchmakerMallet`).
   - `8s..11s` *(shift-change minutes only)*: 3-second **Second-Hand Actor** relay handoff (1.5s outgoing fade/exit, 1.5s incoming smooth entry; second hand never pauses).
   - `12s..50s`: **Rim Cameo** exclusive window.
 
@@ -170,7 +170,15 @@ The hands never move on their own. In the full-screen app (when the **Dial Compa
   8. **Festival Sky Lantern** (offline lunar calendar: Lunar New Year, Lantern Festival, Mid-Autumn, Winter Solstice): single warm miniature sky lantern drifting gently along the outer rim.
 - **Actor reactions & coupling**: actors display compact micro-reactions (scared wide eye + sweat drop, double smoke puff, brief pole wobble, swift tail flick, shy peek) while staying strictly anchored to the true civil second-hand angle. Loose coupling to glass weather layers: only a brief `0.3 s` startled flinch during a `GlassLightning` thunderstorm flash.
 
-Night means the Sun is more than 3° below the horizon, so nocturnal actors and visitors keep real solar hours even with Always Dark on.
+#### Minute-Hand Mover Ensemble (13 Movers, 5 Archetypes)
+- **Sky Swoop** (`56s..60s` rim flight -> `0.68R` perch `0s..3.5s` -> `3.5s..6.5s` exit): **Tree Sparrow** (day), **Little Owl** (night), **Flying Squirrel** (night), **Origami Crane** (all hours, festival boost), **Monarch Butterfly** (day, spring/summer boost, excluded in snow/storm).
+- **Baton Leap** (`56s..59.4s` coil on previous minute mark `0.84R` -> `59.4s..60s` leap onto `0.68R` -> `3.5s..6.5s` hop off): **Rain Tree Frog** (rain/mist/summer boost, excluded in frost/snow), **Brass Cricket** (all hours, autumn / Observatory / Art Deco boost).
+- **Sky Drop** (`56s..60s` vertical gravity drop from `+0.24R` above tip -> `:00` impact/splash/spark on `0.70R` -> `3.5s..6.5s` fade): **Heavy Raindrop** (rain/storm/mist boost + rare offline dew), **Puff Snowball** (snow/frost/winter boost), **Falling Starlight** (clear/new/full-moon nights).
+- **Breeze Push** (`56s..60s` counter-clockwise tangent sweep `tipDeg - 38° -> tipDeg` -> `0s..3.5s` tip swirl -> `3.5s..6.5s` curl away): **Dandelion Parachute** (day/dusk breeze/spring/summer boost), **Seasonal Leaf Gust** (all hours, 24 Solar Terms botanicals, wind boost).
+- **Horological Strike** (`57.2s..59.6s` appear at `0.73R, tipDeg - 14°` -> cock & strike `:00` with golden acoustic ring -> `3.2s..5.0s` fade): **Watchmaker's Mallet** (all hours, `4.5x` weight on quarter hours `:00`, `:15`, `:30`, `:45`).
+- Deterministic every-minute selection via `DialFrame.castSeed` with a **3-minute anti-repeat cooldown**. Tapping the live Minute Hand outer shaft (`0.48R..0.78R`) or pressing `m` summons an immediate `4.2 s` preview visit (`2.0 s` debounce) with a `1.35°` damped micro-nudge at `1.4 s` impact (Keeper Carriage hit target retains priority when hands overlap).
+
+Night means the Sun is more than 3° below the horizon, so nocturnal actors and movers keep real solar hours even with Always Dark on.
 
 #### Temperature Keeper Vignettes
 *Sources: [ticket 026](../wayfinder/tickets/026-keeper-vignette-repertoire-and-micro-props.md), [ticket 027](../wayfinder/tickets/027-keeper-pacing-randomization-and-event-priority.md), [ticket 028](../wayfinder/tickets/028-keeper-tap-interaction-widgets-and-suppression.md), [ticket 029](../wayfinder/tickets/029-keeper-vignettes-interactive-prototype.md), [ticket 030](../wayfinder/tickets/030-reconcile-keeper-spec-and-dialkit-contract.md)*

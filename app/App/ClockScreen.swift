@@ -120,6 +120,10 @@ struct ClockScreen: View {
             model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
             return .handled
         }
+        .onKeyPress("m") {
+            model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+            return .handled
+        }
     }
 
     /// How the screen is split (spec §6.3). Every launch starts dial-only; wide iPad layouts toggle a margin, others a sheet.
@@ -166,6 +170,12 @@ struct ClockScreen: View {
                               archive: model.pass.isActive ? model.archive : nil,
                               passActive: model.pass.isActive,
                               activeActor: SecondHandCast.resolve(for: frame)?.actor,
+                              activeMinuteMover: model.settings.companionsEnabled
+                                  ? (MinuteMoverDirector.resolve(for: frame)?.mover
+                                      ?? MinuteMoverDirector.mover(
+                                          forEpochMinute: Int(floor(frame.date.timeIntervalSince1970 / 60)) + 1,
+                                          frame: frame))
+                                  : nil,
                               layout: layout,
                               onRefresh: { Task { await model.refreshLocationAndWeather(force: true) } })
             .equatable()
@@ -197,6 +207,10 @@ struct ClockScreen: View {
                         model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
                         return
                     }
+                    if DialRenderer.isInsideMinuteTipHitTarget(local, in: CGSize(width: side, height: side), frame: frame) {
+                        model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+                        return
+                    }
                 }
                 revealChrome()
             }
@@ -204,6 +218,7 @@ struct ClockScreen: View {
             .sensoryFeedback(.selection, trigger: Int(model.scrubOffset / 900))
             .sensoryFeedback(.selection, trigger: model.rerollCount)
             .sensoryFeedback(.impact(weight: .light), trigger: model.keeperTapCount)
+            .sensoryFeedback(.impact(weight: .light), trigger: model.minuteTapCount)
             .sensoryFeedback(.impact(weight: .medium), trigger: crossedSunEvent(frame))
     }
 

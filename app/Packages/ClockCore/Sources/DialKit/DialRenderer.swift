@@ -433,6 +433,21 @@ public struct DialRenderer {
     }
 
     /// Single-source-of-truth hit circle for tapping the Temperature Keeper directly on the Dial (spec §6.5).
+    /// Hit test along the settled Minute Hand outer shaft (`0.48R..0.78R`) for live Minute-Hand Mover tap previews.
+    public static func isInsideMinuteTipHitTarget(_ point: CGPoint, in size: CGSize, frame: DialFrame) -> Bool {
+        let R = Self.dialRadius(in: size, surface: frame.surface)
+        let C = CGPoint(x: size.width / 2, y: size.height / 2)
+        let deg = frame.handAngles(settled: true).minute
+        let a = (deg - 90) * .pi / 180
+        let p0 = CGPoint(x: C.x + R * 0.48 * cos(a), y: C.y + R * 0.48 * sin(a))
+        let p1 = CGPoint(x: C.x + R * 0.78 * cos(a), y: C.y + R * 0.78 * sin(a))
+        let vx = p1.x - p0.x, vy = p1.y - p0.y
+        let len2 = max(1e-6, vx * vx + vy * vy)
+        let t = max(0, min(1, ((point.x - p0.x) * vx + (point.y - p0.y) * vy) / len2))
+        let closest = CGPoint(x: p0.x + vx * t, y: p0.y + vy * t)
+        return hypot(point.x - closest.x, point.y - closest.y) <= max(22, R * 0.085)
+    }
+
     public static func keeperHitTarget(in size: CGSize, frame: DialFrame) -> (center: CGPoint, radius: CGFloat) {
         keeperHitTarget(in: size, hourDeg: frame.handAngles(settled: true).hour, surface: frame.surface)
     }
@@ -463,7 +478,6 @@ public struct DialRenderer {
                                   category: frame.weather.freshness == .unavailable ? nil : frame.weather.category,
                                   frost: look.frost, heat: look.heat, detailScale: thermalScale, compact: compact)
         let companions = Companions(R: R, C: C, theme: theme)
-        let live = frame.motion == .live && !mono
         let secondDeg = frame.isPreview ? 0 : frame.seconds * 6
 
         // 1. TRUE PHYSICAL WATCH STACK — Hour Hand assembly (blade → Carriage rear → Keeper → Carriage front & plaque → over-lip sitSwing legs).
@@ -495,10 +509,12 @@ public struct DialRenderer {
         painter.drawHand(&ctx, kind: .minute, deg: minuteDeg, center: C)
         decorateHand(&ctx, deg: minuteDeg, length: painter.length(.minute), halfWidth: painter.width(.minute), seed: 210, look)
 
-        // Minute-hand visitor lands at the top of each minute, knocking the hand forward.
-        if live, frame.companionsEnabled, !frame.isPreview, frame.surface == .app,
-           let visit = BirdVisit.at(secondsIntoMinute: frame.secondsIntoMinute, minute: angles.minuteNumber) {
-            drawBird(&ctx, companions, visit: visit, minuteDeg: minuteDeg)
+        // Minute-Hand Mover drives the `:00` minute jump (or plays an interactive minute-tip tap preview).
+        if let visit = MinuteMoverDirector.resolve(for: frame) {
+            companions.drawMinuteMover(&ctx, visit: visit,
+                                       settledMinuteDeg: Double(visit.targetMinute) * 6,
+                                       liveMinuteDeg: minuteDeg,
+                                       season: DialSeason.at(frame.date))
         }
 
         // 3. Weather Second Hand and active Second-Hand Actor / Rim Cameo.
@@ -534,40 +550,4 @@ public struct DialRenderer {
         ctx.fill(circle(C, cap * 0.45), with: .color(spine))
     }
 
-    /// Flies (or glides) in from the rim, perches on the minute hand's tip (the hand jumps as it lands), then leaves.
-    func drawBird(_ ctx: inout GraphicsContext, _ companions: Companions, visit: BirdVisit, minuteDeg: Double) {
-        let visitor = Visitor.choose(minute: visit.minute, night: frame.isNight)
-        let b = companions.birdSize()
-        // Perch just behind the tip, standing on the hand.
-        let tipDeg = Double(visit.minute) * 6
-        let perch = polar(0.68, tipDeg)
-        let standing = CGPoint(x: perch.x, y: perch.y - b * 0.42)
-        let side = Companions.rand(visit.minute, 1) < 0.5 ? -1.0 : 1.0
-        // Flights start and end just inside the rim so the bird is visible the whole way.
-        let edge = polar(0.90, tipDeg + side * 55)
-        func ease(_ x: Double) -> Double { x * x * (3 - 2 * x) }
-        func lerp(_ a: CGPoint, _ b: CGPoint, _ k: Double, hop: CGFloat) -> CGPoint {
-            CGPoint(x: a.x + (b.x - a.x) * k, y: a.y + (b.y - a.y) * k - hop * CGFloat(sin(.pi * k)))
-        }
-        // Fades in at the rim on arrival and out at the rim on departure, as if flying on and off the dial.
-        var c = ctx
-        switch visit.phase {
-        case .arriving:
-            let k = ease(visit.progress)
-            c.opacity = min(1, visit.progress / 0.25)
-            companions.drawVisitor(&c, visitor, center: lerp(edge, standing, k, hop: R * 0.12),
-                                   facingRight: standing.x > edge.x, flap: sin(visit.progress * 40))
-        case .perched:
-            // Rides the hand as it bounces, then bobs.
-            let now = polar(0.68, minuteDeg)
-            let pos = CGPoint(x: now.x, y: now.y - b * 0.42 - b * 0.03 * CGFloat(abs(sin(visit.progress * 9))))
-            companions.drawVisitor(&c, visitor, center: pos, facingRight: side < 0, flap: nil)
-        case .leaving:
-            let k = ease(visit.progress)
-            let away = polar(0.90, tipDeg - side * 55)
-            c.opacity = 1 - max(0, visit.progress - 0.75) / 0.25
-            companions.drawVisitor(&c, visitor, center: lerp(standing, away, k, hop: R * 0.12),
-                                   facingRight: away.x > standing.x, flap: sin(visit.progress * 40))
-        }
-    }
 }

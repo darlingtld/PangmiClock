@@ -61,16 +61,107 @@ struct CompanionTests {
         #expect(abs(a.hour - (9 + 29.0 / 60) * 30) < 1e-6)
     }
 
-    @Test("The bird arrives in the last seconds, perches across the jump, and leaves")
-    func birdSchedule() {
-        #expect(BirdVisit.at(secondsIntoMinute: 30, minute: 29) == nil)
-        let arriving = BirdVisit.at(secondsIntoMinute: 57, minute: 29)
-        #expect(arriving?.phase == .arriving && arriving?.minute == 30)
-        // The jump happens during the first 0.9 s of the minute; the bird is already on the hand.
-        #expect(BirdVisit.at(secondsIntoMinute: 0.3, minute: 30)?.phase == .perched)
-        #expect(BirdVisit.at(secondsIntoMinute: 5, minute: 30)?.phase == .leaving)
-        #expect(BirdVisit.at(secondsIntoMinute: 7, minute: 30) == nil)
-        #expect(BirdVisit.at(secondsIntoMinute: 57, minute: 59)?.minute == 0)
+    @Test("Minute-Hand Movers stay strictly inside 56s..6.5s (57.2s..5.0s for mallet) and cross :59 -> :00")
+    func minuteMoverSchedule() {
+        #expect(MinuteMoverDirector.scheduledWindow(secondsIntoMinute: 30, minute: 29, mover: .sparrow) == nil)
+        let arriving = MinuteMoverDirector.scheduledWindow(secondsIntoMinute: 57, minute: 29, mover: .treeFrog)
+        #expect(arriving?.phase == .approaching && arriving?.targetMinute == 30)
+        // Jump happens during 0s..0.9s while the mover is engaged on the hand.
+        #expect(MinuteMoverDirector.scheduledWindow(secondsIntoMinute: 0.3, minute: 30, mover: .treeFrog)?.phase == .engaged)
+        #expect(MinuteMoverDirector.scheduledWindow(secondsIntoMinute: 5, minute: 30, mover: .treeFrog)?.phase == .departing)
+        #expect(MinuteMoverDirector.scheduledWindow(secondsIntoMinute: 7, minute: 30, mover: .treeFrog) == nil)
+        #expect(MinuteMoverDirector.scheduledWindow(secondsIntoMinute: 57, minute: 59, mover: .sparrow)?.targetMinute == 0)
+
+        // Watchmaker's Mallet uses the tighter 57.2s..5.0s horological window.
+        #expect(MinuteMoverDirector.scheduledWindow(secondsIntoMinute: 56.5, minute: 14, mover: .watchmakerMallet) == nil)
+        #expect(MinuteMoverDirector.scheduledWindow(secondsIntoMinute: 58.0, minute: 14, mover: .watchmakerMallet)?.phase == .approaching)
+        #expect(MinuteMoverDirector.scheduledWindow(secondsIntoMinute: 5.5, minute: 15, mover: .watchmakerMallet) == nil)
+
+        // Never overlaps 8s..11s Second-Hand Actor relay or 12s..50s Rim Cameo window.
+        for s in stride(from: 7.0, through: 55.5, by: 1.5) {
+            #expect(MinuteMoverDirector.resolve(for: Self.frame(at: s)) == nil)
+        }
+    }
+
+    @Test("Minute-Hand Movers enforce 3-minute cooldown, show rich variety, and honor weather/quarter-hour boosts")
+    func minuteMoverVarietyAndContext() {
+        var daySeq: [MinuteHandMover] = []
+        let dayFrame = Self.frame(at: 0, sunAltitude: 25, seed: 777)
+        for m in 0..<120 {
+            daySeq.append(MinuteMoverDirector.mover(forEpochMinute: Self.baseMinute + m, frame: dayFrame))
+        }
+        #expect(Set(daySeq).count >= 5)
+        for i in 3..<daySeq.count {
+            #expect(!daySeq[(i - 3)..<i].contains(daySeq[i]))
+        }
+
+        var nightSet: Set<MinuteHandMover> = []
+        let nightFrame = Self.frame(at: 0, sunAltitude: -18, seed: 888)
+        for m in 0..<60 {
+            nightSet.insert(MinuteMoverDirector.mover(forEpochMinute: Self.baseMinute + m, frame: nightFrame))
+        }
+        #expect(nightSet.count >= 5)
+        #expect(!nightSet.contains(.sparrow))
+        #expect(!nightSet.contains(.monarchButterfly))
+
+        // Rain elevates treeFrog + raindropPlop; snow elevates snowballPlop; quarter hours boost watchmakerMallet.
+        let rainWeights = Dictionary(uniqueKeysWithValues: MinuteMoverDirector.eligibleWeights(
+            for: Self.frame(at: 0, category: .rain, sunAltitude: 20), minuteOfHour: 7))
+        #expect((rainWeights[.treeFrog] ?? 0) >= 3.0)
+        #expect((rainWeights[.raindropPlop] ?? 0) >= 3.0)
+
+        let snowWeights = Dictionary(uniqueKeysWithValues: MinuteMoverDirector.eligibleWeights(
+            for: Self.frame(at: 0, category: .snow, sunAltitude: 10), minuteOfHour: 7))
+        #expect((snowWeights[.snowballPlop] ?? 0) >= 3.5)
+        #expect(snowWeights[.raindropPlop] == nil)
+
+        let qtrWeights = Dictionary(uniqueKeysWithValues: MinuteMoverDirector.eligibleWeights(
+            for: Self.frame(at: 0, sunAltitude: 20), minuteOfHour: 15))
+        let offQtrWeights = Dictionary(uniqueKeysWithValues: MinuteMoverDirector.eligibleWeights(
+            for: Self.frame(at: 0, sunAltitude: 20), minuteOfHour: 14))
+        #expect((qtrWeights[.watchmakerMallet] ?? 0) > (offQtrWeights[.watchmakerMallet] ?? 0) * 5)
+    }
+
+    @Test("Minute-tip tap preview nudges live minute angle without moving settled angle and respects suppression")
+    func minuteMoverTapPreviewAndSuppression() {
+        let base = Self.frame(at: 25, motion: .live)
+        let tap = MinuteMoverTapEvent(mover: .watchmakerMallet, elapsed: MinuteMoverTapEvent.impactTime + 0.08)
+        let tapped = DialFrame(date: base.date, timeZone: base.timeZone, sky: base.sky, weather: base.weather,
+                               printing: nil, seconds: 25, surface: .app, motion: .live,
+                               castSeed: base.castSeed, castAnchorMinute: base.castAnchorMinute,
+                               companionsEnabled: true, minuteTap: tap)
+
+        let visit = MinuteMoverDirector.resolve(for: tapped)
+        #expect(visit?.mover == .watchmakerMallet)
+        #expect(visit?.phase == .engaged)
+        #expect(visit?.isTapPreview == true)
+
+        // Live angle receives a gentle damped micro-nudge while settled angle stays strictly exact.
+        let liveDeg = tapped.handAngles(settled: false).minute
+        let settledDeg = tapped.handAngles(settled: true).minute
+        #expect(abs(settledDeg - 29 * 6) < 1e-6)
+        #expect(abs(liveDeg - settledDeg) > 0.2 && abs(liveDeg - settledDeg) < 2.0)
+
+        // Minute-tip hit test matches a point at 0.65R along minute 29 (174°) and misses the opposite side.
+        let box = CGSize(width: 400, height: 400)
+        let R = DialRenderer.dialRadius(in: box, surface: .app)
+        let a = (29.0 * 6 - 90) * .pi / 180
+        let onTip = CGPoint(x: 200 + R * 0.65 * cos(a), y: 200 + R * 0.65 * sin(a))
+        let opposite = CGPoint(x: 200 - R * 0.65 * cos(a), y: 200 - R * 0.65 * sin(a))
+        #expect(DialRenderer.isInsideMinuteTipHitTarget(onTip, in: box, frame: tapped))
+        #expect(!DialRenderer.isInsideMinuteTipHitTarget(opposite, in: box, frame: tapped))
+
+        // Suppressed on widgets, Reduce Motion, StandBy monochrome, preview scrub, and companions off.
+        let suppressed: [DialFrame] = [
+            Self.frame(at: 0.5, motion: .still),
+            Self.frame(at: 0.5, motion: .snapshot, surface: .widgetFull),
+            Self.frame(at: 0.5, motion: .live, ink: .monochrome),
+            Self.frame(at: 0.5, motion: .live, preview: true),
+            Self.frame(at: 0.5, motion: .live, companionsEnabled: false),
+        ]
+        for f in suppressed {
+            #expect(MinuteMoverDirector.resolve(for: f) == nil)
+        }
     }
 
     @Test("Same seed and frame resolve deterministically; wake exclusion never immediately repeats")
@@ -179,7 +270,7 @@ struct CompanionTests {
         for s in stride(from: 0.0, to: 60.0, by: 0.5) {
             if let ev = SecondHandCast.evaluateCameo(.cat, seconds: s, actor: .mouse, season: .winter, festival: nil, flinch: 0) {
                 #expect(s >= 12.0 && s < 50.0)
-                #expect(BirdVisit.at(secondsIntoMinute: s, minute: 0) == nil)
+                #expect(MinuteMoverDirector.scheduledWindow(secondsIntoMinute: s, minute: 0, mover: .sparrow) == nil)
                 #expect(ev.opacity >= 0 && ev.opacity <= 1)
             }
         }
@@ -231,14 +322,6 @@ struct CompanionTests {
         let legacyJSON = #"{"language":"en","alwaysDark":false,"strictBeijingTime":false,"lichunYearBoundary":false}"#
         let decoded = try JSONDecoder().decode(SharedPlaces.Settings.self, from: Data(legacyJSON.utf8))
         #expect(decoded.companionsEnabled == true)
-    }
-
-    @Test("Night brings the owl and the flying squirrel by turns; day brings the sparrow")
-    func visitors() {
-        #expect(Visitor.choose(minute: 7, night: false) == .sparrow)
-        #expect(Visitor.choose(minute: 8, night: false) == .sparrow)
-        #expect(Visitor.choose(minute: 7, night: true) == .flyingSquirrel)
-        #expect(Visitor.choose(minute: 8, night: true) == .owl)
     }
 
     @Test("Night follows the Sun, not Always Dark")

@@ -46,6 +46,9 @@ final class ClockModel {
     private var keeperTapState: (vignette: KeeperVignette, startedAt: Date)?
     /// Incremented on every accepted direct Keeper tap to drive `.impact(.light)` haptic feedback.
     private(set) var keeperTapCount = 0
+    private var minuteTapState: (mover: MinuteHandMover, startedAt: Date)?
+    /// Incremented on every accepted live Minute-Hand tip tap to drive `.impact(.light)` haptic feedback.
+    private(set) var minuteTapCount = 0
 
     init() {
         #if DEBUG
@@ -147,6 +150,7 @@ final class ClockModel {
                 castAnchorMinute = Int(floor(displayDate(now: now).timeIntervalSince1970 / 60))
                 manualRelayState = nil
                 keeperTapState = nil
+                minuteTapState = nil
             }
             if backgroundedAt != nil {
                 Task { await self.refreshLocationAndWeather(force: awayLong, isTravelMove: true) }
@@ -203,6 +207,25 @@ final class ClockModel {
         return KeeperTapEvent(vignette: tap.vignette, bounce: bounce, elapsed: elapsed)
     }
 
+    /// Summons a fresh Minute-Hand Mover preview onto the live Minute Hand tip (2.0 s cooldown).
+    func pokeMinuteMover(now: Date, ambientPhase: Double, beat: Double, motion: DialMotion) {
+        guard !isPreview, settings.companionsEnabled, motion == .live else { return }
+        if let active = minuteTapState, now.timeIntervalSince(active.startedAt) < 2.0 { return }
+        let probe = frame(now: now, ambientPhase: ambientPhase, beat: beat, motion: motion)
+        let current = MinuteMoverDirector.resolve(for: probe)?.mover ?? minuteTapState?.mover
+        let next = MinuteMoverDirector.nextTapMover(excluding: current, seed: castSeed,
+                                                    step: minuteTapCount + 1, frame: probe)
+        minuteTapState = (mover: next, startedAt: now)
+        minuteTapCount += 1
+    }
+
+    private func activeMinuteTap(at now: Date) -> MinuteMoverTapEvent? {
+        guard let tap = minuteTapState else { return nil }
+        let elapsed = now.timeIntervalSince(tap.startedAt)
+        guard elapsed >= 0, elapsed < MinuteMoverTapEvent.duration else { return nil }
+        return MinuteMoverTapEvent(mover: tap.mover, elapsed: elapsed)
+    }
+
     // MARK: Frame
 
     func frame(now: Date, ambientPhase: Double, beat: Double, motion: DialMotion) -> DialFrame {
@@ -219,6 +242,7 @@ final class ClockModel {
             companionsEnabled: settings.companionsEnabled,
             manualRelay: activeManualRelay(at: now),
             keeperTap: activeKeeperTap(at: now),
+            minuteTap: activeMinuteTap(at: now),
             bezelRotation: (scrubOffset / (12 * 3600)) * 360,
             scrubPulse: max(0, 1 - now.timeIntervalSince(lastScrubTouch) / 0.65)
         )
