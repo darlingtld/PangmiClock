@@ -61,6 +61,8 @@ public struct DialFrame: Sendable {
     public var keeperTap: KeeperTapEvent?
     /// Active live preview visit summoned by tapping the Minute Hand outer shaft or pressing `m` (spec §6.5).
     public var minuteTap: MinuteMoverTapEvent?
+    /// Manual Hour-Hand Resident override triggered by long-pressing the Carriage or pressing `k` (spec §6.5).
+    public var residentOverride: HourHandResident?
     /// Astrolabe bezel rotation in degrees driven by Time-Scrubbing drag (1 revolution = 12 hours).
     public var bezelRotation: Double
     /// 0...1 transient glow pulse while actively scrubbing the Rehaut bezel.
@@ -72,7 +74,7 @@ public struct DialFrame: Sendable {
                 motion: DialMotion = .snapshot, castSeed: UInt64 = 0, castAnchorMinute: Int? = nil,
                 castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
                 manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil,
-                minuteTap: MinuteMoverTapEvent? = nil,
+                minuteTap: MinuteMoverTapEvent? = nil, residentOverride: HourHandResident? = nil,
                 bezelRotation: Double = 0, scrubPulse: Double = 0) {
         self.date = date
         self.timeZone = timeZone
@@ -94,6 +96,7 @@ public struct DialFrame: Sendable {
         self.manualRelay = manualRelay
         self.keeperTap = keeperTap
         self.minuteTap = minuteTap
+        self.residentOverride = residentOverride
         self.bezelRotation = bezelRotation
         self.scrubPulse = min(1, max(0, scrubPulse))
     }
@@ -111,7 +114,7 @@ public struct DialFrame: Sendable {
                             castSeed: UInt64 = 0, castAnchorMinute: Int? = nil,
                             castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
                             manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil,
-                            minuteTap: MinuteMoverTapEvent? = nil,
+                            minuteTap: MinuteMoverTapEvent? = nil, residentOverride: HourHandResident? = nil,
                             bezelRotation: Double = 0, scrubPulse: Double = 0) -> DialFrame {
         let rawSeconds = Double(Calendar.current.component(.second, from: date))
             + date.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
@@ -137,6 +140,7 @@ public struct DialFrame: Sendable {
             manualRelay: manualRelay,
             keeperTap: keeperTap,
             minuteTap: minuteTap,
+            residentOverride: residentOverride,
             bezelRotation: bezelRotation,
             scrubPulse: scrubPulse
         )

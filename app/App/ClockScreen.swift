@@ -127,6 +127,10 @@ struct ClockScreen: View {
             model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
             return .handled
         }
+        .onKeyPress("k") {
+            model.swapHourHandResident(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+            return .handled
+        }
     }
 
     /// How the screen is split (spec §6.3). Every launch starts dial-only; wide iPad layouts toggle a margin, others a sheet.
@@ -172,6 +176,7 @@ struct ClockScreen: View {
                               snapshot: model.pass.isActive ? model.snapshot : nil,
                               archive: model.pass.isActive ? model.archive : nil,
                               passActive: model.pass.isActive,
+                              activeResident: HourHandResident.resolve(for: frame),
                               activeActor: SecondHandCast.resolve(for: frame)?.actor,
                               activeMinuteMover: model.settings.companionsEnabled
                                   ? (MinuteMoverDirector.resolve(for: frame)?.mover
@@ -214,27 +219,52 @@ struct ClockScreen: View {
             revealChrome()
         }
         let lang = model.settings.language
-        return DialCanvas(frame: frame)
-            .frame(width: side, height: side)
-            .frame(width: size.width, height: size.height)
-            .contentShape(Circle().inset(by: (min(size.width, size.height) - side) / 2))
-            .gesture(rehautDrag(center: CGPoint(x: size.width / 2, y: size.height / 2), radius: dialR))
-            .gesture(doubleTap.exclusively(before: singleTap))
-            .accessibilityAction(named: actionLabel(.pokeKeeper, lang)) {
-                model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+        let keeperHit = DialRenderer.keeperHitTarget(in: CGSize(width: side, height: side), frame: frame)
+        let keeperCenter = CGPoint(x: keeperHit.center.x + (size.width - side) / 2,
+                                   y: keeperHit.center.y + (size.height - side) / 2)
+        return ZStack {
+            DialCanvas(frame: frame)
+                .frame(width: side, height: side)
+                .frame(width: size.width, height: size.height)
+                .contentShape(Circle().inset(by: (min(size.width, size.height) - side) / 2))
+                .gesture(rehautDrag(center: CGPoint(x: size.width / 2, y: size.height / 2), radius: dialR))
+                .gesture(doubleTap.exclusively(before: singleTap))
+
+            if !model.isPreview, model.settings.companionsEnabled, clock.motion == .live {
+                // Dedicated Carriage hit zone supporting single-tap (vignette), double-tap (second hand), and 0.45 s long-press (swap resident).
+                Circle()
+                    .fill(.clear)
+                    .frame(width: keeperHit.radius * 2, height: keeperHit.radius * 2)
+                    .contentShape(Circle())
+                    .position(keeperCenter)
+                    .gesture(doubleTap.exclusively(before: singleTap))
+                    .simultaneousGesture(
+                        LongPressGesture(minimumDuration: 0.45).onEnded { _ in
+                            model.swapHourHandResident(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+                        }
+                    )
+                    .accessibilityHidden(true)
             }
-            .accessibilityAction(named: actionLabel(.pokeMinute, lang)) {
-                model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
-            }
-            .accessibilityAction(named: actionLabel(.rerollSecond, lang)) {
-                model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
-            }
-            .onScrollGesture { model.scrub(by: $0 * 60) }
-            .sensoryFeedback(.selection, trigger: Int(model.scrubOffset / 900))
-            .sensoryFeedback(.selection, trigger: model.rerollCount)
-            .sensoryFeedback(.impact(weight: .light), trigger: model.keeperTapCount)
-            .sensoryFeedback(.impact(weight: .light), trigger: model.minuteTapCount)
-            .sensoryFeedback(.impact(weight: .medium), trigger: crossedSunEvent(frame))
+        }
+        .accessibilityAction(named: actionLabel(.pokeKeeper, lang)) {
+            model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+        }
+        .accessibilityAction(named: actionLabel(.swapResident, lang)) {
+            model.swapHourHandResident(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+        }
+        .accessibilityAction(named: actionLabel(.pokeMinute, lang)) {
+            model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+        }
+        .accessibilityAction(named: actionLabel(.rerollSecond, lang)) {
+            model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+        }
+        .onScrollGesture { model.scrub(by: $0 * 60) }
+        .sensoryFeedback(.selection, trigger: Int(model.scrubOffset / 900))
+        .sensoryFeedback(.selection, trigger: model.rerollCount)
+        .sensoryFeedback(.impact(weight: .light), trigger: model.keeperTapCount)
+        .sensoryFeedback(.impact(weight: .medium), trigger: model.residentSwapCount)
+        .sensoryFeedback(.impact(weight: .light), trigger: model.minuteTapCount)
+        .sensoryFeedback(.impact(weight: .medium), trigger: crossedSunEvent(frame))
     }
 
     /// Circular drag on the Rehaut: one revolution = 12 hours (spec §6.2).
@@ -334,13 +364,16 @@ struct ClockScreen: View {
         }
     }
 
-    private enum DialAccessibilityAction { case pokeKeeper, pokeMinute, rerollSecond }
+    private enum DialAccessibilityAction { case pokeKeeper, swapResident, pokeMinute, rerollSecond }
 
     private func actionLabel(_ action: DialAccessibilityAction, _ language: DialLanguage) -> String {
         switch (action, language) {
         case (.pokeKeeper, .english): "Interact with Temperature Keeper"
         case (.pokeKeeper, .simplifiedChinese): "轻点温守小人"
         case (.pokeKeeper, .traditionalChinese): "輕點溫守小人"
+        case (.swapResident, .english): "Swap Hour-Hand Resident"
+        case (.swapResident, .simplifiedChinese): "切换时针常驻居民"
+        case (.swapResident, .traditionalChinese): "切換時針常駐居民"
         case (.pokeMinute, .english): "Preview Minute-Hand Mover"
         case (.pokeMinute, .simplifiedChinese): "预览分针推手"
         case (.pokeMinute, .traditionalChinese): "預覽分針推手"

@@ -15,7 +15,7 @@ extension Companions {
     /// Draws one Second-Hand Actor anchored to the civil second hand at `handDeg`, strictly inside `0.58R..0.89R`.
     func drawActor(_ ctx: inout GraphicsContext, actor: SecondHandActor, handDeg: Double,
                    seconds s: Double, ambientPhase t: Double, reaction: ActorReaction,
-                   windStrength: Double, leaves: Bool, opacity: Double = 1) {
+                   windStrength: Double, leaves: Bool, raining: Bool = false, opacity: Double = 1) {
         guard opacity > 0.01 else { return }
         var c = ctx
         c.opacity *= opacity
@@ -46,6 +46,64 @@ extension Companions {
             drawMiniComet(&c, handDeg: handDeg, t: t)
         case .jadeRabbit:
             drawJadeRabbit(&c, handDeg: handDeg, seconds: s, reaction: reaction)
+        }
+        if raining {
+            drawActorRainUmbrella(&c, actor: actor, handDeg: handDeg, t: t)
+        }
+    }
+
+    /// Bespoke gravity-upright mini rain umbrellas for 5 character/terrestrial Second-Hand Actors during `.rain` (spec §2.4).
+    private func drawActorRainUmbrella(_ ctx: inout GraphicsContext, actor: SecondHandActor,
+                                       handDeg: Double, t: Double) {
+        let u = mouseSize
+        let (anchor, canopyColor, dots): (CGPoint, Color, Bool)
+        switch actor {
+        case .mouse:
+            anchor = polar(Self.mouseRadius, handDeg - mouseBehindDegrees)
+            canopyColor = Color(hex: 0x4FA866) // emerald lotus-leaf umbrella
+            dots = false
+        case .ants:
+            anchor = polar(0.862, handDeg - Double(0.45 * u / (0.862 * R)) * 180 / .pi)
+            canopyColor = Color(hex: 0x5EB254) // clover rain canopy
+            dots = false
+        case .acrobat:
+            anchor = polar(0.69, handDeg)
+            canopyColor = Color(hex: 0xE04C3C) // red-and-white miniature circus parasol
+            dots = true
+        case .ghost:
+            anchor = polar(0.74, handDeg - 4.0)
+            canopyColor = Color(hex: 0x79C4F2).opacity(0.88) // translucent sky-blue mini umbrella
+            dots = false
+        case .scarab:
+            anchor = polar(0.855, handDeg - Double(0.95 * u / (0.855 * R)) * 180 / .pi)
+            canopyColor = Color(hex: 0xD9443A) // red mushroom umbrella
+            dots = true
+        default:
+            return
+        }
+
+        let sway = sin(t * 3.8) * 0.10
+        var c = ctx
+        c.translateBy(x: anchor.x, y: anchor.y - (actor == .acrobat ? u * 0.60 : u * 0.22))
+        c.rotate(by: .radians(sway))
+
+        let shaft = theme.isDark ? Color(hex: 0xDCE4F0) : Color(hex: 0x2C3440)
+        var stem = Path()
+        stem.move(to: CGPoint(x: 0, y: u * 0.10))
+        stem.addLine(to: CGPoint(x: 0, y: -u * 0.92))
+        c.stroke(stem, with: .color(shaft), style: StrokeStyle(lineWidth: max(0.9, u * 0.065), lineCap: .round))
+
+        var dome = Path()
+        dome.addArc(center: CGPoint(x: 0, y: -u * 0.72), radius: u * 0.62,
+                    startAngle: .radians(.pi), endAngle: .radians(2 * .pi), clockwise: false)
+        dome.closeSubpath()
+        fillOutlined(&c, dome, fill: canopyColor)
+
+        if dots {
+            for sx in [-0.26, 0.0, 0.26] {
+                c.fill(Path(ellipseIn: CGRect(x: sx * u - u * 0.085, y: -u * 1.06, width: u * 0.17, height: u * 0.17)),
+                       with: .color(.white.opacity(0.92)))
+            }
         }
     }
 

@@ -84,22 +84,54 @@ extension KeeperRenderer {
                 dc.fill(dc.circle(dx, dy, 0.034), DialTheme.cobalt, outline: false)
             }
 
-        case .doze:
-            // 2 faint miniature floating "z" letters drifting up gently beside his head.
-            let zColor = theme.isDark ? Color(hex: 0xD5F3FF).opacity(0.75) : Color(hex: 0x414E62).opacity(0.62)
+        case .doze, .boredSleep:
+            // 2 gently rising "z"/"Z" sleep bubbles beside the resident's head.
+            let zColor = theme.isDark ? Color(hex: 0xD5F3FF).opacity(0.85) : Color(hex: 0x414E62).opacity(0.75)
             for k in 0..<2 {
-                let age = (t * 0.55 + Double(k) * 0.5).truncatingRemainder(dividingBy: 1)
+                let age = (t * 0.45 + Double(k) * 0.5).truncatingRemainder(dividingBy: 1)
                 var zc = p
-                zc.ctx.opacity *= (1 - age) * 0.85
-                let pt = zc.pt(0.26 + age * 0.12 + Double(k) * 0.06, -0.26 - age * 0.28)
+                zc.ctx.opacity *= sin(.pi * age) * 0.92
+                let pt = zc.pt(0.26 + age * 0.18 + Double(k) * 0.05, -0.26 - age * 0.42)
+                let glyph = (vignette == .boredSleep && age > 0.55) ? "Z" : "z"
                 zc.ctx.draw(
-                    Text("z").font(.system(size: max(7, size * (0.11 + age * 0.05)), weight: .semibold))
+                    Text(glyph).font(.system(size: max(7, size * (0.14 + age * 0.10)), weight: .bold))
                         .foregroundStyle(zColor),
                     at: pt
                 )
             }
 
-        case .sitSwing, .stretch, .dance, .peer, .stargaze, .hatTip:
+        case .sing:
+            // 3 ascending fading musical notes drifting up-right while singing happily (spec §2.2).
+            let noteColor = theme.isDark ? Color(hex: 0xF5D27B) : Color(hex: 0xB57B1C)
+            for k in 0..<3 {
+                let age = (t * 0.55 + Double(k) * 0.33).truncatingRemainder(dividingBy: 1)
+                var nc = p
+                nc.ctx.opacity *= sin(.pi * age) * 0.92
+                let pt = nc.pt(0.32 + 0.14 * sin(age * 5.0 + Double(k)), -0.32 - age * 0.56)
+                nc.ctx.draw(
+                    Text(k.isMultiple(of: 2) ? "♪" : "♫")
+                        .font(.system(size: max(8, size * (0.20 + Double(k) * 0.04)), weight: .bold))
+                        .foregroundStyle(noteColor),
+                    at: pt
+                )
+            }
+
+        case .readBook:
+            guard prop != .umbrella else { return }
+            // Miniature open hardcover book held at chest with cream pages and periodic turning page.
+            let cover = Path(roundedRect: p.rect(-0.22, 0.12, 0.44, 0.24),
+                             cornerSize: CGSize(width: size * 0.03, height: size * 0.03))
+            p.fill(cover, Color(hex: 0xC95A42), edge: edge)
+            p.fill(Path(p.rect(-0.19, 0.14, 0.18, 0.19)), Color(hex: 0xFAF5EA), outline: false)
+            p.fill(Path(p.rect(0.01, 0.14, 0.18, 0.19)), Color(hex: 0xFAF5EA), outline: false)
+            p.stroke(p.line((0, 0.14), (0, 0.33)), Color(hex: 0xB8A992), 0.015)
+            let flip = sin(t * 2.2)
+            if flip > 0.40 {
+                let w = 0.14 * (flip - 0.40)
+                p.fill(Path(p.rect(-0.02, 0.14, w, 0.19)), Color(hex: 0xFFFDF7), outline: false)
+            }
+
+        case .sitSwing, .stretch, .dance, .peer, .peekBehind, .stargaze, .hatTip:
             break
         }
     }

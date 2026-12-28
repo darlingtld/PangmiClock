@@ -55,6 +55,9 @@ final class ClockModel {
     private var minuteTapState: (mover: MinuteHandMover, startedAt: Date)?
     /// Incremented on every accepted live Minute-Hand tip tap to drive `.impact(.light)` haptic feedback.
     private(set) var minuteTapCount = 0
+    private var residentOverride: HourHandResident?
+    /// Incremented on manual Hour-Hand Resident swap (long-press Carriage or `k`) to drive `.impact(.medium)`.
+    private(set) var residentSwapCount = 0
 
     init() {
         #if DEBUG
@@ -148,7 +151,8 @@ final class ClockModel {
         case .background:
             if backgroundedAt == nil { backgroundedAt = now }
         case .active:
-            let awayLong = backgroundedAt.map { now.timeIntervalSince($0) > 30 } ?? false
+            let away = backgroundedAt.map { now.timeIntervalSince($0) } ?? 0
+            let awayLong = away > 30
             if awayLong {
                 let probe = frame(now: now, ambientPhase: 0, beat: 60, motion: .live)
                 castExcludedFirst = SecondHandCast.resolve(for: probe)?.actor ?? castExcludedFirst
@@ -157,6 +161,7 @@ final class ClockModel {
                 manualRelayState = nil
                 keeperTapState = nil
                 minuteTapState = nil
+                if away > 300 { residentOverride = nil }
             }
             if backgroundedAt != nil {
                 Task { await self.refreshLocationAndWeather(force: awayLong, isTravelMove: true) }
@@ -236,6 +241,19 @@ final class ClockModel {
         return MinuteMoverTapEvent(mover: tap.mover, elapsed: elapsed)
     }
 
+    /// Manually swaps to the next Hour-Hand Resident inside the Keeper Carriage (long-press or `k` key, spec §6.5).
+    func swapHourHandResident(now: Date, ambientPhase: Double, beat: Double, motion: DialMotion) {
+        guard !isPreview, settings.companionsEnabled, motion == .live else { return }
+        let probe = frame(now: now, ambientPhase: ambientPhase, beat: beat, motion: motion)
+        let current = HourHandResident.resolve(for: probe)
+        residentOverride = current.next
+        residentSwapCount += 1
+        // Give the incoming resident a cheerful arrival bounce!
+        let nextVig = KeeperDirector.nextTapVignette(excluding: nil, seed: castSeed,
+                                                     step: keeperTapCount + residentSwapCount + 1, frame: probe)
+        keeperTapState = (vignette: nextVig, startedAt: now)
+    }
+
     // MARK: Frame
 
     func frame(now: Date, ambientPhase: Double, beat: Double, motion: DialMotion) -> DialFrame {
@@ -253,6 +271,7 @@ final class ClockModel {
             manualRelay: activeManualRelay(at: now),
             keeperTap: activeKeeperTap(at: now),
             minuteTap: activeMinuteTap(at: now),
+            residentOverride: residentOverride,
             bezelRotation: (scrubOffset / (12 * 3600)) * 360,
             scrubPulse: max(0, 1 - now.timeIntervalSince(lastScrubTouch) / 0.65)
         )

@@ -46,7 +46,16 @@ public struct DialRenderer {
         drawThermalPlate(&ctx, look)
         drawChapterRing(&ctx, look)
         if let printing { drawPrinting(&ctx, printing) }
-        drawHands(&ctx, look)
+        let printingRect: CGRect? = printing.map { p in
+            p.lines.reduce(CGRect.null) { acc, item in
+                let cx = p.placed.center.x + item.box.offset.x
+                let cy = p.placed.center.y + item.box.offset.y
+                let r = CGRect(x: cx - item.box.size.width / 2, y: cy - item.box.size.height / 2,
+                               width: item.box.size.width, height: item.box.size.height)
+                return acc.union(r)
+            }
+        }
+        drawHands(&ctx, look, printingRect: printingRect)
         // Lightning lights the dial and hands; raindrops on the glass stay on top of it.
         drawGlassLightning(&ctx)
         drawGlassRain(&ctx)
@@ -482,7 +491,7 @@ public struct DialRenderer {
 
     // MARK: Hands (spec §2)
 
-    func drawHands(_ ctx: inout GraphicsContext, _ look: ThermalLook) {
+    func drawHands(_ ctx: inout GraphicsContext, _ look: ThermalLook, printingRect: CGRect? = nil) {
         let angles = frame.handAngles()
         let hourDeg = angles.hour, minuteDeg = angles.minute
         let spine = mono ? Color.black : frame.weather.band.color(dark: theme.isDark)
@@ -495,15 +504,12 @@ public struct DialRenderer {
         let companions = Companions(R: R, C: C, theme: theme)
         let secondDeg = frame.isPreview ? 0 : frame.seconds * 6
 
-        // 1. TRUE PHYSICAL WATCH STACK — Hour Hand assembly (blade → Carriage rear → Keeper → Carriage front & plaque → over-lip sitSwing legs).
-        painter.drawHand(&ctx, kind: .hour, deg: hourDeg, center: C)
-        decorateHand(&ctx, deg: hourDeg, length: painter.length(.hour), halfWidth: painter.width(.hour), seed: 200, look)
-
         let (keeperSize, anchor) = keeperGeometry(hourDeg: hourDeg)
         let pose = KeeperDirector.resolve(for: frame, hourDeg: hourDeg, minuteDeg: minuteDeg,
                                           secondDeg: secondDeg, minuteNumber: angles.minuteNumber)
         let swingRad = KeeperCarriage.pendulumAngle(for: frame, pose: pose, mono: mono)
         let tapDip = KeeperCarriage.tapDip(pose: pose, mono: mono)
+        let resident = HourHandResident.resolve(for: frame)
         let carriage = KeeperCarriage(style: frame.handStyle, theme: theme, spine: spine,
                                       mono: mono, compact: compact, frost: look.frost, heat: look.heat)
         let keeper = KeeperRenderer(size: keeperSize,
@@ -512,17 +518,34 @@ public struct DialRenderer {
                                     simplified: false, showLabel: !compact,
                                     desaturation: frame.weather.desaturation,
                                     pose: pose, handStyle: frame.handStyle,
-                                    swingRad: swingRad, tapDip: tapDip, cradled: true)
+                                    swingRad: swingRad, tapDip: tapDip, cradled: true,
+                                    resident: resident, windSpeed: frame.weather.windSpeed ?? 0)
 
+        // 1. TRUE PHYSICAL WATCH STACK — Hour Hand assembly (pre-blade peekBehind → blade → Carriage rear → Resident → Carriage front & plaque → over-lip sitSwing legs / peekBehind paws).
+        keeper.drawPeekBehind(in: &ctx, standingOn: anchor)
+        painter.drawHand(&ctx, kind: .hour, deg: hourDeg, center: C)
+        decorateHand(&ctx, deg: hourDeg, length: painter.length(.hour), halfWidth: painter.width(.hour), seed: 200, look)
         carriage.drawRear(in: &ctx, anchor: anchor, size: keeperSize, hourDeg: hourDeg, swingRad: swingRad, hop: pose.hop)
         keeper.draw(in: &ctx, standingOn: anchor)
         carriage.drawFront(in: &ctx, anchor: anchor, size: keeperSize, swingRad: swingRad,
                            temperature: frame.weather.temperature, showPlaque: !compact)
         keeper.drawOverLipLegs(in: &ctx, standingOn: anchor)
+        keeper.drawPeekPaws(in: &ctx, standingOn: anchor)
 
-        // 2. Minute Hand sweeps solidly above the Hour Hand + Keeper Carriage assembly with its natural cast shadow.
+        // 2. Minute-Hand Living Props (sunny laundry / wind-chime / dusk lantern / rain beads) + solid Minute Hand + post-blade clothespins.
+        let minuteProp = MinuteHandPropDirector.resolve(for: frame, minuteDeg: minuteDeg, hourDeg: hourDeg,
+                                                        C: C, R: R, printingRect: printingRect)
+        let propPainter = MinuteHandPropPainter(R: R, C: C, theme: theme, style: frame.handStyle,
+                                                ambientPhase: frame.ambientPhase,
+                                                windSpeed: frame.weather.windSpeed ?? 0)
+        if let minuteProp {
+            propPainter.drawBody(in: &ctx, state: minuteProp, minuteDeg: minuteDeg)
+        }
         painter.drawHand(&ctx, kind: .minute, deg: minuteDeg, center: C)
         decorateHand(&ctx, deg: minuteDeg, length: painter.length(.minute), halfWidth: painter.width(.minute), seed: 210, look)
+        if let minuteProp {
+            propPainter.drawPins(in: &ctx, state: minuteProp, minuteDeg: minuteDeg)
+        }
 
         // Minute-Hand Mover drives the `:00` minute jump (or plays an interactive minute-tip tap preview).
         if let visit = MinuteMoverDirector.resolve(for: frame) {
@@ -538,6 +561,7 @@ public struct DialRenderer {
             if let cast = SecondHandCast.resolve(for: frame) {
                 let s = frame.secondsIntoMinute
                 let leaves = frame.weather.category != .snow && frame.weather.category != .rain
+                let raining = frame.weather.freshness != .unavailable && frame.weather.category == .rain
                 if let cameo = cast.cameo {
                     companions.drawCameo(&ctx, active: cameo, actor: cast.actor, handDeg: secondDeg,
                                          seconds: s, ambientPhase: frame.ambientPhase, night: frame.isNight)
@@ -546,16 +570,16 @@ public struct DialRenderer {
                     if p < 0.5 {
                         companions.drawActor(&ctx, actor: outgoing, handDeg: secondDeg, seconds: s,
                                              ambientPhase: frame.ambientPhase, reaction: cast.reaction,
-                                             windStrength: cast.windStrength, leaves: leaves, opacity: 1 - p * 2)
+                                             windStrength: cast.windStrength, leaves: leaves, raining: raining, opacity: 1 - p * 2)
                     } else {
                         companions.drawActor(&ctx, actor: cast.actor, handDeg: secondDeg, seconds: s,
                                              ambientPhase: frame.ambientPhase, reaction: cast.reaction,
-                                             windStrength: cast.windStrength, leaves: leaves, opacity: (p - 0.5) * 2)
+                                             windStrength: cast.windStrength, leaves: leaves, raining: raining, opacity: (p - 0.5) * 2)
                     }
                 } else {
                     companions.drawActor(&ctx, actor: cast.actor, handDeg: secondDeg, seconds: s,
                                          ambientPhase: frame.ambientPhase, reaction: cast.reaction,
-                                         windStrength: cast.windStrength, leaves: leaves)
+                                         windStrength: cast.windStrength, leaves: leaves, raining: raining)
                 }
             }
         }

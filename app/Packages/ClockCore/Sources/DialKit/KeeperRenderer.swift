@@ -27,10 +27,15 @@ struct KeeperRenderer {
     var tapDip: Double = 0
     /// Seated inside a `KeeperCarriage` (clipped seat shadow, integrated plaque, over-lip `sitSwing` legs).
     var cradled: Bool = true
+    /// Active personified resident riding inside the Carriage (spec §2.2).
+    var resident: HourHandResident = .keeper
+    /// 10 m wind speed in km/h (drives subtle rain-umbrella canopy tilt).
+    var windSpeed: Double = 0
 
     init(size: CGFloat, outfit: KeeperOutfit, prop: KeeperProp, temperature: Double?, theme: DialTheme, mono: Bool,
          simplified: Bool = false, showLabel: Bool = true, desaturation: Double, pose: KeeperPose = .rest,
-         handStyle: HandStyle = .observatory, swingRad: Double = 0, tapDip: Double = 0, cradled: Bool = true) {
+         handStyle: HandStyle = .observatory, swingRad: Double = 0, tapDip: Double = 0, cradled: Bool = true,
+         resident: HourHandResident = .keeper, windSpeed: Double = 0) {
         self.size = size
         self.outfit = outfit
         self.prop = prop
@@ -45,6 +50,62 @@ struct KeeperRenderer {
         self.swingRad = swingRad
         self.tapDip = tapDip
         self.cradled = cradled
+        self.resident = resident
+        self.windSpeed = windSpeed
+    }
+
+    /// True when the resident is currently tucked behind the Hour Hand blade & Carriage rear (`peekBehind`).
+    var isPeekingBehind: Bool {
+        cradled && !simplified && !mono && outfit != .snowman && !prop.holdsUmbrella
+            && pose.vignette == .peekBehind && pose.envelope > 0.35
+    }
+
+    private var peekSide: Double {
+        sin(pose.hourDeg * .pi / 180.0) >= 0 ? -1.0 : 1.0
+    }
+
+    /// Pre-Blade Pass (drawn BEFORE the Hour Hand blade & Carriage rear): resident peeks half-head, ears, and darting eyes over the rim.
+    func drawPeekBehind(in ctx: inout GraphicsContext, standingOn anchor: CGPoint) {
+        guard isPeekingBehind else { return }
+        let side = peekSide
+        let bob = sin(pose.t * 1.9) * 0.04
+        var c = ctx
+        c.translateBy(x: anchor.x, y: anchor.y)
+        c.rotate(by: .radians(swingRad))
+        c.translateBy(x: side * size * 0.24, y: -size * (0.28 + bob))
+        c.rotate(by: .radians(side * 0.16))
+        let p = Pen(ctx: c, s: size, mono: mono,
+                    tint: outfit == .offline ? 0 : desaturation, dark: theme.isDark, style: handStyle)
+        let pal = residentPalette(isSnow: false)
+        drawResidentEars(p, pal: pal, droop: 0.20)
+        p.ball(center: (0, -0.16), radius: 0.25, light: pal.light, dark: pal.dark,
+               edge: Color(hex: theme.isDark ? 0xC79B76 : 0xB98A66))
+        drawResidentSnoutAndStripes(p, pal: pal, isSnow: false)
+        // Wide darting eyes peeking over the Hour Hand!
+        let dart = pose.glanceX * 0.030
+        for x in [-0.095, 0.095] {
+            p.fill(p.circle(x, -0.19, 0.052), .white, edge: Color(hex: 0x141820))
+            p.fill(p.circle(x + dart, -0.19, 0.025), Color(hex: 0x141820))
+        }
+        drawKeeperHat(p, parka: outfit == .parka, cold: outfit == .parka || outfit == .bundled,
+                      summer: outfit == .summer, offline: outfit == .offline,
+                      gray: Color(hex: theme.isDark ? 0x8C99AE : 0x8A93A3), isMelting: outfit == .melting)
+    }
+
+    /// Foreground Rim Pass (drawn AFTER `KeeperCarriage.drawFront`): two tiny paws gripping the Carriage edge while peeking behind.
+    func drawPeekPaws(in ctx: inout GraphicsContext, standingOn anchor: CGPoint) {
+        guard isPeekingBehind else { return }
+        let side = peekSide
+        var c = ctx
+        c.translateBy(x: anchor.x, y: anchor.y)
+        c.rotate(by: .radians(swingRad))
+        let p = Pen(ctx: c, s: size, mono: mono,
+                    tint: outfit == .offline ? 0 : desaturation, dark: theme.isDark, style: handStyle)
+        let pal = residentPalette(isSnow: false)
+        for px in [side * 0.12 - 0.12, side * 0.12 + 0.12] {
+            p.fill(Path(ellipseIn: p.rect(px - 0.075, -0.015, 0.15, 0.11)), pal.light,
+                   edge: Color(hex: theme.isDark ? 0xC79B76 : 0xB98A66))
+        }
     }
 
     private func seatedContext(in ctx: GraphicsContext, anchor: CGPoint) -> (GraphicsContext, Double) {
@@ -69,6 +130,7 @@ struct KeeperRenderer {
     }
 
     func draw(in ctx: inout GraphicsContext, standingOn anchor: CGPoint) {
+        if isPeekingBehind { return }
         let sit = mono ? 0 : pose.sit
         let (c, seatDrop) = seatedContext(in: ctx, anchor: anchor)
         let pen = Pen(ctx: c, s: size, mono: mono,
@@ -142,10 +204,15 @@ struct KeeperRenderer {
         head.ctx.translateBy(x: pose.glanceX * 0.03 * size, y: (-0.22 + pose.headNod * 0.05) * size)
         head.ctx.rotate(by: .radians(pose.headTilt))
         head.ctx.translateBy(x: 0, y: 0.22 * size)
+        let startled = prop.isStartled || pose.flinch > 0.2 || pose.tapBounce > 0.25
+        let drowsy = (pose.vignette == .doze || pose.vignette == .boredSleep) && pose.envelope > 0.25
+        if resident != .keeper {
+            var earPen = head
+            earPen.ctx.translateBy(x: 0, y: -0.06 * size)
+            drawResidentEars(earPen, pal: residentPalette(isSnow: true), droop: drowsy ? 0.5 : 0)
+        }
         head.ball(center: (0, -0.22), radius: 0.24, light: snow, dark: shade, edge: edge)
         head.fill(head.poly([(0, -0.24), (0.22, -0.18), (0.01, -0.15)]), Color(hex: 0xD97A2B))
-        let startled = prop.isStartled || pose.flinch > 0.2 || pose.tapBounce > 0.25
-        let drowsy = pose.vignette == .doze && pose.envelope > 0.25
         if startled {
             wideEyes(head, y: -0.29, dx: 0.09)
             head.fill(head.circle(0, -0.15, 0.04), Color(hex: 0x141820))
@@ -189,8 +256,12 @@ struct KeeperRenderer {
             let hideFan = pose.vignette == .popsicle && pose.envelope > 0.2
             if !prop.holdsUmbrella && !hideFan { fan(p) }
         }
-        p.ball(center: (0, -0.16), radius: 0.25, light: Color(hex: 0xF6D9B4), dark: skin,
+        let meltPal = residentPalette(isSnow: false)
+        drawResidentTail(p, pal: meltPal)
+        drawResidentEars(p, pal: meltPal, droop: pose.vignette == .boredSleep ? 0.6 : 0)
+        p.ball(center: (0, -0.16), radius: 0.25, light: meltPal.light, dark: meltPal.dark,
                edge: Color(hex: theme.isDark ? 0xC79B76 : 0xB98A66))
+        drawResidentSnoutAndStripes(p, pal: meltPal, isSnow: false)
         if !mono {
             p.fill(p.circle(-0.15, -0.12, 0.06), Color(hex: 0xE8876A).opacity(0.55), outline: false)
             p.fill(p.circle(0.15, -0.12, 0.06), Color(hex: 0xE8876A).opacity(0.55), outline: false)
@@ -235,12 +306,14 @@ struct KeeperRenderer {
         case .summer: Color(hex: 0xF4C542)     // yellow tee
         default: gray
         }
-        let skin = Color(hex: 0xE0B28C)
+        let resPal = residentPalette(isSnow: false)
+        let skin = resPal.dark
         let edge = theme.isDark ? Color.white.opacity(0.15) : Color.black.opacity(0.12)
         // Coat sleeves to the wrist when cold, short sleeves in summer, bare arms with the vest.
         let sleeve: Color? = cold ? coat : nil
         let mitten = parka ? Color(hex: 0xF2EDE4) : DialTheme.vermilion
         if !simplified {
+            drawResidentTail(p, pal: resPal)
             if parka {
                 // Puffy quilted body down to the knees.
                 p.fill(p.poly([(-0.27, 0.05), (-0.25, 0.60), (0.25, 0.60), (0.27, 0.05)]), coat, edge: edge)
@@ -308,11 +381,15 @@ struct KeeperRenderer {
         head.ctx.translateBy(x: pose.glanceX * 0.03 * size, y: (-0.16 + pose.headNod * 0.06) * size)
         head.ctx.rotate(by: .radians(pose.headTilt))
         head.ctx.translateBy(x: 0, y: 0.16 * size)
-        head.ball(center: (0, -0.16), radius: 0.25, light: Color(hex: 0xF2D6B8), dark: skin,
-                  edge: Color(hex: theme.isDark ? 0xC79B76 : 0xB98A66))
         let startled = prop.isStartled || pose.flinch > 0.2 || pose.tapBounce > 0.25
-        let drowsy = pose.vignette == .doze && pose.envelope > 0.25
-        let yawning = pose.vignette == .stretch && pose.envelope > 0.35
+        let drowsy = (pose.vignette == .doze || pose.vignette == .boredSleep) && pose.envelope > 0.25
+        let singing = pose.vignette == .sing && pose.envelope > 0.25
+        let yawning = (pose.vignette == .stretch && pose.envelope > 0.35)
+            || (pose.vignette == .boredSleep && pose.envelope > 0.25 && pose.t.truncatingRemainder(dividingBy: 6.0) < 1.3)
+        drawResidentEars(head, pal: resPal, droop: drowsy ? 0.65 : (pose.hop > 0.04 ? -0.25 : 0))
+        head.ball(center: (0, -0.16), radius: 0.25, light: resPal.light, dark: resPal.dark,
+                  edge: Color(hex: theme.isDark ? 0xC79B76 : 0xB98A66))
+        drawResidentSnoutAndStripes(head, pal: resPal, isSnow: false)
         if startled {
             wideEyes(head, y: -0.20, dx: 0.10)
             head.fill(head.circle(0, -0.08, 0.04), Color(hex: 0x8A3B28))
@@ -330,7 +407,10 @@ struct KeeperRenderer {
                 head.stroke(head.arc(-0.10 + gx, -0.20, 0.05, 1.1 * .pi, 1.9 * .pi), ink, 0.026)
                 head.stroke(head.arc(0.10 + gx, -0.20, 0.05, 1.1 * .pi, 1.9 * .pi), ink, 0.026)
             }
-            if yawning {
+            if singing {
+                let open = 0.06 + 0.03 * abs(sin(pose.t * 7.5))
+                head.fill(Path(ellipseIn: head.rect(-0.042, -0.11, 0.084, open)), Color(hex: 0xC94E52))
+            } else if yawning {
                 head.fill(Path(ellipseIn: head.rect(-0.045, -0.11, 0.09, 0.10)), Color(hex: 0x8A3B28))
             } else if parka && pose.vignette != .warmCup && pose.vignette != .sitSwing {
                 // Teeth-gritting frown instead of a smile when shivering cold (warms into a smile while sipping cocoa or relaxing).
@@ -354,38 +434,152 @@ struct KeeperRenderer {
         hat.ctx.translateBy(x: 0, y: (-0.36 + tipLift) * size)
         hat.ctx.rotate(by: .radians(pose.hatTilt))
         hat.ctx.translateBy(x: 0, y: 0.36 * size)
-        if parka {
-            // Trapper hat: fur brim and ear flaps.
-            let fur = Color(hex: 0xE8DCC6)
-            hat.fill(hat.arc(0, -0.33, 0.25, .pi, 2 * .pi, close: true), Color(hex: 0x6B4A33))
-            for x in [-0.23, 0.23] { hat.fill(Path(ellipseIn: hat.rect(x - 0.07, -0.34, 0.14, 0.24)), fur) }
-            hat.fill(Path(roundedRect: hat.rect(-0.27, -0.40, 0.54, 0.09), cornerSize: CGSize(width: size * 0.04, height: size * 0.04)), fur)
-            // Breath fogging in the air.
-            if !mono && !simplified {
-                let puff = 0.5 + 0.5 * sin(pose.t * 2.4)
-                for (i, r) in [0.04, 0.055, 0.07].enumerated() {
-                    head.fill(head.circle(-0.30 - Double(i) * 0.09, -0.10 - Double(i) * 0.04, r * (0.8 + 0.3 * puff)),
-                              Color.white.opacity(0.55 - 0.13 * Double(i)), outline: false)
-                }
+        drawKeeperHat(hat, parka: parka, cold: cold, summer: summer, offline: offline, gray: gray, isMelting: false)
+        if parka && !mono && !simplified {
+            let puff = 0.5 + 0.5 * sin(pose.t * 2.4)
+            for (i, r) in [0.04, 0.055, 0.07].enumerated() {
+                head.fill(head.circle(-0.30 - Double(i) * 0.09, -0.10 - Double(i) * 0.04, r * (0.8 + 0.3 * puff)),
+                          Color.white.opacity(0.55 - 0.13 * Double(i)), outline: false)
             }
+        }
+    }
+
+    // MARK: 5 Hour-Hand Resident Silhouettes (Ears, Tails, Snout & Ear-Clearing Hats)
+
+    private struct ResidentPalette {
+        let light: Color
+        let dark: Color
+        let earOut: Color?
+        let earIn: Color?
+        let muzzle: Color?
+        let nose: Color?
+        let tail: Color?
+    }
+
+    private func residentPalette(isSnow: Bool) -> ResidentPalette {
+        if isSnow {
+            return ResidentPalette(light: .white, dark: Color(hex: 0xD6E4F5),
+                                   earOut: Color(hex: 0xE8F2FC), earIn: Color(hex: 0xB6D0EC),
+                                   muzzle: nil, nose: nil, tail: nil)
+        }
+        switch resident {
+        case .keeper:
+            return ResidentPalette(light: Color(hex: 0xF2D6B8), dark: Color(hex: 0xE0B28C),
+                                   earOut: nil, earIn: nil, muzzle: nil, nose: nil, tail: nil)
+        case .pangmiCat:
+            return ResidentPalette(light: Color(hex: 0xF8BE74), dark: Color(hex: 0xE28F3B),
+                                   earOut: Color(hex: 0xE28F3B), earIn: Color(hex: 0xF7B4B8),
+                                   muzzle: Color(hex: 0xFFF4E2), nose: Color(hex: 0xE87E8B), tail: Color(hex: 0xE28F3B))
+        case .littleBear:
+            return ResidentPalette(light: Color(hex: 0xB07B54), dark: Color(hex: 0x8A5A38),
+                                   earOut: Color(hex: 0x8A5A38), earIn: Color(hex: 0xD8B292),
+                                   muzzle: Color(hex: 0xF0DEC6), nose: Color(hex: 0x3B2518), tail: nil)
+        case .littleFox:
+            return ResidentPalette(light: Color(hex: 0xE67D42), dark: Color(hex: 0xC65722),
+                                   earOut: Color(hex: 0xC65722), earIn: Color(hex: 0xF6E8D5),
+                                   muzzle: Color(hex: 0xFAF2E6), nose: Color(hex: 0x1F1E24), tail: Color(hex: 0xD9642A))
+        case .littleRabbit:
+            return ResidentPalette(light: Color(hex: 0xFFFBF4), dark: Color(hex: 0xE8DFD2),
+                                   earOut: Color(hex: 0xEFE7DC), earIn: Color(hex: 0xF5B8C0),
+                                   muzzle: .white, nose: Color(hex: 0xE88592), tail: nil)
+        }
+    }
+
+    private func drawResidentTail(_ p: Pen, pal: ResidentPalette) {
+        guard let tailCol = pal.tail, !simplified else { return }
+        let wag = sin(pose.t * 3.4) * 0.14
+        let w = resident == .littleFox ? 0.12 : 0.085
+        p.stroke(p.quad((-0.19, 0.42), (-0.43 - wag, 0.34), (-0.37 - wag, 0.12)), tailCol, w)
+        if resident == .littleFox {
+            p.fill(p.circle(-0.37 - wag, 0.12, 0.062), Color(hex: 0xFAF2E6), outline: false)
+        }
+    }
+
+    private func drawResidentEars(_ p: Pen, pal: ResidentPalette, droop: Double) {
+        guard let earOut = pal.earOut, let earIn = pal.earIn else { return }
+        let edge = Color(hex: theme.isDark ? 0xC79B76 : 0x5C4838).opacity(0.45)
+        switch resident {
+        case .keeper: break
+        case .pangmiCat:
+            for s in [-1.0, 1.0] {
+                p.fill(p.poly([(s * 0.11, -0.34), (s * 0.27, -0.54), (s * 0.26, -0.22)]), earOut, edge: edge)
+                if !mono { p.fill(p.poly([(s * 0.15, -0.34), (s * 0.24, -0.46), (s * 0.23, -0.26)]), earIn, outline: false) }
+            }
+        case .littleBear:
+            for s in [-1.0, 1.0] {
+                p.fill(p.circle(s * 0.22, -0.36, 0.105), earOut, edge: edge)
+                if !mono { p.fill(p.circle(s * 0.22, -0.36, 0.055), earIn, outline: false) }
+            }
+        case .littleFox:
+            for s in [-1.0, 1.0] {
+                p.fill(p.poly([(s * 0.09, -0.34), (s * 0.30, -0.60), (s * 0.26, -0.20)]), earOut, edge: edge)
+                if !mono { p.fill(p.poly([(s * 0.22, -0.50), (s * 0.30, -0.60), (s * 0.28, -0.44)]), earIn, outline: false) }
+            }
+        case .littleRabbit:
+            for s in [-1.0, 1.0] {
+                var ep = p
+                ep.ctx.translateBy(x: s * 0.14 * size, y: -0.36 * size)
+                ep.ctx.rotate(by: .radians(s * (0.20 + droop * 0.32)))
+                ep.fill(Path(ellipseIn: ep.rect(-0.075, -0.43, 0.15, 0.46)), earOut, edge: edge)
+                if !mono { ep.fill(Path(ellipseIn: ep.rect(-0.036, -0.34, 0.072, 0.30)), earIn, outline: false) }
+            }
+        }
+    }
+
+    private func drawResidentSnoutAndStripes(_ p: Pen, pal: ResidentPalette, isSnow: Bool) {
+        guard !isSnow, resident != .keeper else { return }
+        if !mono && resident == .pangmiCat {
+            let stripe = Color(hex: 0x9C5519)
+            for sx in [-0.07, 0.0, 0.07] {
+                p.stroke(p.line((sx, -0.37), (sx * 0.8, -0.31)), stripe, 0.020)
+            }
+            let whisker = Color(hex: 0x462812).opacity(0.60)
+            for s in [-1.0, 1.0] {
+                p.stroke(p.line((s * 0.18, -0.13), (s * 0.32, -0.16)), whisker, 0.014)
+                p.stroke(p.line((s * 0.18, -0.09), (s * 0.31, -0.08)), whisker, 0.014)
+            }
+        }
+        if !mono, let muzzle = pal.muzzle {
+            p.fill(Path(ellipseIn: p.rect(-0.105, -0.16, 0.21, 0.14)), muzzle, outline: false)
+        }
+        if let nose = pal.nose {
+            p.fill(p.circle(0, -0.13, 0.034), nose, outline: false)
+        }
+    }
+
+    private func drawKeeperHat(_ hat: Pen, parka: Bool, cold: Bool, summer: Bool,
+                               offline: Bool, gray: Color, isMelting: Bool) {
+        // Animal residents wear slightly narrower crown-perched hats so ears emerge cleanly on both sides.
+        let animal = resident != .keeper
+        let hw = animal ? 0.82 : 1.0
+        if isMelting {
+            hat.fill(Path(ellipseIn: hat.rect(-0.42 * hw, -0.52, 0.84 * hw, 0.24)), Color(hex: 0xE7C97A))
+            hat.fill(hat.arc(0, -0.40, 0.21 * hw, .pi, 2 * .pi, close: true), Color(hex: 0xD4B465))
+        } else if parka {
+            let fur = Color(hex: 0xE8DCC6)
+            hat.fill(hat.arc(0, -0.33, 0.25 * hw, .pi, 2 * .pi, close: true), Color(hex: 0x6B4A33))
+            if !animal {
+                for x in [-0.23, 0.23] { hat.fill(Path(ellipseIn: hat.rect(x - 0.07, -0.34, 0.14, 0.24)), fur) }
+            }
+            hat.fill(Path(roundedRect: hat.rect(-0.27 * hw, -0.40, 0.54 * hw, 0.09),
+                          cornerSize: CGSize(width: size * 0.04, height: size * 0.04)), fur)
         } else if cold {
-            hat.fill(hat.arc(0, -0.34, 0.23, .pi, 2 * .pi, close: true), DialTheme.cobalt)
-            hat.fill(Path(hat.rect(-0.23, -0.36, 0.46, 0.07)), DialTheme.cobalt)
-            hat.fill(hat.circle(0, -0.60, 0.07), theme.isDark ? Color(hex: 0xDCEEFF) : .white)
+            hat.fill(hat.arc(0, -0.34, 0.23 * hw, .pi, 2 * .pi, close: true), DialTheme.cobalt)
+            hat.fill(Path(hat.rect(-0.23 * hw, -0.36, 0.46 * hw, 0.07)), DialTheme.cobalt)
+            hat.fill(hat.circle(0, -0.58, 0.065), theme.isDark ? Color(hex: 0xDCEEFF) : .white)
         } else if summer {
-            // Sun cap with a long bill.
             let cap = Color(hex: 0xE8553E)
-            hat.fill(hat.arc(0, -0.36, 0.22, .pi, 2 * .pi, close: true), cap)
-            hat.fill(Path(ellipseIn: hat.rect(-0.02, -0.40, 0.36, 0.08)), cap)
+            hat.fill(hat.arc(0, -0.36, 0.22 * hw, .pi, 2 * .pi, close: true), cap)
+            hat.fill(Path(ellipseIn: hat.rect(-0.02, -0.40, 0.34 * hw, 0.08)), cap)
         } else {
             let cap = offline ? gray : Color(hex: 0xA8946A)
             var top = Path()
-            top.addArc(center: hat.pt(0, -0.40), radius: size * 0.24, startAngle: .radians(.pi), endAngle: .radians(2 * .pi),
+            top.addArc(center: hat.pt(0, -0.40), radius: size * 0.24 * hw, startAngle: .radians(.pi), endAngle: .radians(2 * .pi),
                        clockwise: false, transform: CGAffineTransform(translationX: 0, y: -0.40 * size)
-                           .scaledBy(x: 1, y: 0.11 / 0.24).translatedBy(x: 0, y: 0.40 * size))
+                           .scaledBy(x: 1, y: 0.11 / (0.24 * hw)).translatedBy(x: 0, y: 0.40 * size))
             top.closeSubpath()
             hat.fill(top, cap)
-            hat.fill(Path(hat.rect(-0.24, -0.42, 0.48, 0.05)), cap)
+            hat.fill(Path(hat.rect(-0.24 * hw, -0.42, 0.48 * hw, 0.05)), cap)
         }
     }
 
@@ -449,9 +643,13 @@ struct KeeperRenderer {
         let cx = 0.18, base = -0.80, r = 0.62
         let shaft = Color(hex: theme.isDark ? 0xC8D1DC : 0x2A303B)
         let canopyA = Color(hex: 0x3D6FB6), canopyB = Color(hex: 0x6FA8EC)
-        // The umbrella rocks about his grip.
-        p.ctx.translateBy(x: cx * size, y: 0.08 * size)
-        p.ctx.rotate(by: .radians(pose.sway))
+        // Upgraded animated rain umbrella: subtle wind tilt, periodic shake-off flick, and lightning duck (spec §2.2).
+        let windTilt = insideOut ? 0.0 : (-0.08 - min(1.0, max(0.0, windSpeed / 32.0)) * 0.14)
+        let shakePhase = pose.t.truncatingRemainder(dividingBy: 12.0)
+        let shake = (!insideOut && !mono && shakePhase > 11.2) ? sin(pose.t * 42.0) * 0.11 : 0.0
+        let stormDuck = pose.flinch * 0.14
+        p.ctx.translateBy(x: cx * size, y: (0.08 + stormDuck) * size)
+        p.ctx.rotate(by: .radians(pose.sway + windTilt + shake))
         p.ctx.translateBy(x: -cx * size, y: -0.08 * size)
         if insideOut {
             p.ctx.translateBy(x: cx * size, y: base * size)
@@ -508,9 +706,23 @@ struct KeeperRenderer {
             p.stroke(canopy, theme.isDark ? Color(red: 220 / 255, green: 235 / 255, blue: 1).opacity(0.55)
                                           : Color(red: 30 / 255, green: 45 / 255, blue: 70 / 255).opacity(0.55), 0.02)
             p.fill(p.circle(cx, base - r, 0.035), shaft)
+            // Rhythmic water-splash glints popping off the umbrella canopy in rain!
+            if !mono && !simplified {
+                for s in 0..<2 {
+                    let sp = (pose.t * 0.85 + Double(s) * 0.52).truncatingRemainder(dividingBy: 1.0)
+                    if sp < 0.34 {
+                        let k = sp / 0.34
+                        let sx = cx + (s == 0 ? -0.24 : 0.22)
+                        let sy = base - r - 0.03 - k * 0.18
+                        let splashCol = Color(hex: 0xBEE6FF).opacity(1.0 - k)
+                        p.fill(p.circle(sx - k * 0.08, sy, 0.038), splashCol, outline: false)
+                        p.fill(p.circle(sx + k * 0.08, sy + 0.02, 0.028), splashCol, outline: false)
+                    }
+                }
+            }
         }
-        // A mitten for the snowman, a hand for everyone else.
-        p.fill(p.circle(cx, 0.08, 0.06), outfit == .snowman ? DialTheme.cobalt : Color(hex: 0xE0B28C))
+        // A mitten for the snowman, a paw/hand for everyone else.
+        p.fill(p.circle(cx, 0.08, 0.06), outfit == .snowman ? DialTheme.cobalt : residentPalette(isSnow: false).light)
     }
 
     // MARK: Details

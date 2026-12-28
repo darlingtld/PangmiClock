@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE 046 · Dial Life Theater</title>
+<!--
+  PROTOTYPE (046), throwaway. Never ship.
+  Question: Which proportion and visual balance (A Storybook Horology / B Delicate Engraving / C Cozy Bold)
+  best stages the 5 Hour-Hand Residents, 4 new moods (peekBehind, sing, boredSleep, readBook),
+  dial-wide rain umbrellas, and Minute-Hand Living Props (sunny laundry, wind chime, dusk lantern, rain beads)?
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000000; color: #D9DEE6; font: 12px/1.45 -apple-system, "PingFang SC", sans-serif; padding: 14px 16px 76px; }
+  #layout { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; align-items: flex-start; }
+  #stage { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  canvas#dial { display: block; cursor: pointer; touch-action: none; border-radius: 12px; }
+  .hint { color: #7C8696; font-size: 11px; text-align: center; max-width: 560px; }
+  #side { display: flex; flex-direction: column; gap: 10px; width: 370px; }
+  #loupeBox { background: rgba(18,21,28,.92); border: 1px solid rgba(255,255,255,.11); border-radius: 14px; padding: 10px 12px; display: flex; align-items: center; gap: 12px; }
+  canvas#loupe { display: block; border-radius: 50%; border: 1px solid rgba(196,161,90,.45); background: #090C12; flex: none; }
+  .loupeMeta { font-size: 11px; color: #9BA5B5; line-height: 1.5; }
+  .loupeMeta strong { color: #EDF1F7; display: block; margin-bottom: 3px; font-size: 12px; }
+  #panel { background: rgba(18,21,28,.92); border: 1px solid rgba(255,255,255,.10); border-radius: 14px; padding: 12px 14px; display: grid; gap: 7px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row label { width: 68px; color: #8E97A6; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; flex: none; }
+  .row select, .row input[type=range] { flex: 1; min-width: 0; }
+  select { background: #12151C; color: #E6EAF0; border: 1px solid #2A303B; border-radius: 6px; padding: 4px 6px; font-size: 12px; }
+  input[type=range] { accent-color: #C4A15A; }
+  .val { width: 50px; text-align: right; font-variant-numeric: tabular-nums; color: #EDF1F7; }
+  .seg { display: inline-flex; border: 1px solid #2A303B; border-radius: 7px; overflow: hidden; flex-wrap: wrap; }
+  .seg button { background: #12151C; color: #AEB7C4; border: 0; padding: 4px 7px; font-size: 11px; cursor: pointer; }
+  .seg button.on { background: #C4A15A; color: #0B0D11; font-weight: 600; }
+  .btn { background: #1C2330; color: #E6EAF0; border: 1px solid #30394A; border-radius: 7px; padding: 4px 8px; font-size: 11px; cursor: pointer; }
+  .btn.gold { background: rgba(196,161,90,.18); border-color: rgba(196,161,90,.55); color: #F2DB9D; }
+  #state { white-space: pre-wrap; font: 10.5px/1.45 ui-monospace, Menlo, monospace; color: #B9C2CF; background: #0C0F14; border-radius: 8px; padding: 8px 10px; min-height: 112px; }
+  #switcher { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+    background: #F4EFE6; color: #111; border-radius: 999px; padding: 6px 10px; box-shadow: 0 8px 30px rgba(0,0,0,.75); font-weight: 600; z-index: 9; }
+  #switcher button { border: 0; background: #111; color: #F4EFE6; width: 28px; height: 28px; border-radius: 50%; font-size: 16px; cursor: pointer; }
+  #vlabel { min-width: 265px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="layout">
+  <div id="stage">
+    <canvas id="dial"></canvas>
+    <div class="hint">Click resident to wake/hop · Press <b>k</b> to swap resident · ← / → switch proportion variants · Sweep Minute Deg to watch laundry fade near 12h/6h</div>
+  </div>
+  <div id="side">
+    <div id="loupeBox">
+      <canvas id="loupe" width="150" height="150"></canvas>
+      <div class="loupeMeta">
+        <strong id="loupeTitle">2.2× Resident &amp; Carriage Loupe</strong>
+        Click the loupe to toggle focus between the <b>Hour-Hand Resident</b> and the <b>Minute-Hand Living Prop</b>.
+      </div>
+    </div>
+    <aside id="panel">
+      <div class="row"><label>Scene</label><select id="scene">
+        <option value="sunnyLaundry" selected>Sunny Laundry · 22° Clear Day</option>
+        <option value="rainUmbrellas">Rainy Umbrellas · 11° Rain</option>
+        <option value="breezeChime">Breezy Wind-Chime · 17° Wind</option>
+        <option value="duskLantern">Dusk Paper Lantern · 14° Night</option>
+        <option value="snowSculpture">Freezing Snow · -6° Species Snow</option>
+        <option value="summerSun">Hot Summer · 35° Straw Hat</option>
+      </select></div>
+      <div class="row"><label>Resident</label><select id="resident">
+        <option value="pangmiCat" selected>Pangmi Cat · 胖咪橘猫</option>
+        <option value="keeper">Temperature Keeper · 温守小人</option>
+        <option value="littleBear">Little Bear · 小棕熊</option>
+        <option value="littleFox">Little Fox · 小狐狸</option>
+        <option value="littleRabbit">Little Rabbit · 小白兔</option>
+      </select></div>
+      <div class="row"><label>Mood</label>
+        <span class="seg" id="mood">
+          <button data-v="normal">Calm</button>
+          <button data-v="peekBehind" class="on">peekBehind</button>
+          <button data-v="sing">sing ♪</button>
+          <button data-v="boredSleep">nap Zzz</button>
+          <button data-v="readBook">readBook</button>
+        </span>
+      </div>
+      <div class="row"><label>Hour Deg</label><input id="hourDeg" type="range" min="0" max="360" step="1" value="302"><span class="val" id="hourDegV"></span></div>
+      <div class="row"><label>Min Deg</label><input id="minDeg" type="range" min="0" max="360" step="1" value="84"><span class="val" id="minDegV"></span></div>
+      <div class="row"><label>Wind km/h</label><input id="wind" type="range" min="0" max="32" step="1" value="14"><span class="val" id="windV"></span></div>
+      <div class="row"><label>Rain Actor</label><select id="rainActor">
+        <option value="mouse" selected>Mouse · 荷叶伞</option>
+        <option value="ants">Ant Relay · 三叶草雨棚</option>
+        <option value="acrobat">Acrobat · 红白阳伞</option>
+        <option value="ghost">Shy Ghost · 水蓝小伞</option>
+        <option value="scarab">Scarab · 红蘑菇伞</option>
+      </select></div>
+      <div class="row"><label>Play</label>
+        <button class="btn" id="sweepMinBtn">Sweep Minute</button>
+        <button class="btn gold" id="swapResBtn">Swap Resident (k)</button>
+        <button class="btn" id="wakeBtn">Tap / Wake</button>
+      </div>
+      <div id="state"></div>
+    </aside>
+  </div>
+</div>
+<div id="switcher"><button id="prev" aria-label="Previous variant">‹</button><span id="vlabel"></span><button id="next" aria-label="Next variant">›</button></div>
+<script src="scene.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

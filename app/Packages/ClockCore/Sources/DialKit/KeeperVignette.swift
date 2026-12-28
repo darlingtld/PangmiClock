@@ -1,13 +1,86 @@
 import ClockCore
 import Foundation
 
-/// The 12 living automaton vignettes performed by the Temperature Keeper on the hour hand (spec §2.4).
+/// The 5 personified **Hour-Hand Residents** sharing the Keeper Carriage and all 7 feels-like outfits (spec §2.2).
+public enum HourHandResident: String, CaseIterable, Sendable, Equatable, Hashable {
+    case keeper
+    case pangmiCat
+    case littleBear
+    case littleFox
+    case littleRabbit
+
+    public func name(_ language: DialLanguage) -> String {
+        let (en, hans, hant): (String, String, String) = switch self {
+        case .keeper: ("Temperature Keeper", "温守小人", "溫守小人")
+        case .pangmiCat: ("Pangmi Cat", "胖咪橘猫", "胖咪橘貓")
+        case .littleBear: ("Little Bear", "小棕熊", "小棕熊")
+        case .littleFox: ("Little Fox", "小狐狸", "小狐狸")
+        case .littleRabbit: ("Little Rabbit", "小白兔", "小白兔")
+        }
+        switch language {
+        case .english: return en
+        case .simplifiedChinese: return hans
+        case .traditionalChinese: return hant
+        }
+    }
+
+    /// Next resident in deterministic manual-swap order (long-press Carriage or `k` key).
+    public var next: HourHandResident {
+        let all = Self.allCases
+        let idx = all.firstIndex(of: self) ?? 0
+        return all[(idx + 1) % all.count]
+    }
+
+    /// Deterministic hourly rotation: 40% Keeper, 15% each animal; avoids repeating the same non-Keeper animal back-to-back.
+    public static func resolve(for frame: DialFrame) -> HourHandResident {
+        if let override = frame.residentOverride { return override }
+        let epochHour = Int(floor(frame.date.timeIntervalSince1970 / 3600.0))
+        return resolve(epochHour: epochHour, seed: frame.castSeed)
+    }
+
+    public static func resolve(epochHour: Int, seed: UInt64) -> HourHandResident {
+        let mask: UInt64 = 0x5245_5349 // "RESI"
+        let s = seed ^ mask
+        var prev: HourHandResident? = nil
+        // Walk a 6-hour window so consecutive-hour non-Keeper anti-repeat is deterministic and O(1).
+        for h in (epochHour - 5)...epochHour {
+            let r = SecondHandCast.rand01(seed: s, channel: UInt64(bitPattern: Int64(h)) &* 43 &+ 13)
+            var pool: [(HourHandResident, Double)] = [
+                (.keeper, 0.40),
+                (.pangmiCat, 0.15),
+                (.littleBear, 0.15),
+                (.littleFox, 0.15),
+                (.littleRabbit, 0.15),
+            ]
+            if let prev, prev != .keeper {
+                pool.removeAll { $0.0 == prev }
+            }
+            let total = pool.reduce(0.0) { $0 + $1.1 }
+            var acc = 0.0
+            let target = r * total
+            var picked: HourHandResident = .keeper
+            for (res, w) in pool {
+                acc += w
+                if target <= acc { picked = res; break }
+            }
+            prev = picked
+        }
+        return prev ?? .keeper
+    }
+}
+
+/// The 16 living automaton vignettes performed by the Hour-Hand Resident (spec §2.2 & §2.4).
 public enum KeeperVignette: String, CaseIterable, Sendable, Equatable, Hashable {
     // Posture transformations (universal)
     case sitSwing
     case stretch
     case dance
     case peer
+    // Personified everyday moods (map-007)
+    case peekBehind
+    case sing
+    case boredSleep
+    case readBook
     // Outfit- & weather-aware micro-props
     case warmCup
     case snowball
@@ -21,7 +94,7 @@ public enum KeeperVignette: String, CaseIterable, Sendable, Equatable, Hashable 
 
     /// Static vignettes suitable for Home Screen widget `.snapshot` entries.
     public var isWidgetFriendly: Bool {
-        self != .hatTip
+        self != .hatTip && self != .peekBehind
     }
 }
 
@@ -178,8 +251,9 @@ public enum KeeperDirector {
             }
         }
 
-        // Subtle cross-hand micro-reactions (never interrupt main vignette or doze/spyglass).
-        if pose.vignette != .doze && pose.vignette != .spyglass && !storm {
+        // Subtle cross-hand micro-reactions (never interrupt main vignette or sleeping/peeking/spyglass).
+        if pose.vignette != .doze && pose.vignette != .boredSleep
+            && pose.vignette != .peekBehind && pose.vignette != .spyglass && !storm {
             if s < 1.2 {
                 // Glance toward scheduled Minute-Hand Mover arrival.
                 let d = shortestAngleDelta(from: hourDeg, to: minuteDeg)
@@ -228,13 +302,31 @@ public enum KeeperDirector {
         let dawn = frame.sky.sunAltitude >= 0 && frame.sky.sunAltitude < 15 && frame.sky.sunRising
         let clearSky = frame.weather.freshness == .unavailable
             || frame.weather.category == .clear || frame.weather.category == .partlyCloudy
+        let cloudy = frame.weather.category == .overcast || frame.weather.category == .mist
+        let feels = frame.weather.feelsLike ?? frame.weather.temperature ?? 18.0
+        let hour24 = Calendar(identifier: .gregorian).dateComponents(in: frame.timeZone, from: frame.date).hour ?? 12
+        let afternoon = hour24 >= 13 && hour24 <= 17
+        let resident = HourHandResident.resolve(for: frame)
 
         var pool: [(KeeperVignette, Double)] = [
             (.sitSwing, 1.0),
             (.stretch, dawn ? 2.5 : 1.0),
             (.dance, 1.0),
             (.peer, 1.0),
+            (.boredSleep, (!night && (afternoon || cloudy)) ? 2.0 : 1.0),
         ]
+        // Happy singing boosted on clear/partly-cloudy mild days.
+        let singWeight = (!night && clearSky && feels >= 10 && feels <= 30) ? 2.5 : 1.0
+        pool.append((.sing, singWeight))
+        // Quiet miniature book reading in dry weather.
+        if !umbrella && frame.weather.category != .snow {
+            pool.append((.readBook, 1.6))
+        }
+        // True behind-the-blade hide-and-peek (excluded on snow-sculptures and umbrellas).
+        if outfit != .snowman && !umbrella {
+            let playfulBoost = (resident == .pangmiCat || resident == .littleFox) ? 0.5 : 0.0
+            pool.append((.peekBehind, 2.0 + playfulBoost))
+        }
         if (outfit == .parka || outfit == .bundled) && !umbrella {
             pool.append((.warmCup, 2.5))
         }
@@ -380,6 +472,29 @@ public enum KeeperDirector {
             p.lean = 0.15 * env
             p.glanceX = sin(t * 2.0) * env
             p.leftArm = 1.85 * env
+        case .peekBehind:
+            // Ducks behind the Hour Hand blade & Carriage rear, peeking crown/ears + darting eyes over the rim.
+            p.glanceX = sin(t * 2.4) * env
+            p.headTilt = 0.14 * env
+        case .sing:
+            // Happy closed-eye rhythmic sway with open arms and rising musical notes.
+            p.lean = 0.10 * sin(t * 4.8) * env
+            p.headTilt = 0.12 * sin(t * 4.8) * env
+            p.leftArm = (0.7 + 0.45 * abs(sin(t * 4.8))) * env
+            if !umbrella { p.rightArm = (-0.7 - 0.45 * abs(sin(t * 4.8))) * env }
+            p.hop = 0.025 * abs(sin(t * 4.8)) * env
+        case .boredSleep:
+            // Daytime yawn-to-nap leaning softly onto the Carriage rim with rising `z` bubbles.
+            p.headNod = (0.65 + 0.25 * sin(t * 1.2)) * env
+            p.headTilt = 0.14 * env
+            p.lean = 0.05 * env
+        case .readBook:
+            // Quietly holds an open miniature hardcover book, occasionally looking up at the sky.
+            p.leftArm = 0.75 * env
+            if !umbrella { p.rightArm = -0.75 * env }
+            let lookUp = sin(t * 1.1) > 0.72
+            p.headNod = (lookUp ? -0.15 : 0.35) * env
+            p.headTilt = 0.05 * sin(t * 1.6) * env
         case .warmCup:
             p.leftArm = -0.60 * env
             p.rightArm = 0.60 * env

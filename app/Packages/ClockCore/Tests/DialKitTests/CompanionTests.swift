@@ -374,7 +374,7 @@ struct CompanionTests {
         #expect(sequence.count >= 12)
     }
 
-    @Test("Keeper prop coexistence: umbrella blocks two-handed props, storm blocks leisure, offline keeps 8 vignettes")
+    @Test("Keeper prop coexistence: umbrella blocks two-handed props, storm blocks leisure, offline keeps 12 vignettes")
     func keeperPropCoexistenceAndOffline() {
         let rainDate = Date(timeIntervalSince1970: Self.baseEpoch + 10)
         let skyDay = SkyState(sunAltitude: 25, sunRising: true, sunHourAngle: 0, moonHourAngle: 6, moonAltitude: 0,
@@ -401,7 +401,11 @@ struct CompanionTests {
         let offNight = DialFrame(date: rainDate, timeZone: Self.utc, sky: skyNight, weather: .offline, printing: nil,
                                  seconds: 10, surface: .app, motion: .live, castSeed: 7, castAnchorMinute: Self.baseMinute)
         let offPool = Set(KeeperDirector.eligibleVignettes(for: offNight).map(\.0))
-        #expect(offPool == Set<KeeperVignette>([.sitSwing, .stretch, .dance, .peer, .spyglass, .doze, .stargaze]))
+        #expect(offPool == Set<KeeperVignette>([
+            .sitSwing, .stretch, .dance, .peer,
+            .peekBehind, .sing, .boredSleep, .readBook,
+            .spyglass, .doze, .stargaze,
+        ]))
     }
 
     @Test("Keeper 6-level preemption: lightning > direct tap > :00 hat tip > step > vignette")
@@ -524,5 +528,104 @@ struct CompanionTests {
         tapPose.tapBounce = 0.25
         #expect(KeeperCarriage.tapDip(pose: tapPose, mono: false) > 0)
         #expect(KeeperCarriage.tapDip(pose: tapPose, mono: true) == 0)
+    }
+
+    @Test("HourHandResident rotates across all 5 residents, avoids back-to-back non-Keeper repeats, and honors override")
+    func hourHandResidentRotation() {
+        var seen: Set<HourHandResident> = []
+        var prev: HourHandResident? = nil
+        for h in 0..<120 {
+            let r = HourHandResident.resolve(epochHour: 500_000 + h, seed: 4242)
+            seen.insert(r)
+            if let prev, prev != .keeper {
+                #expect(r != prev)
+            }
+            prev = r
+        }
+        #expect(seen == Set(HourHandResident.allCases))
+        #expect(HourHandResident.keeper.next == .pangmiCat)
+
+        let base = Self.frame(at: 10)
+        let overridden = DialFrame(date: base.date, timeZone: base.timeZone, sky: base.sky, weather: base.weather,
+                                   printing: nil, seconds: 10, surface: .app, residentOverride: .pangmiCat)
+        #expect(HourHandResident.resolve(for: overridden) == .pangmiCat)
+    }
+
+    private static func wxFrame(at s: Double, category: WeatherCategory, sunAltitude: Double,
+                                temp: Double, feels: Double, wind: Double = 8) -> DialFrame {
+        let base = Self.frame(at: s, wind: wind, category: category, sunAltitude: sunAltitude)
+        let wx = WeatherFace(outfit: KeeperOutfit(feelsLike: feels),
+                             prop: KeeperProp(category: category, temperature: feels),
+                             band: ThermalBand(feelsLike: feels),
+                             category: category, temperature: temp, feelsLike: feels,
+                             freshness: .fresh, forecast: [], windSpeed: wind)
+        return DialFrame(date: base.date, timeZone: base.timeZone, sky: base.sky, weather: wx,
+                         printing: nil, seconds: s, surface: .app, motion: .live,
+                         castSeed: base.castSeed, castAnchorMinute: base.castAnchorMinute,
+                         companionsEnabled: true)
+    }
+
+    @Test("New personified moods: peekBehind excludes snowman/umbrella; boredSleep & sing available in daytime")
+    func personifiedMoodEligibility() {
+        let sunnyDay = Self.wxFrame(at: 20, category: .clear, sunAltitude: 30, temp: 20, feels: 20)
+        let sunnyWeights = Dictionary(uniqueKeysWithValues: KeeperDirector.eligibleVignettes(for: sunnyDay))
+        #expect((sunnyWeights[.sing] ?? 0) >= 2.5)
+        #expect((sunnyWeights[.peekBehind] ?? 0) >= 2.0)
+        #expect(sunnyWeights[.boredSleep] != nil)
+        #expect(sunnyWeights[.readBook] != nil)
+
+        let freezing = Self.wxFrame(at: 20, category: .snow, sunAltitude: 10, temp: -8, feels: -9)
+        let snowWeights = Dictionary(uniqueKeysWithValues: KeeperDirector.eligibleVignettes(for: freezing))
+        #expect(snowWeights[.peekBehind] == nil)
+
+        let rainy = Self.wxFrame(at: 20, category: .rain, sunAltitude: 20, temp: 12, feels: 11)
+        let rainWeights = Dictionary(uniqueKeysWithValues: KeeperDirector.eligibleVignettes(for: rainy))
+        #expect(rainWeights[.peekBehind] == nil)
+        #expect(rainWeights[.readBook] == nil)
+        #expect(!KeeperVignette.peekBehind.isWidgetFriendly)
+    }
+
+    @Test("Minute-Hand Living Props gate on weather, non-vertical angles, 7s..55s window, crossing, and printing clearance")
+    func minuteHandLivingPropsRules() {
+        let sunny = Self.wxFrame(at: 25, category: .clear, sunAltitude: 32, temp: 22, feels: 22)
+        // Horizontal minute hand (90° = 15 min) far from hour hand (300°): full sunny laundry with 3 garments.
+        let horiz = MinuteHandPropDirector.resolve(for: sunny, minuteDeg: 90, hourDeg: 300)
+        #expect(horiz?.prop == .laundry)
+        #expect((horiz?.alpha ?? 0) > 0.99)
+        #expect(horiz?.garments.count == 3)
+        #expect(Set(horiz?.garments ?? []).count == 3)
+
+        // Vertical minute hand (0° / 180°): strictly hidden so laundry never slides down vertical blade!
+        #expect(MinuteHandPropDirector.resolve(for: sunny, minuteDeg: 0, hourDeg: 300) == nil)
+        #expect(MinuteHandPropDirector.resolve(for: sunny, minuteDeg: 180, hourDeg: 300) == nil)
+
+        // Minute-jump exclusion window (56s..6.5s) and Hour-Hand crossing (< 18°): strictly hidden!
+        #expect(MinuteHandPropDirector.resolve(for: Self.wxFrame(at: 3, category: .clear, sunAltitude: 32, temp: 22, feels: 22),
+                                               minuteDeg: 90, hourDeg: 300) == nil)
+        #expect(MinuteHandPropDirector.resolve(for: Self.wxFrame(at: 57, category: .clear, sunAltitude: 32, temp: 22, feels: 22),
+                                               minuteDeg: 90, hourDeg: 300) == nil)
+        #expect(MinuteHandPropDirector.resolve(for: sunny, minuteDeg: 90, hourDeg: 98) == nil)
+
+        // Weather selection matrix: rain -> rainBeads, dusk -> duskLantern, windy overcast -> windChime, storm/snow -> nil.
+        let rain = Self.wxFrame(at: 25, category: .rain, sunAltitude: 20, temp: 12, feels: 11)
+        #expect(MinuteHandPropDirector.resolve(for: rain, minuteDeg: 90, hourDeg: 300)?.prop == .rainBeads)
+
+        let dusk = Self.wxFrame(at: 25, category: .clear, sunAltitude: -8, temp: 14, feels: 14)
+        #expect(MinuteHandPropDirector.resolve(for: dusk, minuteDeg: 90, hourDeg: 300)?.prop == .duskLantern)
+
+        let breezy = Self.wxFrame(at: 25, category: .overcast, sunAltitude: 24, temp: 17, feels: 16, wind: 18)
+        #expect(MinuteHandPropDirector.resolve(for: breezy, minuteDeg: 90, hourDeg: 300)?.prop == .windChime)
+
+        let snow = Self.wxFrame(at: 25, category: .snow, sunAltitude: 10, temp: -4, feels: -6)
+        #expect(MinuteHandPropDirector.resolve(for: snow, minuteDeg: 90, hourDeg: 300) == nil)
+
+        let storm = Self.wxFrame(at: 25, category: .storm, sunAltitude: 18, temp: 16, feels: 15)
+        #expect(MinuteHandPropDirector.resolve(for: storm, minuteDeg: 90, hourDeg: 300) == nil)
+
+        // Printing rect collision hides the prop cleanly.
+        let blockRightOnPin = CGRect(x: 240, y: 195, width: 90, height: 40)
+        #expect(MinuteHandPropDirector.resolve(for: sunny, minuteDeg: 90, hourDeg: 300,
+                                               C: CGPoint(x: 200, y: 200), R: 180,
+                                               printingRect: blockRightOnPin) == nil)
     }
 }

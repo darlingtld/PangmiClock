@@ -76,6 +76,14 @@ _Avoid_: Mascot, pet, sticker, cartoon overlay
 One of the 13 rotating creatures, weather forces, or horological miniatures that trigger the Minute Hand's `:00` jump (or a live minute-tip tap preview) via five physical delivery archetypes: Sky Swoop, Baton Leap, Sky Drop, Breeze Push, and Horological Strike.
 _Avoid_: Minute bird, minute pet, jump animation
 
+**Hour-Hand Resident**:
+One of the personified characters who take turns riding inside the Keeper Carriage on the Hour Hand — led by the classic Temperature Keeper and joined by Pangmi Cat, Little Bear, Little Fox, and Little Rabbit — each wearing the exact feels-like temperature outfit and weather prop so temperature stays instantly legible.
+_Avoid_: Avatar skin, cosmetic character, pet swap
+
+**Minute-Hand Living Prop**:
+A restrained, weather-matched miniature domestic scene — led by sunny-day laundry hanging vertically under gravity — that appears along the middle section of the Minute Hand when it lies near-horizontal and yields cleanly during minute jumps and hand crossings.
+_Avoid_: Hand sticker, hanging badge, minute widget
+
 **Second-Hand Actor**:
 The active creature, miniature vehicle, or natural force currently driving, riding, or orchestrating the sweep of the Weather Second Hand during a rotation.
 _Avoid_: Second-hand skin, runner sprite, animation theme
