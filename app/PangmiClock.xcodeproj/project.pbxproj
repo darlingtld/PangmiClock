@@ -80,6 +80,7 @@
 		E0A7FEFD8603AEA100A03D58 /* ClockScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClockScreen.swift; sourceTree = "<group>"; };
 		FBBB74E093EB7640682DC5B2 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		FE094C61ED21EDF7DE5AC179 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
+		"TEMP_D42AB099-BCFB-4A69-A97F-49E68B70BD59" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -195,6 +196,14 @@
 			path = WidgetLocalized;
 			sourceTree = "<group>";
 		};
+		"TEMP_53FA9DD2-050E-4851-B83D-CBE2F1B63449" /* app */ = {
+			isa = PBXGroup;
+			children = (
+				"TEMP_D42AB099-BCFB-4A69-A97F-49E68B70BD59" /* Signing.xcconfig */,
+			);
+			path = app;
+			sourceTree = "<group>";
+		};
 /* End PBXGroup section */
 
 /* Begin PBXNativeTarget section */
@@ -252,11 +261,11 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					00793D1EA3B56B5AAF1A4690 = {
-						DevelopmentTeam = 76FQ855UFL;
+						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 					FF858C22667693F9395B2CDA = {
-						DevelopmentTeam = 76FQ855UFL;
+						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
 				};
@@ -395,6 +404,7 @@
 		};
 		66CF7A48022642C784FF8F28 /* Release */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = "TEMP_D42AB099-BCFB-4A69-A97F-49E68B70BD59" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -430,7 +440,6 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
-				DEVELOPMENT_TEAM = 76FQ855UFL;
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
@@ -474,6 +483,7 @@
 		};
 		718F94D0C02B6C9C2C8B1E59 /* Debug */ = {
 			isa = XCBuildConfiguration;
+			baseConfigurationReference = "TEMP_D42AB099-BCFB-4A69-A97F-49E68B70BD59" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -509,7 +519,6 @@
 				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEBUG_INFORMATION_FORMAT = dwarf;
-				DEVELOPMENT_TEAM = 76FQ855UFL;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
 				GCC_C_LANGUAGE_STANDARD = gnu11;
