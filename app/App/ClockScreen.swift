@@ -23,58 +23,75 @@ struct ClockScreen: View {
         let theme = DialTheme(altitude: frame.sky.sunAltitude, rising: frame.sky.sunRising, cooling: 0,
                               alwaysDark: model.settings.alwaysDark)
 
-        GeometryReader { geo in
-            let canShowMargin = Layout.marginSlot(size: geo.size, regular: hSize == .regular) != nil
-            let layout = Layout(size: geo.size, regular: hSize == .regular, marginVisible: marginVisible)
-            let wideChrome = geo.size.width >= 560
-            ZStack {
-                Color.clear
-                    .contentShape(Rectangle())
-                    .onTapGesture { revealChrome() }
-                switch layout {
-                case .landscapeMargin:
-                    // iPad landscape: dial on the left, telemetry column on the right.
-                    HStack(spacing: 0) {
-                        dial(frame, size: CGSize(width: geo.size.width * 0.60, height: geo.size.height))
+        ZStack {
+            // Layer 1: Full-bleed physically centered dial (ignores safe area so Dynamic Island & Home Indicator
+            // never shift the circular dial off dead-center in either portrait or landscape).
+            GeometryReader { geo in
+                let canShowMargin = Layout.marginSlot(size: geo.size, regular: hSize == .regular) != nil
+                let layout = Layout(size: geo.size, regular: hSize == .regular, marginVisible: marginVisible)
+                ZStack {
+                    Color.clear
+                        .contentShape(Rectangle())
+                        .onTapGesture { revealChrome() }
+                    switch layout {
+                    case .landscapeMargin:
+                        // iPad landscape: dial on the left, telemetry column on the right.
+                        HStack(spacing: 0) {
+                            dial(frame, size: CGSize(width: geo.size.width * 0.60, height: geo.size.height))
                         telemetry(frame, layout: .column)
                             .frame(width: geo.size.width * 0.36)
-                            .padding(.vertical, 64)
+                            .padding(.top, 56)
+                            .padding(.bottom, 28)
                             .transition(.move(edge: .trailing).combined(with: .opacity))
-                        Spacer(minLength: 0)
+                            Spacer(minLength: 0)
+                        }
+                    case .portraitMargin:
+                        // iPad portrait: dial on top, three telemetry cards side by side below.
+                        VStack(spacing: 0) {
+                            dial(frame, size: CGSize(width: geo.size.width, height: geo.size.height * 0.66))
+                            telemetry(frame, layout: .row)
+                                .padding(.horizontal, 28)
+                                .padding(.bottom, 24)
+                                .transition(.move(edge: .bottom).combined(with: .opacity))
+                        }
+                    case .dialOnly:
+                        dial(frame, size: geo.size)
                     }
-                case .portraitMargin:
-                    // iPad portrait: dial on top, three telemetry cards side by side below.
-                    VStack(spacing: 0) {
-                        dial(frame, size: CGSize(width: geo.size.width, height: geo.size.height * 0.66))
-                        telemetry(frame, layout: .row)
-                            .padding(.horizontal, 28)
-                            .padding(.bottom, 20)
-                            .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .animation(.smooth(duration: 0.35), value: marginVisible)
+                .onChange(of: canShowMargin, initial: true) { _, nowSupports in
+                    supportsMargin = nowSupports
+                    if nowSupports && showTelemetry {
+                        showTelemetry = false
+                        marginVisible = true
                     }
-                case .dialOnly:
-                    dial(frame, size: geo.size)
                 }
             }
-            .overlay(alignment: .top) { chrome(frame, layout: layout, wideChrome: wideChrome) }
-            .overlay(alignment: .bottom) {
-                if model.isPreview {
-                    returnPill
-                } else if !wideChrome && model.pass.isActive && model.snapshot != nil && layout == .dialOnly {
-                    openMeteoAttribution
-                        .opacity(chromeVisible ? 1 : 0)
-                        .allowsHitTesting(chromeVisible)
-                        .accessibilityHidden(!chromeVisible)
-                        .animation(.easeInOut(duration: 0.4), value: chromeVisible)
-                        .padding(.bottom, 20)
+            .ignoresSafeArea()
+
+            // Layer 2: Safe-area-respecting chrome and bottom bar (automatically clears Dynamic Island,
+            // notch, rounded corners, and Home Indicator in both portrait and landscape).
+            GeometryReader { safeGeo in
+                let layout = Layout(size: safeGeo.size, regular: hSize == .regular, marginVisible: marginVisible)
+                let wideChrome = safeGeo.size.width >= 560
+                let compactLandscape = safeGeo.size.width > safeGeo.size.height && safeGeo.size.height < 520
+                VStack {
+                    chrome(frame, layout: layout, wideChrome: wideChrome, compactLandscape: compactLandscape)
+                    Spacer()
+                    if model.isPreview {
+                        returnPill
+                            .padding(.bottom, compactLandscape ? 8 : 16)
+                    } else if !wideChrome && model.pass.isActive && model.snapshot != nil && layout == .dialOnly {
+                        openMeteoAttribution
+                            .opacity(chromeVisible ? 1 : 0)
+                            .allowsHitTesting(chromeVisible)
+                            .accessibilityHidden(!chromeVisible)
+                            .animation(.easeInOut(duration: 0.4), value: chromeVisible)
+                            .padding(.bottom, 12)
+                    }
                 }
-            }
-            .animation(.smooth(duration: 0.35), value: marginVisible)
-            .onChange(of: canShowMargin, initial: true) { _, nowSupports in
-                supportsMargin = nowSupports
-                if nowSupports && showTelemetry {
-                    showTelemetry = false
-                    marginVisible = true
-                }
+                .frame(width: safeGeo.size.width, height: safeGeo.size.height)
             }
         }
         .background(theme.surround.ignoresSafeArea())
@@ -139,12 +156,12 @@ struct ClockScreen: View {
 
         static func marginSlot(size: CGSize, regular: Bool) -> Layout? {
             guard regular else { return nil }
-            if size.width > size.height * 1.15 {
+            if size.width > size.height * 1.15 && size.height >= 520 {
                 return .landscapeMargin
             } else if size.height > size.width * 1.15 && size.width >= 700 {
                 return .portraitMargin
             } else {
-                // Split View or Stage Manager windows near square: dial alone, details in a sheet.
+                // iPhone landscape (even Plus/Pro Max with regular hSize) and compact Split View windows: centered dial + sheet.
                 return nil
             }
         }
@@ -218,6 +235,9 @@ struct ClockScreen: View {
             }
             revealChrome()
         }
+        let keeperSingleTap = TapGesture(count: 1).onEnded {
+            model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+        }
         let lang = model.settings.language
         let keeperHit = DialRenderer.keeperHitTarget(in: CGSize(width: side, height: side), frame: frame)
         let keeperCenter = CGPoint(x: keeperHit.center.x + (size.width - side) / 2,
@@ -237,7 +257,7 @@ struct ClockScreen: View {
                     .frame(width: keeperHit.radius * 2, height: keeperHit.radius * 2)
                     .contentShape(Circle())
                     .position(keeperCenter)
-                    .gesture(doubleTap.exclusively(before: singleTap))
+                    .gesture(doubleTap.exclusively(before: keeperSingleTap))
                     .simultaneousGesture(
                         LongPressGesture(minimumDuration: 0.45).onEnded { _ in
                             model.swapHourHandResident(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
@@ -246,6 +266,7 @@ struct ClockScreen: View {
                     .accessibilityHidden(true)
             }
         }
+        .frame(width: size.width, height: size.height)
         .accessibilityAction(named: actionLabel(.pokeKeeper, lang)) {
             model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
         }
@@ -295,12 +316,12 @@ struct ClockScreen: View {
     // MARK: Chrome (fades after 4 s, spec §6.1)
 
     /// The chrome sits on the dark surround at every hour, so it is always light.
-    private func chrome(_ frame: DialFrame, layout: Layout, wideChrome: Bool) -> some View {
+    private func chrome(_ frame: DialFrame, layout: Layout, wideChrome: Bool, compactLandscape: Bool) -> some View {
         let isOpen = supportsMargin ? marginVisible : showTelemetry
         let icon = supportsMargin ? "sidebar.trailing" : (isOpen ? "info.circle.fill" : "info.circle")
         let lang = model.settings.language
         let fallbackPlace = currentLocationLabel(lang)
-        return HStack(alignment: .center, spacing: 14) {
+        return HStack(alignment: .center, spacing: 12) {
             Menu {
                 ForEach(model.places.all, id: \.self) { p in
                     Button(p.id == nil ? "\(p.name.isEmpty ? fallbackPlace : p.name) ⌖" : p.name) { model.places.select(p) }
@@ -309,11 +330,12 @@ struct ClockScreen: View {
                 Label(model.places.active.name.isEmpty ? fallbackPlace : model.places.active.name,
                       systemImage: model.places.active.id == nil ? "location.fill" : "mappin")
                     .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
             }
-            Spacer()
-            if wideChrome && model.pass.isActive && model.snapshot != nil && layout == .dialOnly {
+            Spacer(minLength: 8)
+            if wideChrome && !compactLandscape && model.pass.isActive && model.snapshot != nil && layout == .dialOnly {
                 openMeteoAttribution
-                Spacer()
+                Spacer(minLength: 8)
             }
             Button { toggleTelemetry() } label: {
                 Label(detailsLabel(lang), systemImage: icon)
@@ -330,8 +352,8 @@ struct ClockScreen: View {
                 .accessibilityLabel(settingsLabel(lang))
         }
         .font(.title3)
-        .padding(.horizontal, 28)
-        .padding(.top, 14)
+        .padding(.horizontal, compactLandscape ? 16 : 20)
+        .padding(.top, compactLandscape ? 8 : 10)
         .foregroundStyle(.white.opacity(0.85))
         .opacity(chromeVisible ? 1 : 0)
         .allowsHitTesting(chromeVisible)
@@ -417,7 +439,6 @@ struct ClockScreen: View {
                 .foregroundStyle(.white)
         }
         .accessibilityLabel(title)
-        .padding(.bottom, 24)
     }
 
     private var offsetLabel: String {
