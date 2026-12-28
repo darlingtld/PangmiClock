@@ -13,7 +13,8 @@ struct ClockScreen: View {
     @State private var chromeHideTask: Task<Void, Never>?
     @State private var showTelemetry = false
     @State private var showSettings = false
-    @State private var marginVisible = true
+    @State private var marginVisible = false
+    @State private var supportsMargin = false
     @State private var dragAngle: Double?
 
     var body: some View {
@@ -22,13 +23,18 @@ struct ClockScreen: View {
                               alwaysDark: model.settings.alwaysDark)
 
         GeometryReader { geo in
+            let canShowMargin = Layout.marginSlot(size: geo.size, regular: hSize == .regular) != nil
             let layout = Layout(size: geo.size, regular: hSize == .regular, marginVisible: marginVisible)
+            let wideChrome = geo.size.width >= 560
             ZStack {
+                Color.clear
+                    .contentShape(Rectangle())
+                    .onTapGesture { revealChrome() }
                 switch layout {
                 case .landscapeMargin:
                     // iPad landscape: dial on the left, telemetry column on the right.
                     HStack(spacing: 0) {
-                        dial(frame, size: CGSize(width: geo.size.width * 0.60, height: geo.size.height), marginShown: true)
+                        dial(frame, size: CGSize(width: geo.size.width * 0.60, height: geo.size.height))
                         telemetry(frame, layout: .column)
                             .frame(width: geo.size.width * 0.36)
                             .padding(.vertical, 64)
@@ -38,19 +44,36 @@ struct ClockScreen: View {
                 case .portraitMargin:
                     // iPad portrait: dial on top, three telemetry cards side by side below.
                     VStack(spacing: 0) {
-                        dial(frame, size: CGSize(width: geo.size.width, height: geo.size.height * 0.66), marginShown: true)
+                        dial(frame, size: CGSize(width: geo.size.width, height: geo.size.height * 0.66))
                         telemetry(frame, layout: .row)
                             .padding(.horizontal, 28)
                             .padding(.bottom, 20)
                             .transition(.move(edge: .bottom).combined(with: .opacity))
                     }
                 case .dialOnly:
-                    dial(frame, size: geo.size, marginShown: false)
+                    dial(frame, size: geo.size)
                 }
             }
-            .overlay(alignment: .top) { chrome(frame, layout: layout) }
-            .overlay(alignment: .bottom) { if model.isPreview { returnPill } }
+            .overlay(alignment: .top) { chrome(frame, layout: layout, wideChrome: wideChrome) }
+            .overlay(alignment: .bottom) {
+                if model.isPreview {
+                    returnPill
+                } else if !wideChrome && model.pass.isActive && model.snapshot != nil && layout == .dialOnly {
+                    openMeteoAttribution
+                        .opacity(chromeVisible ? 1 : 0)
+                        .allowsHitTesting(chromeVisible)
+                        .animation(.easeInOut(duration: 0.4), value: chromeVisible)
+                        .padding(.bottom, 20)
+                }
+            }
             .animation(.smooth(duration: 0.35), value: marginVisible)
+            .onChange(of: canShowMargin, initial: true) { _, nowSupports in
+                supportsMargin = nowSupports
+                if nowSupports && showTelemetry {
+                    showTelemetry = false
+                    marginVisible = true
+                }
+            }
         }
         .background(theme.surround.ignoresSafeArea())
         .background(FrameClockAnchor(clock: clock).allowsHitTesting(false))
@@ -86,24 +109,42 @@ struct ClockScreen: View {
         }
         .onKeyPress(.escape) { model.returnToLive(); return .handled }
         .onKeyPress("0") { model.returnToLive(); return .handled }
-        .onKeyPress("t") { withAnimation { marginVisible.toggle() }; return .handled }
+        .onKeyPress("t") { toggleTelemetry(); return .handled }
         .onKeyPress("c") { model.places.cycle(); return .handled }
     }
 
-    /// How the screen is split (spec §6.3). iPad shows telemetry beside or below the dial; iPhone uses a sheet.
+    /// How the screen is split (spec §6.3). Every launch starts dial-only; wide iPad layouts toggle a margin, others a sheet.
     enum Layout: Equatable {
         case landscapeMargin, portraitMargin, dialOnly
 
-        init(size: CGSize, regular: Bool, marginVisible: Bool) {
-            guard regular, marginVisible else { self = .dialOnly; return }
+        static func marginSlot(size: CGSize, regular: Bool) -> Layout? {
+            guard regular else { return nil }
             if size.width > size.height * 1.15 {
-                self = .landscapeMargin
+                return .landscapeMargin
             } else if size.height > size.width * 1.15 && size.width >= 700 {
-                self = .portraitMargin
+                return .portraitMargin
             } else {
-                // Split View or Stage Manager windows near square: dial alone, telemetry on tap.
+                // Split View or Stage Manager windows near square: dial alone, details in a sheet.
+                return nil
+            }
+        }
+
+        init(size: CGSize, regular: Bool, marginVisible: Bool) {
+            if marginVisible, let slot = Self.marginSlot(size: size, regular: regular) {
+                self = slot
+            } else {
                 self = .dialOnly
             }
+        }
+    }
+
+    private func toggleTelemetry() {
+        revealChrome()
+        if supportsMargin {
+            showTelemetry = false
+            withAnimation { marginVisible.toggle() }
+        } else {
+            showTelemetry.toggle()
         }
     }
 
@@ -120,7 +161,7 @@ struct ClockScreen: View {
 
     // MARK: Dial and gestures
 
-    private func dial(_ frame: DialFrame, size: CGSize, marginShown: Bool) -> some View {
+    private func dial(_ frame: DialFrame, size: CGSize) -> some View {
         let side = min(size.width, size.height) * 0.92
         return DialCanvas(frame: frame)
             .frame(width: side, height: side)
@@ -128,14 +169,7 @@ struct ClockScreen: View {
             .contentShape(Circle().inset(by: (min(size.width, size.height) - side) / 2))
             .gesture(rehautDrag(center: CGPoint(x: size.width / 2, y: size.height / 2), radius: side / 2))
             .onTapGesture(count: 2) { model.returnToLive() }
-            .onTapGesture { location in
-                revealChrome()
-                let d = hypot(location.x - size.width / 2, location.y - size.height / 2) / (side / 2)
-                if d < 0.85 && !marginShown { showTelemetry = true }
             }
-            .gesture(DragGesture(minimumDistance: 40).onEnded { v in
-                if v.translation.height < -60 && abs(v.translation.width) < 80 { showTelemetry = true }
-            })
             .onScrollGesture { model.scrub(by: $0 * 60) }
             .sensoryFeedback(.selection, trigger: Int(model.scrubOffset / 900))
             .sensoryFeedback(.impact(weight: .medium), trigger: crossedSunEvent(frame))
@@ -169,8 +203,10 @@ struct ClockScreen: View {
     // MARK: Chrome (fades after 4 s, spec §6.1)
 
     /// The chrome sits on the dark surround at every hour, so it is always light.
-    private func chrome(_ frame: DialFrame, layout: Layout) -> some View {
-        HStack(alignment: .center, spacing: 14) {
+    private func chrome(_ frame: DialFrame, layout: Layout, wideChrome: Bool) -> some View {
+        let isOpen = supportsMargin ? marginVisible : showTelemetry
+        let icon = supportsMargin ? "sidebar.trailing" : (isOpen ? "info.circle.fill" : "info.circle")
+        return HStack(alignment: .center, spacing: 14) {
             Menu {
                 ForEach(model.places.all, id: \.self) { p in
                     Button(p.id == nil ? "\(p.name.isEmpty ? "Current Location" : p.name) ⌖" : p.name) { model.places.select(p) }
@@ -181,19 +217,22 @@ struct ClockScreen: View {
                     .font(.subheadline.weight(.medium))
             }
             Spacer()
-            if model.pass.isActive && model.snapshot != nil && layout == .dialOnly {
-                Link("Weather data by Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
-                    .font(.caption2)
-                    .opacity(0.6)
+            if wideChrome && model.pass.isActive && model.snapshot != nil && layout == .dialOnly {
+                openMeteoAttribution
+                Spacer()
             }
-            Spacer()
-            if hSize == .regular {
-                Button { withAnimation { marginVisible.toggle() } } label: {
-                    Image(systemName: marginVisible ? "sidebar.trailing" : "circle.dashed")
-                }
-                .accessibilityLabel(marginVisible ? "Hide details" : "Show details")
+            Button { toggleTelemetry() } label: {
+                Label(detailsLabel(model.settings.language), systemImage: icon)
+                    .font(.subheadline.weight(.medium))
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(.white.opacity(isOpen ? 0.22 : 0.10)))
             }
-            Button { showSettings = true } label: { Image(systemName: "gearshape") }
+            .accessibilityLabel(detailsAccessibilityLabel(open: isOpen, language: model.settings.language))
+            Button {
+                revealChrome()
+                showSettings = true
+            } label: { Image(systemName: "gearshape") }
                 .accessibilityLabel("Settings")
         }
         .font(.title3)
@@ -201,7 +240,33 @@ struct ClockScreen: View {
         .padding(.top, 14)
         .foregroundStyle(.white.opacity(0.85))
         .opacity(chromeVisible ? 1 : 0)
+        .allowsHitTesting(chromeVisible)
         .animation(.easeInOut(duration: 0.4), value: chromeVisible)
+    }
+
+    private var openMeteoAttribution: some View {
+        Link("Weather data by Open-Meteo.com", destination: URL(string: "https://open-meteo.com/")!)
+            .font(.caption2)
+            .foregroundStyle(.white.opacity(0.5))
+    }
+
+    private func detailsLabel(_ language: DialLanguage) -> String {
+        switch language {
+        case .english: "Details"
+        case .simplifiedChinese: "详情"
+        case .traditionalChinese: "詳情"
+        }
+    }
+
+    private func detailsAccessibilityLabel(open: Bool, language: DialLanguage) -> String {
+        switch (open, language) {
+        case (true, .english): "Hide details"
+        case (true, .simplifiedChinese): "隐藏详情"
+        case (true, .traditionalChinese): "隱藏詳情"
+        case (false, .english): "Show details"
+        case (false, .simplifiedChinese): "显示详情"
+        case (false, .traditionalChinese): "顯示詳情"
+        }
     }
 
     private var returnPill: some View {

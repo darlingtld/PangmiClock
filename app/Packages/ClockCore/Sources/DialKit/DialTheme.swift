@@ -35,7 +35,6 @@ public struct DialTheme: Sendable {
         var top = RGB(0xF6F1E8), bottom = RGB(0xEAE3D5)
         var ink = RGB(0x1F242D), muted = RGB(0x5E6673)
         var rOut = RGB(0xDBD4C6), rIn = RGB(0xC4BCB0)
-        var surround = RGB(0x1A1C21)
         var dark = 0.0, lume = 0.0
 
         switch alt {
@@ -48,7 +47,6 @@ public struct DialTheme: Sendable {
             let k = 1 - alt / 12
             top = top.mix(rising ? RGB(0xF0D5CE) : RGB(0xE7C59E), k * 0.72)
             bottom = bottom.mix(rising ? RGB(0xDCC8C4) : RGB(0xD3AF89), k * 0.65)
-            surround = surround.mix(RGB(0x141318), k)
         case -6..<0:
             let k = -alt / 6
             dark = smoothstep(0.38, 0.62, k)
@@ -60,7 +58,6 @@ public struct DialTheme: Sendable {
             muted = RGB(0x535C6A).mix(RGB(0xAAB6C8), flip)
             rOut = rOut.mix(RGB(0x283040), dark)
             rIn = rIn.mix(RGB(0x1A202D), dark)
-            surround = RGB(0x141318).mix(RGB(0x04060A), k)
         case -12 ..< -6:
             let k = (-alt - 6) / 6
             dark = 1; lume = 1
@@ -69,20 +66,18 @@ public struct DialTheme: Sendable {
             ink = RGB(0xEAF0F8); muted = RGB(0x96A3B8)
             rOut = RGB(0x283040).mix(RGB(0x1B212E), k)
             rIn = RGB(0x1A202D).mix(RGB(0x10141D), k)
-            surround = RGB(0x04060A).mix(RGB(0x000000), k)
         default:
             dark = 1; lume = 1
             top = alwaysDark ? RGB(0x0B0F18) : RGB(0x0B101D)
             bottom = alwaysDark ? RGB(0x05070B) : RGB(0x060911)
             ink = RGB(0xEAF0F8); muted = RGB(0x8C99AE)
             rOut = RGB(0x191E29); rIn = RGB(0x0E121A)
-            surround = RGB(0x000000)
         }
 
         plateTop = top.color; plateBottom = bottom.color
         self.ink = ink.color; inkMuted = muted.color
         rehautOuter = rOut.color; rehautInner = rIn.color
-        self.surround = surround.color
+        surround = .black
         darkness = dark; self.lume = lume
         handEdgeA = dark > 0.5 ? Color(hex: 0xD4DDE8) : Color(hex: 0x1E395B)
         handEdgeB = dark > 0.5 ? Color(hex: 0x8E9CAE) : Color(hex: 0x4E7299)

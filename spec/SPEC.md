@@ -15,7 +15,7 @@ Vocabulary: [`../GLOSSARY.md`](../GLOSSARY.md). Decision trail: [`../wayfinder/m
 *Sources: [ticket 004](../wayfinder/tickets/004-signature-dial-aesthetic.md), [ticket 014](../wayfinder/tickets/014-clean-dial-hands-and-background-encoding.md)*
 
 1. **Archetype**: Contemporary Observatory Instrument. Matte warm-ivory porcelain by day, obsidian at night.
-2. **Framing**: frameless circular Dial inside a narrow angled metallic **Rehaut**. No case, lugs, or straps. Outside the Rehaut, a solar-synced surround runs from stone-gray (day) to `#000000` (night and Always Dark).
+2. **Framing**: frameless circular Dial inside a narrow angled metallic **Rehaut**. No case, lugs, or straps. Outside the Rehaut, the surround is pure black (`#000000`) at every hour.
 3. **Chapter Ring and indices**: railroad minute track, applied metallic batons at all 12 hours (double baton at 12), discreet tabular 5-minute numerals `05..60` at all 12 positions. No 1-12 Arabic numerals. Batons carry a BGW9 **Lume** core that activates through twilight.
 4. **Color discipline**:
    - Hand bevels: thermally blued steel (day), satin rhodium with BGW9 Lume (night).
@@ -191,7 +191,7 @@ Leap months: `闰` / `閏` / `Leap ` prefix in gold (`闰六月初八 · 大暑`
 ## 6. Interaction Model
 *Source: [ticket 008](../wayfinder/tickets/008-interaction-model-desk-vs-scrubbing.md)*
 
-1. **Zero-chrome idle**: city label, Settings, and attribution fade out after 4s and return on tap.
+1. **Zero-chrome idle**: city label, Details button, Settings, and attribution fade out after 4s and return on tapping anywhere on the screen.
 2. **Time-Scrubbing**: circular drag on the Rehaut / Chapter Ring, 1 revolution = 12 hours, inertial coasting, 80-120Hz finger-coupled. Hands, Keeper, Spine, Sky Dome, Forecast Ring, and Dial Printing all move in lockstep.
    - **Hourly Weather Scrub**: `-24h..+72h` from the cached hourly series, zero extra calls.
    - **Almanac Scrub**: day steps up to ±1 year. Past the forecast window the dial dresses for **recorded weather** at the same date and hour: that day's own record for past dates, last year's for future ones (two years back as a fallback). Keeper, Spine, plate, markers, hands, and ambient weather all follow it, slightly muted (15%). The Forecast Ring is hidden, since a record has no chance of rain. Telemetry labels it 实测天气 / 往年同期 · 2026 and drops UV and chance of rain. Without the record (first launch offline, no Pass) the Keeper goes gray as before.
@@ -236,7 +236,7 @@ All widgets omit the second hand. Condition is carried by the Keeper's prop inst
 | iPad Extra-Large | Large's Dial plus a Telemetry Margin panel. |
 | StandBy (`.systemSmall`, no container background, `containerBackgroundRemovable(true)`) | Small's Dial and a one-line date `27 · 十八`. |
 
-Widget text is always light: the surround behind the dial is dark at every hour.
+Widget text is always light: the surround behind the dial is pure black at every hour.
 
 **Rendering modes:**
 - **StandBy Night Mode (`.vibrant` red tint) and Always-On (`isLuminanceReduced`)**: gradients flatten to opaque strokes. The Keeper becomes a single-tone **outline silhouette**, whose shape still encodes the band (two snowballs, pom-pom beanie, cap, straw hat with sweat drops) and the prop. Thermal Spine color dropped. Forecast Ring solid for rain, dashed for snow. Hands and Keeper are `.widgetAccentable()`. No transitions.
