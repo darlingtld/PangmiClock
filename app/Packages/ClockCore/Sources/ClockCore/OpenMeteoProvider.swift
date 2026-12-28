@@ -12,11 +12,16 @@ public enum WeatherError: Error, Equatable {
     case malformed
 }
 
-/// Open-Meteo `/v1/forecast`, one call with ten hourly variables (weight 1.0).
+/// Open-Meteo `/v1/forecast`: 8 hourly + 2 minutely_15 variables (V = 10, call weight 1.0; spec §7.2).
 public struct OpenMeteoProvider: WeatherDataProvider {
     public static let hourlyVariables = [
-        "weather_code", "temperature_2m", "apparent_temperature", "precipitation_probability",
-        "precipitation", "cloud_cover", "pressure_msl", "wind_speed_10m", "uv_index", "relative_humidity_2m",
+        "weather_code", "precipitation_probability", "precipitation", "cloud_cover",
+        "pressure_msl", "wind_speed_10m", "uv_index", "relative_humidity_2m",
+    ]
+
+    /// 15-minute temperature series (`-24h..+72h`), keeping total un-deduplicated variables at 10.
+    public static let minutely15Variables = [
+        "temperature_2m", "apparent_temperature",
     ]
 
     /// The archive has no precipitation probability or UV index.
@@ -72,6 +77,10 @@ public struct OpenMeteoProvider: WeatherDataProvider {
             URLQueryItem(name: "hourly", value: Self.hourlyVariables.joined(separator: ",")),
             URLQueryItem(name: "past_hours", value: "24"),
             URLQueryItem(name: "forecast_hours", value: "72"),
+            URLQueryItem(name: "minutely_15", value: Self.minutely15Variables.joined(separator: ",")),
+            // 100 past quarter-hours guarantees full -24h hourly coverage even at :45 past the hour.
+            URLQueryItem(name: "past_minutely_15", value: "100"),
+            URLQueryItem(name: "forecast_minutely_15", value: "288"),
             URLQueryItem(name: "timezone", value: "GMT"),
             URLQueryItem(name: "timeformat", value: "unixtime"),
         ]
@@ -96,13 +105,21 @@ public struct OpenMeteoProvider: WeatherDataProvider {
     struct Payload: Decodable {
         var latitude: Double
         var longitude: Double
+        var elevation: Double?
+        var minutely_15: Minutely15?
         var hourly: Hourly
+
+        struct Minutely15: Decodable {
+            var time: [Double]
+            var temperature_2m: [Double?]
+            var apparent_temperature: [Double?]?
+        }
 
         struct Hourly: Decodable {
             var time: [Double]
             var weather_code: [Int?]
-            var temperature_2m: [Double?]
-            var apparent_temperature: [Double?]
+            var temperature_2m: [Double?]?
+            var apparent_temperature: [Double?]?
             var precipitation_probability: [Double?]?
             var precipitation: [Double?]
             var cloud_cover: [Double?]
@@ -113,19 +130,36 @@ public struct OpenMeteoProvider: WeatherDataProvider {
         }
     }
 
-    /// Decodes an Open-Meteo response. Hours missing code or temperature are dropped.
+    /// Decodes an Open-Meteo forecast or archive response. Hours missing code or temperature are dropped.
     public static func decode(_ data: Data, fetchedAt: Date) throws -> WeatherSnapshot {
         guard let p = try? JSONDecoder().decode(Payload.self, from: data) else { throw WeatherError.malformed }
+        var quarterByUnix: [Int64: QuarterHourTemperature] = [:]
+        let quarterHours: [QuarterHourTemperature]? = p.minutely_15.map { m in
+            m.time.indices.compactMap { i in
+                guard let temp = m.temperature_2m[safe: i] ?? nil else { return nil }
+                let unix = Int64(m.time[i].rounded())
+                let q = QuarterHourTemperature(
+                    time: Date(timeIntervalSince1970: m.time[i]),
+                    temperature: temp,
+                    apparentTemperature: (m.apparent_temperature?[safe: i] ?? nil) ?? temp
+                )
+                quarterByUnix[unix] = q
+                return q
+            }
+        }
         let h = p.hourly
         let hours: [HourWeather] = h.time.indices.compactMap { i in
-            guard let code = h.weather_code[safe: i] ?? nil, let temp = h.temperature_2m[safe: i] ?? nil else {
-                return nil
-            }
+            let unix = Int64(h.time[i].rounded())
+            let matchedQ = quarterByUnix[unix]
+            guard let code = h.weather_code[safe: i] ?? nil,
+                  let temp = (h.temperature_2m?[safe: i] ?? nil) ?? matchedQ?.temperature
+            else { return nil }
+            let apparent = (h.apparent_temperature?[safe: i] ?? nil) ?? matchedQ?.apparentTemperature ?? temp
             return HourWeather(
                 time: Date(timeIntervalSince1970: h.time[i]),
                 weatherCode: code,
                 temperature: temp,
-                apparentTemperature: (h.apparent_temperature[safe: i] ?? nil) ?? temp,
+                apparentTemperature: apparent,
                 precipitationProbability: (h.precipitation_probability?[safe: i] ?? nil) ?? 0,
                 precipitation: (h.precipitation[safe: i] ?? nil) ?? 0,
                 cloudCover: (h.cloud_cover[safe: i] ?? nil) ?? 0,
@@ -136,7 +170,8 @@ public struct OpenMeteoProvider: WeatherDataProvider {
             )
         }
         guard !hours.isEmpty else { throw WeatherError.malformed }
-        return WeatherSnapshot(latitude: p.latitude, longitude: p.longitude, fetchedAt: fetchedAt, hours: hours)
+        return WeatherSnapshot(latitude: p.latitude, longitude: p.longitude, fetchedAt: fetchedAt,
+                               hours: hours, quarterHours: quarterHours, elevation: p.elevation)
     }
 }
 

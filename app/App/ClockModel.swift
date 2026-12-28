@@ -20,6 +20,10 @@ final class ClockModel {
         didSet {
             SharedPlaces.setSettings(settings)
             WidgetCenter.shared.reloadAllTimelines()
+            if settings.language != oldValue.language {
+                let lang = settings.language
+                Task { await self.places.refreshLabelForLanguage(lang) }
+            }
         }
     }
 
@@ -83,13 +87,25 @@ final class ClockModel {
     // MARK: Weather
 
     /// Foreground refresh, at most every 30 minutes (spec §7.5).
-    func refreshWeather(force: Bool = false) async {
+    func refreshWeather(force: Bool = false, isTravelMove: Bool = false) async {
         guard places.hasRealPlace else { snapshot = nil; archive = nil; return }
         let place = places.active
+        let reduced = place.isReducedAccuracy == true
+        let travelCooldown = (place.id == nil && isTravelMove && !force) ? WeatherService.travelFetchCooldown : 0
         snapshot = await weather.snapshot(latitude: place.latitude, longitude: place.longitude,
-                                          maxAge: force ? 300 : 1800)
+                                          maxAge: force ? 300 : 1800,
+                                          reducedAccuracy: reduced,
+                                          travelCooldown: travelCooldown)
         WidgetCenter.shared.reloadAllTimelines()
-        archive = await weather.archive(latitude: place.latitude, longitude: place.longitude)
+        shared.pruneCache(keeping: Set(places.all.map(\.locationKey)))
+        archive = await weather.archive(latitude: place.latitude, longitude: place.longitude,
+                                        reducedAccuracy: reduced)
+    }
+
+    /// Re-checks GPS location before refreshing weather (launch, foreground return, desk tick, manual tap).
+    func refreshLocationAndWeather(force: Bool = false, isTravelMove: Bool = false) async {
+        await places.refreshLocation(language: settings.language, force: force)
+        await refreshWeather(force: force, isTravelMove: isTravelMove)
     }
 
     // MARK: Time-Scrubbing (spec §6.2)
@@ -123,13 +139,17 @@ final class ClockModel {
         case .background:
             if backgroundedAt == nil { backgroundedAt = now }
         case .active:
-            if let bg = backgroundedAt, now.timeIntervalSince(bg) > 30 {
+            let awayLong = backgroundedAt.map { now.timeIntervalSince($0) > 30 } ?? false
+            if awayLong {
                 let probe = frame(now: now, ambientPhase: 0, beat: 60, motion: .live)
                 castExcludedFirst = SecondHandCast.resolve(for: probe)?.actor ?? castExcludedFirst
                 castSeed = UInt64.random(in: 1...UInt64.max)
                 castAnchorMinute = Int(floor(displayDate(now: now).timeIntervalSince1970 / 60))
                 manualRelayState = nil
                 keeperTapState = nil
+            }
+            if backgroundedAt != nil {
+                Task { await self.refreshLocationAndWeather(force: awayLong, isTravelMove: true) }
             }
             backgroundedAt = nil
         default:

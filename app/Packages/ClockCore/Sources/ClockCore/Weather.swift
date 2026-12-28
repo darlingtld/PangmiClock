@@ -79,6 +79,19 @@ public enum PressureTrend: String, Sendable, Codable {
     case rising, steady, falling
 }
 
+/// One 15-minute temperature sample from Open-Meteo `minutely_15` (spec §7.2).
+public struct QuarterHourTemperature: Sendable, Codable, Equatable {
+    public var time: Date
+    public var temperature: Double
+    public var apparentTemperature: Double
+
+    public init(time: Date, temperature: Double, apparentTemperature: Double) {
+        self.time = time
+        self.temperature = temperature
+        self.apparentTemperature = apparentTemperature
+    }
+}
+
 /// Precipitation expected in a future hour, for the Forecast Ring (spec §4).
 public struct ForecastMark: Sendable, Equatable {
     /// Hours ahead of now, 1...11.
@@ -86,6 +99,20 @@ public struct ForecastMark: Sendable, Equatable {
     public var isSnow: Bool
     /// Precipitation probability, 0.3...1.
     public var probability: Double
+}
+
+/// Upcoming hourly feels-like warmth for the inner Chapter Ring Thermal Arc (spec §4).
+public struct ThermalMark: Sendable, Equatable {
+    /// Hours ahead of now, 1...11.
+    public var hoursAhead: Int
+    public var feelsLike: Double
+    public var band: ThermalBand
+
+    public init(hoursAhead: Int, feelsLike: Double, band: ThermalBand) {
+        self.hoursAhead = hoursAhead
+        self.feelsLike = feelsLike
+        self.band = band
+    }
 }
 
 public enum Freshness: Sendable, Equatable {
@@ -101,18 +128,34 @@ public enum WeatherSource: Sendable, Equatable {
     case recorded(yearsBack: Int)
 }
 
-/// The series and moment to read for a displayed date: the forecast inside its window,
-/// otherwise the archive at the same date and hour, stepping back up to two years.
+/// The series and moment to read for a displayed date: the forecast inside its window
+/// (using 15-minute floor-stepped temperature when available), otherwise the archive at
+/// the same date and hour, stepping back up to two years.
 public struct WeatherReading: Sendable, Equatable {
     public var series: WeatherSnapshot
     /// The moment to read in `series`; differs from the displayed date for past-year readings.
     public var date: Date
     public var source: WeatherSource
     public var hour: HourWeather
+    /// Active air temperature (15-minute slot when present, otherwise hourly).
+    public var temperature: Double
+    /// Active feels-like temperature (15-minute slot when present, otherwise hourly).
+    public var apparentTemperature: Double
+    /// Timestamp of the active thermal slot (`:00/:15/:30/:45` or `:00` fallback).
+    public var thermalTime: Date
+    /// True when `temperature` and `apparentTemperature` came from a 15-minute sample.
+    public var isQuarterHour: Bool
 
     public static func resolve(forecast: WeatherSnapshot?, archive: WeatherSnapshot?, at date: Date) -> WeatherReading? {
         if let forecast, let h = forecast.hour(at: date) {
-            return WeatherReading(series: forecast, date: date, source: .forecast, hour: h)
+            if let q = forecast.quarterHour(at: date) {
+                return WeatherReading(series: forecast, date: date, source: .forecast, hour: h,
+                                      temperature: q.temperature, apparentTemperature: q.apparentTemperature,
+                                      thermalTime: q.time, isQuarterHour: true)
+            }
+            return WeatherReading(series: forecast, date: date, source: .forecast, hour: h,
+                                  temperature: h.temperature, apparentTemperature: h.apparentTemperature,
+                                  thermalTime: h.time, isQuarterHour: false)
         }
         guard let archive else { return nil }
         var utc = Calendar(identifier: .gregorian)
@@ -122,7 +165,9 @@ public struct WeatherReading: Sendable, Equatable {
             guard let shifted = utc.date(byAdding: .year, value: -years, to: date),
                   let h = archive.hour(at: shifted)
             else { continue }
-            return WeatherReading(series: archive, date: shifted, source: .recorded(yearsBack: years), hour: h)
+            return WeatherReading(series: archive, date: shifted, source: .recorded(yearsBack: years), hour: h,
+                                  temperature: h.temperature, apparentTemperature: h.apparentTemperature,
+                                  thermalTime: h.time, isQuarterHour: false)
         }
         return nil
     }
@@ -134,12 +179,19 @@ public struct WeatherSnapshot: Sendable, Codable, Equatable {
     public var longitude: Double
     public var fetchedAt: Date
     public var hours: [HourWeather]
+    /// 15-minute temperature series (`-24h..+72h`), nil for legacy caches and `/v1/archive`.
+    public var quarterHours: [QuarterHourTemperature]?
+    /// 90 m Copernicus DEM terrain elevation returned by Open-Meteo, in meters.
+    public var elevation: Double?
 
-    public init(latitude: Double, longitude: Double, fetchedAt: Date, hours: [HourWeather]) {
+    public init(latitude: Double, longitude: Double, fetchedAt: Date, hours: [HourWeather],
+                quarterHours: [QuarterHourTemperature]? = nil, elevation: Double? = nil) {
         self.latitude = latitude
         self.longitude = longitude
         self.fetchedAt = fetchedAt
         self.hours = hours
+        self.quarterHours = quarterHours
+        self.elevation = elevation
     }
 
     /// How current the forecast is for `date`, judged by its age at `now`, not at the displayed date:
@@ -160,8 +212,22 @@ public struct WeatherSnapshot: Sendable, Codable, Equatable {
         return hours[i]
     }
 
+    /// The 15-minute temperature slot containing `date` (`floor(date, 900s)`).
+    public func quarterHour(at date: Date) -> QuarterHourTemperature? {
+        guard let quarterHours,
+              let i = quarterHours.lastIndex(where: { $0.time <= date }),
+              date.timeIntervalSince(quarterHours[i].time) < 900
+        else { return nil }
+        return quarterHours[i]
+    }
+
     /// Low and high temperature over the civil day containing `date`.
+    /// Prefers `quarterHours` when present so the live 15-minute reading never falls outside the daily range.
     public func dayRange(at date: Date, calendar: Calendar) -> ClosedRange<Double>? {
+        if let quarterHours {
+            let temps = quarterHours.filter { calendar.isDate($0.time, inSameDayAs: date) }.map(\.temperature)
+            if let lo = temps.min(), let hi = temps.max() { return lo...hi }
+        }
         let temps = hours.filter { calendar.isDate($0.time, inSameDayAs: date) }.map(\.temperature)
         guard let lo = temps.min(), let hi = temps.max() else { return nil }
         return lo...hi
@@ -184,19 +250,63 @@ public struct WeatherSnapshot: Sendable, Codable, Equatable {
                                 probability: h.precipitationProbability / 100)
         }
     }
+
+    /// Upcoming `+1h..+11h` feels-like warmth marks for the Dial's inner Chapter Ring Thermal Arc (spec §4).
+    public func thermalMarks(at date: Date) -> [ThermalMark] {
+        (1...11).compactMap { ahead in
+            let target = date.addingTimeInterval(Double(ahead) * 3600)
+            guard let feels = quarterHour(at: target)?.apparentTemperature ?? hour(at: target)?.apparentTemperature
+            else { return nil }
+            return ThermalMark(hoursAhead: ahead, feelsLike: feels, band: ThermalBand(feelsLike: feels))
+        }
+    }
+
+    /// Sequential hourly entries starting from the hour containing `date` (or the next available hour).
+    public func upcomingHours(from date: Date, count: Int) -> [HourWeather] {
+        guard count > 0, !hours.isEmpty else { return [] }
+        let startIndex: Int
+        if let i = hours.lastIndex(where: { $0.time <= date }), date.timeIntervalSince(hours[i].time) < 3600 {
+            startIndex = i
+        } else if let i = hours.firstIndex(where: { $0.time >= date }) {
+            startIndex = i
+        } else {
+            return []
+        }
+        return Array(hours[startIndex..<min(hours.count, startIndex + count)])
+    }
 }
 
-/// Coordinates rounded to 0.02° (~2 km), the cache and dedup key (spec §7.4).
+/// Coordinates quantized to `0.01°` (~1.11 km) for precise location or `0.05°` (~5.5 km) under reduced accuracy (spec §7.4).
 public struct LocationKey: Sendable, Hashable, Codable {
+    public static let fineStep: Double = 0.01
+    public static let coarseStep: Double = 0.05
+
     public var latitude: Double
     public var longitude: Double
 
-    public init(latitude: Double, longitude: Double) {
-        self.latitude = (latitude / 0.02).rounded() * 0.02
-        self.longitude = (longitude / 0.02).rounded() * 0.02
+    public init(latitude: Double, longitude: Double, step: Double = LocationKey.fineStep) {
+        self.latitude = (latitude / step).rounded() * step
+        self.longitude = (longitude / step).rounded() * step
+    }
+
+    public init(latitude: Double, longitude: Double, reducedAccuracy: Bool) {
+        self.init(latitude: latitude, longitude: longitude, step: reducedAccuracy ? Self.coarseStep : Self.fineStep)
     }
 
     public var storageName: String {
         String(format: "wx_%.2f_%.2f", latitude, longitude)
+    }
+
+    /// Great-circle distance in meters between two WGS84 coordinate pairs.
+    public static func distanceMeters(from a: (latitude: Double, longitude: Double),
+                                      to b: (latitude: Double, longitude: Double)) -> Double {
+        let r = 6_371_000.0
+        let dLat = (b.latitude - a.latitude) * .pi / 180
+        let dLon = (b.longitude - a.longitude) * .pi / 180
+        let lat1 = a.latitude * .pi / 180
+        let lat2 = b.latitude * .pi / 180
+        let sinLat = sin(dLat / 2), sinLon = sin(dLon / 2)
+        let h = sinLat * sinLat + cos(lat1) * cos(lat2) * sinLon * sinLon
+        return 2 * r * asin(min(1, sqrt(h)))
     }
 }

@@ -92,6 +92,8 @@ public struct WeatherFace: Sendable, Equatable {
     public var feelsLike: Double?
     public var freshness: Freshness
     public var forecast: [ForecastMark]
+    /// Upcoming `+1h..+11h` hourly feels-like warmth marks for the Thermal Arc (spec §4).
+    public var thermalArc: [ThermalMark]
     /// 10 m wind speed in km/h; decides whether the wind or the mouse drives the second hand.
     public var windSpeed: Double?
 
@@ -116,7 +118,7 @@ public struct WeatherFace: Sendable, Equatable {
 
     public init(outfit: KeeperOutfit, prop: KeeperProp, band: ThermalBand, category: WeatherCategory?,
                 temperature: Double?, feelsLike: Double? = nil, freshness: Freshness, forecast: [ForecastMark],
-                windSpeed: Double? = nil) {
+                thermalArc: [ThermalMark] = [], windSpeed: Double? = nil) {
         self.outfit = outfit
         self.prop = prop
         self.band = band
@@ -125,6 +127,7 @@ public struct WeatherFace: Sendable, Equatable {
         self.feelsLike = feelsLike ?? temperature
         self.freshness = freshness
         self.forecast = forecast
+        self.thermalArc = thermalArc
         self.windSpeed = windSpeed
     }
 
@@ -138,17 +141,18 @@ public struct WeatherFace: Sendable, Equatable {
         let freshness: Freshness = reading.source == .forecast ? reading.series.freshness(at: date, now: now) : .recorded
         guard freshness != .unavailable else { self = .offline; return }
         let hour = reading.hour
-        let feels = hour.apparentTemperature
+        let feels = reading.apparentTemperature
         self.init(
             outfit: KeeperOutfit(feelsLike: feels),
             prop: KeeperProp(category: hour.category, temperature: feels),
             band: ThermalBand(feelsLike: feels),
             category: hour.category,
-            temperature: hour.temperature,
+            temperature: reading.temperature,
             feelsLike: feels,
             freshness: freshness,
-            // The Forecast Ring is a forecast; recorded weather has no chance of rain to show.
+            // Forecast Ring and Thermal Arc belong to live/forecast views only, hidden in Almanac Scrub.
             forecast: reading.source == .forecast ? reading.series.forecastMarks(at: date) : [],
+            thermalArc: reading.source == .forecast ? reading.series.thermalMarks(at: date) : [],
             windSpeed: hour.windSpeed
         )
     }

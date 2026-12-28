@@ -32,6 +32,10 @@ _Avoid_: Sky widget, celestial sub-dial, weather wallpaper
 The whisper-thin clockwise arc along the outer Chapter Ring spanning up to +11 hours ahead of the current hour hand to mark upcoming rain (cobalt) or snow/ice (frost-silver) when precipitation probability hits 30% or higher.
 _Avoid_: Rain bar, hourly chart, precipitation sub-dial
 
+**Thermal Arc**:
+The fine clockwise color arc along the inner edge of the Chapter Ring spanning up to +11 hours ahead of the current hour hand to encode upcoming hourly feels-like warmth in the same five-band palette as the Thermal Spine, remaining radially separate from the Forecast Ring.
+_Avoid_: Temp ring, heat bar, hourly temperature gauge
+
 **Day/Night Transformation**:
 The continuous physical shift of the Dial's lighting, color temperature, shadow geometry, and luminous accents across daylight, twilight, and night based on local solar altitude.
 _Avoid_: Dark mode, night theme, color swap

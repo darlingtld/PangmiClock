@@ -60,17 +60,28 @@ struct DialProvider: AppIntentTimelineProvider {
     }
 
     func timeline(for configuration: DialWidgetIntent, in context: Context) async -> Timeline<DialEntry> {
-        let place = place(for: configuration)
+        let settings = SharedPlaces.settings()
+        let chosen = configuration.city ?? .currentLocation
+        let place: SharedPlaces.Place?
+        if chosen.id == CityEntity.currentLocation.id {
+            place = context.isPreview
+                ? SharedPlaces.currentLocation()
+                : await resolveWidgetCurrentLocation(language: settings.language)
+        } else {
+            place = SharedPlaces.saved().first { $0.id == chosen.id }
+        }
         let store = SharedStore.shared()
         let apiKey = Bundle.main.object(forInfoDictionaryKey: "OpenMeteoAPIKey") as? String
         var snapshot: WeatherSnapshot?
         if let place {
-            // Widgets refresh hourly with 0-5 min jitter (spec §7.5).
+            // Widgets refresh hourly with 0-5 min jitter (spec §7.5); travel cooldown protects quota on GPS moves.
             let jitter = TimeInterval.random(in: 0...300)
+            let isCurrent = place.id == nil
             snapshot = await WeatherService(store: store, provider: OpenMeteoProvider(apiKey: apiKey?.isEmpty == false ? apiKey : nil))
-                .snapshot(latitude: place.latitude, longitude: place.longitude, maxAge: 3600 - jitter)
+                .snapshot(latitude: place.latitude, longitude: place.longitude, maxAge: 3600 - jitter,
+                          reducedAccuracy: place.isReducedAccuracy == true,
+                          travelCooldown: isCurrent ? WeatherService.travelFetchCooldown : 0)
         }
-        let settings = SharedPlaces.settings()
         let start = Calendar.current.dateInterval(of: .minute, for: Date())!.start
         // 1-minute entries for 30 minutes, then 5-minute entries for 2.5 hours: 60 entries (spec §8).
         let offsets = (0..<30).map { Double($0) * 60 } + (0..<30).map { 1800 + Double($0) * 300 }
@@ -82,6 +93,44 @@ struct DialProvider: AppIntentTimelineProvider {
         let chosen = configuration.city ?? .currentLocation
         if chosen.id == CityEntity.currentLocation.id { return SharedPlaces.currentLocation() }
         return SharedPlaces.saved().first { $0.id == chosen.id }
+    }
+
+    /// Bounded 4 s CoreLocation lookup inside WidgetKit (`NSWidgetWantsLocation = true`, spec §7.4).
+    private func resolveWidgetCurrentLocation(language: DialLanguage) async -> SharedPlaces.Place? {
+        let existing = SharedPlaces.currentLocation()
+        guard let fix = await MainActor.run(body: { LocationFetcher() }).fetch(timeout: 4.0, isWidget: true) else {
+            return existing
+        }
+        let newKey = LocationKey(latitude: fix.latitude, longitude: fix.longitude, reducedAccuracy: fix.isReducedAccuracy)
+        if let existing {
+            let dist = LocationKey.distanceMeters(
+                from: (existing.latitude, existing.longitude),
+                to: (fix.latitude, fix.longitude)
+            )
+            if (existing.locationKey == newKey || dist < 500),
+               (existing.isReducedAccuracy == true) == fix.isReducedAccuracy,
+               !existing.name.isEmpty, existing.nameLanguage == language {
+                return existing
+            }
+        }
+        var name = ""
+        var tzID = existing?.timeZoneID ?? TimeZone.current.identifier
+        if let cached = SharedPlaces.cachedLabel(for: newKey, language: language) {
+            name = cached.name
+            tzID = cached.timeZoneID
+        } else if let geo = await PlaceGeocoder.resolve(latitude: fix.latitude, longitude: fix.longitude,
+                                                        language: language, timeout: 2.5) {
+            name = geo.name
+            tzID = geo.timeZoneID ?? tzID
+            SharedPlaces.cacheLabel(.init(name: name, timeZoneID: tzID), for: newKey, language: language)
+        }
+        let candidate = SharedPlaces.Place(
+            id: nil, name: name, latitude: fix.latitude, longitude: fix.longitude,
+            timeZoneID: tzID, updatedAt: fix.timestamp,
+            isReducedAccuracy: fix.isReducedAccuracy,
+            nameLanguage: name.isEmpty ? nil : language
+        )
+        return SharedPlaces.saveCurrentLocation(candidate)
     }
 }
 
@@ -159,8 +208,17 @@ struct InfoColumn: View {
     let frame: DialFrame
     let snapshot: WeatherSnapshot?
 
+    private var language: DialLanguage { frame.printing?.language ?? .english }
+
+    private var calendar: Calendar {
+        var c = Calendar(identifier: .gregorian)
+        c.timeZone = frame.timeZone
+        return c
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let next4 = snapshot.map { Array($0.upcomingHours(from: frame.date, count: 5).dropFirst().prefix(4)) } ?? []
+        VStack(alignment: .leading, spacing: 3) {
             if let p = frame.printing {
                 Text(p.gregorian).font(.caption.weight(.semibold))
                 (Text(p.leapPrefix).foregroundStyle(DialTheme.gold) + Text(p.lunar))
@@ -169,16 +227,36 @@ struct InfoColumn: View {
                     Text(term).font(.caption2).foregroundStyle(DialTheme.gold)
                 }
             }
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
             if let c = frame.weather.category, let t = frame.weather.temperature {
-                Text("\(Int(t.rounded()))°").font(.title2.weight(.semibold).monospacedDigit())
-                Text(c.name(frame.printing?.language ?? .english)).font(.caption)
-                Text("Weather data by Open-Meteo.com").font(.system(size: 8)).foregroundStyle(.tertiary)
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Text("\(Int(t.rounded()))°").font(.title2.weight(.semibold).monospacedDigit())
+                    Text(c.name(language)).font(.caption).foregroundStyle(.secondary)
+                }
+                if !next4.isEmpty {
+                    HStack(spacing: 6) {
+                        ForEach(next4.indices, id: \.self) { i in
+                            let h = next4[i]
+                            VStack(spacing: 2) {
+                                Text(widgetHourLabel(h.time, calendar: calendar, language: language))
+                                    .font(.system(size: 9)).foregroundStyle(.secondary).monospacedDigit()
+                                Circle()
+                                    .fill(ThermalBand(feelsLike: h.apparentTemperature).color(dark: true))
+                                    .frame(width: 5, height: 5)
+                                Text("\(Int(h.temperature.rounded()))°")
+                                    .font(.system(size: 10.5, weight: .semibold)).monospacedDigit()
+                            }
+                            .frame(maxWidth: .infinity)
+                        }
+                    }
+                    .padding(.top, 3)
+                }
+                Text("Weather data by Open-Meteo.com").font(.system(size: 7.5)).foregroundStyle(.tertiary)
             } else {
                 Text("--°").font(.title2.weight(.semibold)).foregroundStyle(.secondary)
             }
         }
-        .padding(.vertical, 6)
+        .padding(.vertical, 4)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
@@ -220,11 +298,17 @@ struct ExtraLargePanel: View {
                     }
                 }
             }
-            Spacer(minLength: 10)
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 7) {
+            let next8 = snapshot?.upcomingHours(from: frame.date, count: 8) ?? []
+            if !next8.isEmpty {
+                Spacer(minLength: 8)
+                extraLargeHourlyStrip(next8, calendar: cal)
+            }
+            Spacer(minLength: 8)
+            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
                 if let s = snapshot, let h = s.hour(at: frame.date) {
+                    let feels = frame.weather.feelsLike ?? h.apparentTemperature
                     GridRow {
-                        cell(zh ? "体感" : "Feels", "\(Int(h.apparentTemperature.rounded()))°")
+                        cell(zh ? "体感" : "Feels", "\(Int(feels.rounded()))°")
                         cell(zh ? "湿度" : "Humidity", "\(Int(h.humidity.rounded()))%")
                     }
                     GridRow {
@@ -250,6 +334,40 @@ struct ExtraLargePanel: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
+    private func extraLargeHourlyStrip(_ hours: [HourWeather], calendar: Calendar) -> some View {
+        let temps = hours.map(\.temperature)
+        let lo = temps.min() ?? 0
+        let hi = temps.max() ?? 1
+        let span = max(2.0, hi - lo)
+        return HStack(spacing: 4) {
+            ForEach(hours.indices, id: \.self) { idx in
+                let h = hours[idx]
+                let fillFrac = 0.22 + 0.78 * min(1, max(0, (h.temperature - lo) / span))
+                let col = ThermalBand(feelsLike: h.apparentTemperature).color(dark: true)
+                VStack(spacing: 3) {
+                    Text(widgetHourLabel(h.time, calendar: calendar, language: language))
+                        .font(.system(size: 10)).foregroundStyle(.secondary).monospacedDigit().lineLimit(1)
+                    Image(systemName: widgetConditionSymbol(h.category))
+                        .font(.system(size: 11)).symbolRenderingMode(.multicolor).frame(height: 13)
+                    Text(h.precipitationProbability >= 30 ? "\(Int(h.precipitationProbability.rounded()))%" : " ")
+                        .font(.system(size: 8.5, weight: .medium)).foregroundStyle(DialTheme.cobalt).monospacedDigit()
+                        .frame(height: 10)
+                    ZStack(alignment: .bottom) {
+                        Capsule().fill(.white.opacity(0.08)).frame(width: 4.5, height: 18)
+                        Capsule().fill(col).frame(width: 4.5, height: max(4, 18 * fillFrac))
+                    }
+                    Text("\(Int(h.temperature.rounded()))°")
+                        .font(.system(size: 11, weight: .semibold)).monospacedDigit()
+                }
+                .padding(.vertical, 5)
+                .frame(maxWidth: .infinity)
+                .background(
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .fill(idx == 0 ? DialTheme.gold.opacity(0.14) : .white.opacity(0.04))
+                )
+            }
+        }
+    }
     private func cell(_ label: String, _ value: String) -> some View {
         HStack(spacing: 8) {
             Text(label).foregroundStyle(.secondary).frame(minWidth: 56, alignment: .leading)
@@ -278,6 +396,30 @@ struct DialWidget: Widget {
     }
 }
 
+private func widgetHourLabel(_ date: Date, calendar: Calendar, language: DialLanguage) -> String {
+    let h = calendar.component(.hour, from: date)
+    switch language {
+    case .simplifiedChinese: return "\(h)时"
+    case .traditionalChinese: return "\(h)時"
+    case .english:
+        if h == 0 { return "12A" }
+        if h < 12 { return "\(h)A" }
+        if h == 12 { return "12P" }
+        return "\(h - 12)P"
+    }
+}
+
+private func widgetConditionSymbol(_ c: WeatherCategory) -> String {
+    switch c {
+    case .clear: "sun.max.fill"
+    case .partlyCloudy: "cloud.sun.fill"
+    case .overcast: "cloud.fill"
+    case .mist: "cloud.fog.fill"
+    case .rain: "cloud.rain.fill"
+    case .snow: "cloud.snow.fill"
+    case .storm: "cloud.bolt.rain.fill"
+    }
+}
 @main
 struct PangmiClockWidgets: WidgetBundle {
     var body: some Widget { DialWidget() }

@@ -179,6 +179,7 @@ public struct DialRenderer {
         drawAstrolabeRehaut(&ctx)
         ctx.stroke(circle(C, R * DialLayout.rehautInner), with: .color(ink.opacity(0.18)), lineWidth: R * 0.003)
 
+        drawThermalArc(&ctx)
         drawForecastRing(&ctx)
 
         if frame.surface == .app || frame.surface == .widgetFull {
@@ -255,6 +256,76 @@ public struct DialRenderer {
         }
     }
 
+    /// Inner Chapter Ring `+1h..+11h` Thermal Arc (Variant A: Dual-Track, spec §4).
+    func drawThermalArc(_ ctx: inout GraphicsContext) {
+        guard !mono, frame.weather.freshness != .unavailable else { return }
+        let marks = frame.weather.thermalArc.sorted { $0.hoursAhead < $1.hoursAhead }
+        guard !marks.isEmpty else { return }
+        let fade = 1 - frame.weather.desaturation
+        guard fade > 0.01 else { return }
+
+        let hourDeg = frame.handAngles(settled: true).hour
+        let r = R * DialLayout.thermalArcRadius
+        let w = R * (frame.surface == .widgetCompact ? DialLayout.thermalArcWidthCompact : DialLayout.thermalArcWidth)
+
+        // Subtle dark hairline underlay on pale porcelain day plates keeps frost-silver and champagne crisp.
+        if theme.darkness < 0.35, let first = marks.first, let last = marks.last {
+            let a0 = hourDeg + Double(first.hoursAhead) * 30 - 15 - 90
+            let a1 = hourDeg + Double(last.hoursAhead) * 30 + 15 - 90
+            var under = Path()
+            under.addArc(center: C, radius: r, startAngle: .degrees(a0), endAngle: .degrees(a1), clockwise: false)
+            ctx.stroke(under, with: .color(Color(hex: 0x1A202C).opacity(0.22 * fade)),
+                       style: StrokeStyle(lineWidth: w + max(1.2, R * 0.0055), lineCap: .round))
+        }
+
+        let subSteps = 8
+        for i in marks.indices {
+            let cur = marks[i]
+            let prev = i > 0 ? marks[i - 1] : cur
+            let next = i < marks.count - 1 ? marks[i + 1] : cur
+            let cPrev = thermalArcRGB(prev.band)
+            let cCur = thermalArcRGB(cur.band)
+            let cNext = thermalArcRGB(next.band)
+            let baseStart = hourDeg + Double(cur.hoursAhead) * 30 - 15
+
+            for s in 0..<subSteps {
+                let f0 = Double(s) / Double(subSteps)
+                let f1 = Double(s + 1) / Double(subSteps)
+                let fm = (f0 + f1) * 0.5
+                let rgb: RGB
+                if fm < 0.30, i > 0 {
+                    rgb = cPrev.mix(cCur, 0.5 + smoothstep(0, 0.30, fm) * 0.5)
+                } else if fm > 0.70, i < marks.count - 1 {
+                    rgb = cCur.mix(cNext, smoothstep(0.70, 1.0, fm) * 0.5)
+                } else {
+                    rgb = cCur
+                }
+                let isCap = (i == 0 && s == 0) || (i == marks.count - 1 && s == subSteps - 1)
+                let deg0 = baseStart + f0 * 30 - 90
+                let deg1 = baseStart + f1 * 30 - 90 + (isCap ? 0 : 0.45)
+                var seg = Path()
+                seg.addArc(center: C, radius: r, startAngle: .degrees(deg0), endAngle: .degrees(deg1), clockwise: false)
+                let col = rgb.color
+                if theme.isDark {
+                    ctx.stroke(seg, with: .color(col.opacity(0.26 * fade)),
+                               style: StrokeStyle(lineWidth: w * 2.0, lineCap: isCap ? .round : .butt))
+                }
+                ctx.stroke(seg, with: .color(col.opacity((theme.isDark ? 0.92 : 0.90) * fade)),
+                           style: StrokeStyle(lineWidth: w, lineCap: isCap ? .round : .butt))
+            }
+        }
+    }
+
+    private func thermalArcRGB(_ band: ThermalBand) -> RGB {
+        switch band {
+        case .frost: RGB(0xDCEEFF)
+        case .cool: RGB(0x5D9CE6)
+        case .mild: RGB(0xD7C49E)
+        case .warm: RGB(0xD48A45)
+        case .hot: RGB(0xD94B30)
+        case .neutral: theme.isDark ? RGB(0xC8D1DC) : RGB(0x4E6078)
+        }
+    }
     func drawForecastRing(_ ctx: inout GraphicsContext) {
         guard frame.weather.freshness != .unavailable, !frame.weather.forecast.isEmpty else { return }
         let hourDeg = frame.handAngles(settled: true).hour

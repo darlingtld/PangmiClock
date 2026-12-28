@@ -1,0 +1,1106 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE 036 · Thermal Arc &amp; Hourly Temperature Strips</title>
+<!--
+  PROTOTYPE (036), throwaway. Never ship.
+  Question: Which outer Chapter Ring +11h hourly temperature encoding (A/B/C) reads cleanest alongside the
+  Forecast Ring and Astrolabe Rehaut across Day/Golden/Night/StandBy, and how do the 0.1° Telemetry &
+  Medium/Extra-Large widget hourly strips feel across zh-Hans / zh-Hant / en?
+
+  Three structurally different Dial perimeter variants, switchable via ?variant=A|B|C (or ← / → keys):
+    A  Dual-Track Thermal Arc        dedicated 0.880R inner-Chapter-Ring ribbon radially separate from 0.908R Forecast Ring
+    B  Co-Axial Thermal + Override   0.908R minute-track thermal ribbon overridden wherever Forecast Ring marks rain/snow
+    C  Baton-Tip Thermal Jewels      11 discrete hourly enamel jewels at 0.878R baton tips, zero continuous thermal ribbon
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #000000;
+    color: #DCE2EC;
+    font: 12px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "PingFang TC", sans-serif;
+    padding: 16px 20px 84px;
+    min-height: 100vh;
+  }
+  header.topbar {
+    max-width: 1320px;
+    margin: 0 auto 14px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 10px 14px;
+    align-items: center;
+    background: rgba(20, 23, 30, 0.92);
+    border: 1px solid rgba(255,255,255,0.09);
+    border-radius: 14px;
+    padding: 10px 14px;
+  }
+  .ctrl { display: flex; align-items: center; gap: 6px; }
+  .ctrl label {
+    color: #8E97A6;
+    font-size: 10.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.06em;
+    white-space: nowrap;
+  }
+  select {
+    background: #11141B;
+    color: #EDF1F7;
+    border: 1px solid #2A303B;
+    border-radius: 7px;
+    padding: 4px 8px;
+    font-size: 12px;
+  }
+  input[type=range] { accent-color: #C4A15A; width: 148px; }
+  .seg { display: inline-flex; border: 1px solid #2A303B; border-radius: 7px; overflow: hidden; }
+  .seg button {
+    background: #11141B;
+    color: #9EA8B7;
+    border: 0;
+    padding: 4px 8px;
+    font-size: 11px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg button.on { background: #C4A15A; color: #0B0D11; font-weight: 600; }
+  .mono-val {
+    font-variant-numeric: tabular-nums;
+    color: #F4EFE6;
+    font-weight: 600;
+    min-width: 72px;
+  }
+  .toggle-pill {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11px;
+    color: #C7D0DC;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  main.grid {
+    max-width: 1320px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: minmax(420px, 500px) minmax(340px, 1fr);
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    main.grid { grid-template-columns: 1fr; }
+  }
+
+  .dial-col {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .dial-chrome {
+    width: 100%;
+    max-width: 470px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    color: rgba(255,255,255,0.82);
+    padding: 0 8px;
+  }
+  .dial-chrome .city { display: inline-flex; align-items: center; gap: 5px; font-weight: 500; }
+  .dial-chrome .badge {
+    font-size: 10.5px;
+    padding: 3px 9px;
+    border-radius: 999px;
+    background: rgba(255,255,255,0.10);
+    color: #E5EAF2;
+  }
+  canvas#mainDial { display: block; border-radius: 50%; }
+  .dial-caption {
+    max-width: 460px;
+    text-align: center;
+    color: #8E97A6;
+    font-size: 11px;
+    line-height: 1.5;
+  }
+  .state-box {
+    width: 100%;
+    max-width: 470px;
+    background: #0D1016;
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 12px;
+    padding: 10px 12px;
+    font: 11px/1.5 ui-monospace, Menlo, monospace;
+    color: #AEB8C7;
+    white-space: pre-wrap;
+  }
+
+  .surfaces-col {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+  .surface-head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 6px;
+  }
+  .surface-label {
+    font-size: 10.5px;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+    color: #C4A15A;
+    font-weight: 600;
+  }
+
+  /* Telemetry Weather Card */
+  .telemetry-card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.08);
+    border-radius: 18px;
+    padding: 14px 16px;
+  }
+  .t-title {
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: #C4A15A;
+    margin-bottom: 6px;
+  }
+  .t-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 6px 0;
+    border-bottom: 0.5px solid rgba(255,255,255,0.08);
+    font-size: 13px;
+  }
+  .t-row:last-child { border-bottom: 0; }
+  .t-row .k { color: rgba(255,255,255,0.55); }
+  .t-row .v { color: rgba(255,255,255,0.94); font-variant-numeric: tabular-nums; }
+  .t-row .slot { color: #C4A15A; font-size: 11.5px; margin-left: 4px; }
+  .t-row.refreshable { cursor: pointer; }
+  .t-row.refreshable:hover .v { color: #E8C470; }
+
+  .hourly-strip {
+    display: flex;
+    gap: 6px;
+    overflow-x: auto;
+    padding: 10px 2px 8px;
+    border-bottom: 0.5px solid rgba(255,255,255,0.08);
+    scrollbar-width: thin;
+    scrollbar-color: rgba(196,161,90,0.35) transparent;
+  }
+  .hourly-strip.compact-6 {
+    display: grid;
+    grid-template-columns: repeat(6, 1fr);
+    overflow-x: visible;
+  }
+  .h-cell {
+    flex: 0 0 52px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+    padding: 6px 4px;
+    border-radius: 10px;
+    background: rgba(255,255,255,0.03);
+    border: 0.5px solid rgba(255,255,255,0.05);
+  }
+  .hourly-strip.compact-6 .h-cell { flex: auto; min-width: 0; }
+  .h-cell.now {
+    background: rgba(196,161,90,0.13);
+    border-color: rgba(196,161,90,0.36);
+  }
+  .h-time { font-size: 10.5px; color: rgba(255,255,255,0.62); font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .h-icon { width: 16px; height: 16px; display: flex; align-items: center; justify-content: center; }
+  .h-icon svg { width: 15px; height: 15px; display: block; }
+  .h-pop { font-size: 9.5px; color: #5D9CE6; font-variant-numeric: tabular-nums; height: 12px; }
+  .h-bar-track {
+    width: 6px;
+    height: 26px;
+    border-radius: 99px;
+    background: rgba(255,255,255,0.07);
+    display: flex;
+    align-items: flex-end;
+    overflow: hidden;
+  }
+  .h-bar-fill { width: 100%; border-radius: 99px; }
+  .h-temp { font-size: 12px; font-weight: 600; color: #F2F5FA; font-variant-numeric: tabular-nums; }
+
+  /* Widgets */
+  .widgets-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 14px;
+  }
+  .widget-frame {
+    background: #08090C;
+    border: 1px solid rgba(255,255,255,0.12);
+    border-radius: 24px;
+    padding: 14px;
+    box-shadow: 0 12px 34px rgba(0,0,0,0.55);
+  }
+  .widget-medium {
+    width: 356px;
+    max-width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+  }
+  .wm-info {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .wm-greg { font-size: 11px; font-weight: 600; color: #EDF1F7; }
+  .wm-lunar { font-size: 13px; color: #DCE2EC; font-family: "Songti SC", Georgia, serif; }
+  .wm-temp-row { display: flex; align-items: baseline; gap: 7px; margin-top: 4px; }
+  .wm-temp { font-size: 24px; font-weight: 600; font-variant-numeric: tabular-nums; color: #FFFFFF; }
+  .wm-cond { font-size: 11.5px; color: #C2CAD6; }
+  .wm-hours {
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px;
+    margin-top: 6px;
+    padding-top: 6px;
+    border-top: 0.5px solid rgba(255,255,255,0.10);
+  }
+  .wm-h {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 2px;
+  }
+  .wm-ht { font-size: 9.5px; color: rgba(255,255,255,0.55); font-variant-numeric: tabular-nums; }
+  .wm-hd { width: 6px; height: 6px; border-radius: 50%; }
+  .wm-hv { font-size: 11px; font-weight: 600; color: #EEF2F8; font-variant-numeric: tabular-nums; }
+  .wm-attr { font-size: 8px; color: rgba(255,255,255,0.34); margin-top: 3px; }
+
+  .widget-xl {
+    width: 100%;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    padding: 16px;
+  }
+  @media (max-width: 680px) {
+    .widget-xl { flex-direction: column; }
+  }
+  .wxl-panel {
+    flex: 1;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .wxl-head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 6px; }
+  .wxl-big { display: flex; align-items: baseline; gap: 10px; }
+  .wxl-temp { font-size: 42px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; color: #FFFFFF; }
+  .wxl-meta { display: flex; flex-direction: column; gap: 2px; }
+  .wxl-cond { font-size: 14px; font-weight: 600; color: #EEF2F8; }
+  .wxl-range { font-size: 12px; color: rgba(255,255,255,0.58); font-variant-numeric: tabular-nums; }
+  .wxl-strip {
+    display: grid;
+    grid-template-columns: repeat(8, 1fr);
+    gap: 5px;
+    padding: 8px 0;
+    border-top: 0.5px solid rgba(255,255,255,0.10);
+    border-bottom: 0.5px solid rgba(255,255,255,0.10);
+  }
+  .wxl-strip .h-cell { flex: auto; min-width: 0; padding: 5px 2px; }
+  .wxl-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 5px 16px;
+    font-size: 12px;
+  }
+  .wxl-kv { display: flex; gap: 8px; }
+  .wxl-kv .k { color: rgba(255,255,255,0.52); min-width: 48px; }
+  .wxl-kv .v { color: rgba(255,255,255,0.92); font-variant-numeric: tabular-nums; }
+
+  /* Floating Variant Switcher */
+  #switcher {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #F4EFE6;
+    color: #111318;
+    border-radius: 999px;
+    padding: 6px 10px;
+    box-shadow: 0 10px 34px rgba(0,0,0,0.82);
+    font-weight: 600;
+    font-size: 12.5px;
+    z-index: 20;
+  }
+  #switcher button {
+    border: 0;
+    background: #111318;
+    color: #F4EFE6;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-size: 16px;
+    line-height: 1;
+    cursor: pointer;
+  }
+  #vlabel { min-width: 256px; text-align: center; }
+</style>
+</head>
+<body>
+
+<header class="topbar">
+  <div class="ctrl">
+    <label>Scenario</label>
+    <select id="scenario">
+      <option value="coldfront" selected>Cold Front + Rain (19.4° → 4.2°)</option>
+      <option value="spring">Dry Spring Swing (8.6° → 24.8°)</option>
+      <option value="snow">Snow &amp; Plunge (2.4° → -6.8°)</option>
+      <option value="heatwave">Heatwave + Storm (26.2° → 35.6°)</option>
+    </select>
+  </div>
+  <div class="ctrl">
+    <label>Mode</label>
+    <span class="seg" id="modes">
+      <button data-m="day" class="on">Day 昼</button>
+      <button data-m="golden">Golden 暮</button>
+      <button data-m="night">Night 夜</button>
+      <button data-m="alwaysDark">Always Dark</button>
+      <button data-m="standby">StandBy Mono</button>
+    </span>
+  </div>
+  <div class="ctrl">
+    <label>Scrub (15m)</label>
+    <input id="scrub" type="range" min="0" max="96" step="1" value="1">
+    <span class="mono-val" id="scrubVal">14:15</span>
+  </div>
+  <div class="ctrl">
+    <label>Lang</label>
+    <span class="seg" id="langs">
+      <button data-l="zh-Hans" class="on">简</button>
+      <button data-l="zh-Hant">繁</button>
+      <button data-l="en">EN</button>
+    </span>
+  </div>
+  <label class="toggle-pill"><input id="almanac" type="checkbox"> Almanac Scrub (Archive)</label>
+</header>
+
+<main class="grid">
+  <section class="dial-col">
+    <div class="dial-chrome">
+      <span class="city" id="chromeCity">⌖ 上海市</span>
+      <span class="badge" id="chromeBadge">0.01° · 90m DEM</span>
+    </div>
+    <canvas id="mainDial" width="900" height="900" style="width:450px;height:450px"></canvas>
+    <p class="dial-caption" id="variantNote"></p>
+    <div class="state-box" id="stateBox"></div>
+  </section>
+
+  <section class="surfaces-col">
+    <div>
+      <div class="surface-head">
+        <span class="surface-label">Telemetry · Weather Card</span>
+        <span class="seg" id="telLayout">
+          <button data-t="24h" class="on">Sheet / Landscape (24h scroll)</button>
+          <button data-t="6h">iPad Portrait Row (6h)</button>
+        </span>
+      </div>
+      <div class="telemetry-card" id="telemetryCard"></div>
+    </div>
+
+    <div class="widgets-wrap">
+      <div>
+        <div class="surface-head"><span class="surface-label">Medium Widget · 4-Hour Row</span></div>
+        <div class="widget-frame widget-medium">
+          <canvas id="medDial" width="260" height="260" style="width:130px;height:130px;flex:none"></canvas>
+          <div class="wm-info" id="medInfo"></div>
+        </div>
+      </div>
+
+      <div>
+        <div class="surface-head"><span class="surface-label">iPad Extra-Large Widget · 8-Hour Strip</span></div>
+        <div class="widget-frame widget-xl">
+          <canvas id="xlDial" width="420" height="420" style="width:210px;height:210px;flex:none"></canvas>
+          <div class="wxl-panel" id="xlPanel"></div>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div id="switcher">
+  <button id="prev" aria-label="Previous variant">‹</button>
+  <span id="vlabel"></span>
+  <button id="next" aria-label="Next variant">›</button>
+</div>
+
+<script>
+const VARIANTS = [
+  {
+    key: 'A',
+    name: 'A · Dual-Track Thermal Arc (0.880R)',
+    note: 'Dedicated 0.880R Thermal Arc inside the minute track, radially separate from the 0.908R Forecast Ring. Rain/snow never obscures the +11h temperature trend, and 0.928R..0.985R Astrolabe Rehaut stays completely clear.'
+  },
+  {
+    key: 'B',
+    name: 'B · Co-Axial Base + Precip Override (0.908R)',
+    note: 'Single channel inside the 0.908R minute track: thermal ribbon fills +1h..+11h, and any hour with ≥30% precipitation probability overrides that arc segment with cobalt rain or frost-silver snow.'
+  },
+  {
+    key: 'C',
+    name: 'C · Baton-Tip Thermal Jewels (0.878R)',
+    note: 'No continuous ribbon: 11 discrete horological enamel jewels sit at the outer tips of the next +1h..+11h hour positions (0.878R), keeping the dial ultra-quiet while leaving the 0.908R Forecast Ring untouched.'
+  }
+];
+
+const BANDS = [
+  { max: 0,  hex: '#DCEEFF', name: { 'zh-Hans': '严寒', 'zh-Hant': '嚴寒', en: 'Frost' } },
+  { max: 15, hex: '#5D9CE6', name: { 'zh-Hans': '微凉', 'zh-Hant': '微涼', en: 'Cool' } },
+  { max: 25, hex: '#D7C49E', name: { 'zh-Hans': '舒适', 'zh-Hant': '舒適', en: 'Mild' } },
+  { max: 32, hex: '#D48A45', name: { 'zh-Hans': '炎热', 'zh-Hant': '炎熱', en: 'Warm' } },
+  { max: 99, hex: '#D94B30', name: { 'zh-Hans': '酷暑', 'zh-Hant': '酷暑', en: 'Hot' } }
+];
+
+const COND_SVG = {
+  clear: '<svg viewBox="0 0 16 16" fill="none"><circle cx="8" cy="8" r="3.2" fill="#F2CE7D"/><g stroke="#F2CE7D" stroke-width="1.3" stroke-linecap="round"><line x1="8" y1="1.6" x2="8" y2="3.2"/><line x1="8" y1="12.8" x2="8" y2="14.4"/><line x1="1.6" y1="8" x2="3.2" y2="8"/><line x1="12.8" y1="8" x2="14.4" y2="8"/><line x1="3.5" y1="3.5" x2="4.6" y2="4.6"/><line x1="11.4" y1="11.4" x2="12.5" y2="12.5"/><line x1="12.5" y1="3.5" x2="11.4" y2="4.6"/><line x1="4.6" y1="11.4" x2="3.5" y2="12.5"/></g></svg>',
+  partlyCloudy: '<svg viewBox="0 0 16 16" fill="none"><circle cx="10.2" cy="5.6" r="2.6" fill="#E8C470"/><path d="M4.2 12.2h6.8a2.3 2.3 0 0 0 .2-4.6 3.1 3.1 0 0 0-6-.7 2.2 2.2 0 0 0-1 4.3z" fill="#DCE4F0"/></svg>',
+  overcast: '<svg viewBox="0 0 16 16" fill="none"><path d="M3.8 11.8h8.1a2.4 2.4 0 0 0 .3-4.8 3.4 3.4 0 0 0-6.5-.8 2.4 2.4 0 0 0-1.9 5.6z" fill="#B8C4D6"/></svg>',
+  rain: '<svg viewBox="0 0 16 16" fill="none"><path d="M3.6 9.8h8.3a2.2 2.2 0 0 0 .2-4.4 3.2 3.2 0 0 0-6.1-.8 2.2 2.2 0 0 0-2.4 5.2z" fill="#C6D3E4"/><g stroke="#5D9CE6" stroke-width="1.35" stroke-linecap="round"><line x1="5.6" y1="11.4" x2="4.8" y2="13.8"/><line x1="8.4" y1="11.4" x2="7.6" y2="13.8"/><line x1="11.2" y1="11.4" x2="10.4" y2="13.8"/></g></svg>',
+  snow: '<svg viewBox="0 0 16 16" fill="none"><g stroke="#DCEEFF" stroke-width="1.3" stroke-linecap="round"><line x1="8" y1="2" x2="8" y2="14"/><line x1="2.8" y1="5" x2="13.2" y2="11"/><line x1="13.2" y1="5" x2="2.8" y2="11"/></g><circle cx="8" cy="8" r="1.4" fill="#DCEEFF"/></svg>',
+  storm: '<svg viewBox="0 0 16 16" fill="none"><path d="M3.6 9.4h8.3a2.1 2.1 0 0 0 .2-4.2 3.1 3.1 0 0 0-6-.8 2.1 2.1 0 0 0-2.5 5z" fill="#AAB6C8"/><path d="M8.8 9.2 6.4 12.2h1.8l-.8 2.6 3.2-3.4H8.8l.8-2.2z" fill="#D94B30"/></svg>'
+};
+
+const COND_META = {
+  clear:        { icon: COND_SVG.clear,        'zh-Hans': '晴',   'zh-Hant': '晴',   en: 'Clear' },
+  partlyCloudy: { icon: COND_SVG.partlyCloudy, 'zh-Hans': '多云', 'zh-Hant': '多雲', en: 'Partly Cloudy' },
+  overcast:     { icon: COND_SVG.overcast,     'zh-Hans': '阴',   'zh-Hant': '陰',   en: 'Overcast' },
+  rain:         { icon: COND_SVG.rain,         'zh-Hans': '雨',   'zh-Hant': '雨',   en: 'Rain' },
+  snow:         { icon: COND_SVG.snow,         'zh-Hans': '雪',   'zh-Hant': '雪',   en: 'Snow' },
+  storm:        { icon: COND_SVG.storm,        'zh-Hans': '雷暴', 'zh-Hant': '雷暴', en: 'Storm' }
+};
+
+const I18N = {
+  'zh-Hans': {
+    city: '上海市', greg: '周一 · 12月28日', lunar: '冬月十九', term: null,
+    weather: '天气', source: '来源', recorded: '往年同期 · 2025',
+    condition: '天气', temp: '气温', feels: '体感', today: '今天', dayRange: '当日',
+    wind: '风速', humidity: '湿度', rain: '降水概率', updated: '更新时间', updatedVal: '刚刚 · 点击刷新',
+    sunrise: '日出', sunset: '日落', moon: '月相',
+    hourFmt: h => `${h}时`,
+    terms: ['冬至','立春','春分','立夏','夏至','立秋','秋分','立冬']
+  },
+  'zh-Hant': {
+    city: '臺北市', greg: '週一 · 12月28日', lunar: '冬月十九', term: null,
+    weather: '天氣', source: '來源', recorded: '往年同期 · 2025',
+    condition: '天氣', temp: '氣溫', feels: '體感', today: '今天', dayRange: '當日',
+    wind: '風速', humidity: '濕度', rain: '降水機率', updated: '更新時間', updatedVal: '剛剛 · 點擊刷新',
+    sunrise: '日出', sunset: '日落', moon: '月相',
+    hourFmt: h => `${h}時`,
+    terms: ['冬至','立春','春分','立夏','夏至','立秋','秋分','立冬']
+  },
+  en: {
+    city: 'Cupertino', greg: 'MON · DEC 28', lunar: '11th Mo · 19', term: null,
+    weather: 'Weather', source: 'Source', recorded: 'Past Year · 2025',
+    condition: 'Condition', temp: 'Temperature', feels: 'Feels', today: 'Today', dayRange: 'That day',
+    wind: 'Wind', humidity: 'Humidity', rain: 'Rain', updated: 'Updated', updatedVal: 'Just now · Tap to refresh',
+    sunrise: 'Sunrise', sunset: 'Sunset', moon: 'Moon',
+    hourFmt: h => h === 0 ? '12 AM' : h < 12 ? `${h} AM` : h === 12 ? '12 PM' : `${h - 12} PM`,
+    terms: ['WS','LC','VE','LX','SS','LQ','AE','LD']
+  }
+};
+
+// Build realistic 36-hour + 144 quarter-hour synthetic scenarios anchored at 14:00
+function makeScenario(kind) {
+  const hours = [];
+  for (let i = 0; i < 40; i++) {
+    const h = (14 + i) % 24;
+    let temp, feelsDelta = -1.4, pop = 5, cond = 'clear', wind = 11, hum = 54;
+    if (kind === 'coldfront') {
+      // 19.4° dropping sharply to 4.2° with rain at +3h..+7h
+      const drop = i < 12 ? i * 1.25 : 15 - Math.sin((i - 12) / 5) * 3.5;
+      temp = 19.6 - drop;
+      feelsDelta = i >= 3 && i <= 10 ? -2.8 : -1.5;
+      if (i >= 3 && i <= 7) { pop = [45, 75, 90, 80, 50][i - 3]; cond = 'rain'; wind = 24; hum = 84; }
+      else if (i === 2 || i === 8) { pop = 20; cond = 'overcast'; wind = 18; hum = 72; }
+      else { cond = i < 2 ? 'partlyCloudy' : 'clear'; }
+    } else if (kind === 'spring') {
+      // Smooth diurnal curve 8.6° .. 24.8° dry
+      temp = 16.5 + 8.3 * Math.sin(((h - 9) / 24) * Math.PI * 2);
+      feelsDelta = -0.6;
+      pop = 8;
+      cond = h >= 11 && h <= 16 ? 'clear' : 'partlyCloudy';
+      wind = 9; hum = 46;
+    } else if (kind === 'snow') {
+      // 2.4° plunging to -6.8° with snow +2h..+6h
+      temp = 2.6 - Math.min(9.4, i * 0.92) + (i > 12 ? Math.sin((i - 12) / 4) * 2.1 : 0);
+      feelsDelta = -3.4;
+      if (i >= 2 && i <= 6) { pop = [40, 70, 95, 85, 55][i - 2]; cond = 'snow'; wind = 22; hum = 88; }
+      else { pop = 15; cond = 'overcast'; wind = 16; hum = 76; }
+    } else {
+      // Heatwave + storm 26.2° .. 35.6°
+      temp = 29.8 + 5.8 * Math.sin(((h - 10) / 24) * Math.PI * 2);
+      feelsDelta = +2.6;
+      if (i >= 4 && i <= 6) { pop = [65, 92, 70][i - 4]; cond = 'storm'; wind = 32; hum = 78; }
+      else if (i === 3 || i === 7) { pop = 25; cond = 'partlyCloudy'; wind = 16; hum = 66; }
+      else { cond = 'clear'; wind = 12; hum = 58; }
+    }
+    hours.push({ idx: i, hour24: h, temp: +temp.toFixed(1), feels: +(temp + feelsDelta).toFixed(1), pop, cond, wind, hum });
+  }
+  // 15-minute samples with smooth Hermite-like intrahour steps
+  const q15 = [];
+  for (let i = 0; i < hours.length - 1; i++) {
+    const a = hours[i], b = hours[i + 1];
+    for (let q = 0; q < 4; q++) {
+      const t = q / 4;
+      const s = t * t * (3 - 2 * t);
+      const jitter = q === 1 ? -0.1 : q === 2 ? 0.1 : 0;
+      q15.push({
+        slotIndex: i * 4 + q,
+        hourIdx: i,
+        hour24: a.hour24,
+        minute: q * 15,
+        temp: +(a.temp + (b.temp - a.temp) * s + jitter).toFixed(1),
+        feels: +(a.feels + (b.feels - a.feels) * s + jitter).toFixed(1)
+      });
+    }
+  }
+  return { hours, q15 };
+}
+
+function bandColor(feels) {
+  for (const b of BANDS) if (feels < b.max) return b.hex;
+  return BANDS[BANDS.length - 1].hex;
+}
+
+function hexToRgb(hex) {
+  const n = parseInt(hex.slice(1), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function lerpColor(h1, h2, t) {
+  const a = hexToRgb(h1), b = hexToRgb(h2);
+  return `rgb(${Math.round(a[0] + (b[0] - a[0]) * t)},${Math.round(a[1] + (b[1] - a[1]) * t)},${Math.round(a[2] + (b[2] - a[2]) * t)})`;
+}
+
+// State
+const params = new URLSearchParams(location.search);
+let variantIdx = Math.max(0, VARIANTS.findIndex(v => v.key === (params.get('variant') || 'A').toUpperCase()));
+let state = {
+  scenario: 'coldfront',
+  mode: 'day',
+  scrubSlot: 1, // 14:15
+  lang: 'zh-Hans',
+  almanac: false,
+  telLayout: '24h',
+  refreshClicks: 0
+};
+
+function getTheme(mode) {
+  if (mode === 'standby') {
+    return { mono: true, dark: true, darkness: 1, plateTop: '#000000', plateBot: '#000000', ink: '#FF3B30', inkMuted: '#B82A22', rehautA: '#1A0404', rehautB: '#000000', accent: '#FF3B30' };
+  }
+  if (mode === 'night' || mode === 'alwaysDark') {
+    return { mono: false, dark: true, darkness: 1, plateTop: '#11151E', plateBot: '#090C12', ink: '#E6ECF5', inkMuted: '#9AA7BA', rehautA: '#232A38', rehautB: '#12161F', accent: '#C4A15A' };
+  }
+  if (mode === 'golden') {
+    return { mono: false, dark: false, darkness: 0.42, plateTop: '#E5CFA9', plateBot: '#C9A87D', ink: '#251E18', inkMuted: '#5C4A3A', rehautA: '#B9986E', rehautB: '#8E714D', accent: '#C4A15A' };
+  }
+  return { mono: false, dark: false, darkness: 0.0, plateTop: '#F7F3EA', plateBot: '#EAE3D4', ink: '#1E242E', inkMuted: '#6A7382', rehautA: '#DDD6C7', rehautB: '#BFB6A4', accent: '#C4A15A' };
+}
+
+function drawDial(canvas, opts) {
+  const { data, theme, variant, compact, lang, almanac } = opts;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.width, H = canvas.height;
+  const C = { x: W / 2, y: H / 2 };
+  const R = Math.min(W, H) * 0.47;
+  ctx.clearRect(0, 0, W, H);
+
+  const curQ = data.q15[state.scrubSlot];
+  const curH = data.hours[curQ.hourIdx];
+  const hour12 = (curQ.hour24 % 12) + curQ.minute / 60;
+  const hourDeg = hour12 * 30;
+  const minDeg = curQ.minute * 6;
+  const polar = (rFrac, deg) => {
+    const rad = (deg - 90) * Math.PI / 180;
+    return { x: C.x + R * rFrac * Math.cos(rad), y: C.y + R * rFrac * Math.sin(rad) };
+  };
+
+  // Clip circle
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(C.x, C.y, R * 0.985, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Plate
+  const pg = ctx.createLinearGradient(C.x, C.y - R, C.x, C.y + R);
+  pg.addColorStop(0, theme.plateTop);
+  pg.addColorStop(1, theme.plateBot);
+  ctx.fillStyle = pg;
+  ctx.fillRect(0, 0, W, H);
+
+  // Subtle horizon + Sun/Moon
+  if (!theme.mono) {
+    ctx.strokeStyle = 'rgba(196,161,90,0.28)';
+    ctx.lineWidth = Math.max(1, R * 0.0028);
+    ctx.beginPath();
+    ctx.moveTo(C.x - R * 0.72, C.y);
+    ctx.lineTo(C.x + R * 0.72, C.y);
+    ctx.stroke();
+
+    const sunDeg = ((curQ.hour24 - 12) * 15);
+    const sp = polar(0.58, sunDeg);
+    ctx.globalAlpha = (curQ.hour24 >= 6 && curQ.hour24 <= 18) ? 0.9 : 0.22;
+    const sg = ctx.createRadialGradient(sp.x, sp.y, R * 0.01, sp.x, sp.y, R * 0.09);
+    sg.addColorStop(0, '#FCE7B2');
+    sg.addColorStop(0.45, '#C59A45');
+    sg.addColorStop(1, 'rgba(197,154,69,0)');
+    ctx.fillStyle = sg;
+    ctx.beginPath(); ctx.arc(sp.x, sp.y, R * 0.09, 0, Math.PI * 2); ctx.fill();
+    ctx.globalAlpha = 1;
+  }
+
+  // Rehaut (0.928R..0.985R)
+  if (!theme.mono) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(C.x, C.y, R * 0.985, 0, Math.PI * 2);
+    ctx.arc(C.x, C.y, R * 0.928, 0, Math.PI * 2, true);
+    const rg = ctx.createLinearGradient(C.x - R, C.y - R, C.x + R, C.y + R);
+    rg.addColorStop(0, theme.rehautA);
+    rg.addColorStop(1, theme.rehautB);
+    ctx.fillStyle = rg;
+    ctx.fill('evenodd');
+    ctx.restore();
+
+    // Astrolabe ticks + 8 cardinal terms on full dial (0.928R..0.985R)
+    if (!compact) {
+      for (let i = 0; i < 72; i++) {
+        const deg = i * 5;
+        const maj = i % 6 === 0;
+        const p0 = polar(maj ? 0.936 : 0.952, deg);
+        const p1 = polar(0.978, deg);
+        ctx.strokeStyle = theme.dark ? 'rgba(210,224,244,0.22)' : 'rgba(31,36,45,0.20)';
+        ctx.lineWidth = Math.max(0.8, R * (maj ? 0.004 : 0.002));
+        ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+      }
+      const terms = I18N[lang].terms;
+      ctx.font = `500 ${Math.max(8, R * 0.025)}px "Songti SC", Georgia, serif`;
+      ctx.fillStyle = theme.dark ? 'rgba(216,192,138,0.56)' : 'rgba(72,62,48,0.58)';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      for (let i = 0; i < 8; i++) {
+        const deg = i * 45 + 22.5;
+        const p = polar(0.956, deg);
+        ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(deg * Math.PI / 180);
+        ctx.fillText(terms[i], 0, 0);
+        ctx.restore();
+      }
+    }
+  }
+  ctx.strokeStyle = theme.mono ? 'rgba(255,59,48,0.35)' : (theme.dark ? 'rgba(230,236,245,0.18)' : 'rgba(30,36,46,0.18)');
+  ctx.lineWidth = Math.max(1, R * 0.003);
+  ctx.beginPath(); ctx.arc(C.x, C.y, R * 0.928, 0, Math.PI * 2); ctx.stroke();
+
+  // === THERMAL ARC VARIANTS (+1h..+11h) ===
+  const next11 = [];
+  for (let ahead = 1; ahead <= 11; ahead++) {
+    const h = data.hours[curQ.hourIdx + ahead];
+    if (h) next11.push({ ahead, ...h });
+  }
+
+  const drawSmoothArc = (radiusFrac, widthFrac, skipPrecip) => {
+    if (theme.mono || almanac || next11.length === 0) return;
+    const r = R * radiusFrac;
+    const w = R * widthFrac;
+    // Pale porcelain day underlay for frost-silver / champagne legibility
+    if (theme.darkness < 0.35) {
+      const a0 = (hourDeg + 15 - 90) * Math.PI / 180;
+      const a1 = (hourDeg + 11 * 30 + 15 - 90) * Math.PI / 180;
+      ctx.strokeStyle = 'rgba(26,32,44,0.22)';
+      ctx.lineWidth = w + Math.max(1.5, R * 0.006);
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(C.x, C.y, r, a0, a1); ctx.stroke();
+    }
+    // Draw fine 3-degree sub-segments with smoothstep color blend
+    const subPerHour = 10;
+    for (let i = 0; i < next11.length; i++) {
+      const cur = next11[i];
+      if (skipPrecip && cur.pop >= 30) continue;
+      const prev = i > 0 ? next11[i - 1] : cur;
+      const next = i < next11.length - 1 ? next11[i + 1] : cur;
+      const cPrev = bandColor(prev.feels), cCur = bandColor(cur.feels), cNext = bandColor(next.feels);
+      const startDeg = hourDeg + cur.ahead * 30 - 15;
+      for (let s = 0; s < subPerHour; s++) {
+        const f0 = s / subPerHour, f1 = (s + 1) / subPerHour;
+        const fm = (f0 + f1) * 0.5;
+        let col = cCur;
+        if (fm < 0.3 && i > 0) col = lerpColor(cPrev, cCur, 0.5 + (fm / 0.3) * 0.5);
+        else if (fm > 0.7 && i < next11.length - 1) col = lerpColor(cCur, cNext, ((fm - 0.7) / 0.3) * 0.5);
+        const rad0 = (startDeg + f0 * 30 - 90) * Math.PI / 180;
+        const rad1 = (startDeg + f1 * 30 - 90 + 0.35) * Math.PI / 180;
+        if (theme.dark) {
+          ctx.save();
+          ctx.strokeStyle = col;
+          ctx.globalAlpha = 0.28;
+          ctx.lineWidth = w * 2.1;
+          ctx.lineCap = 'butt';
+          ctx.beginPath(); ctx.arc(C.x, C.y, r, rad0, rad1); ctx.stroke();
+          ctx.restore();
+        }
+        ctx.strokeStyle = col;
+        ctx.globalAlpha = theme.dark ? 0.92 : 0.90;
+        ctx.lineWidth = w;
+        ctx.lineCap = (i === 0 && s === 0) || (i === next11.length - 1 && s === subPerHour - 1) ? 'round' : 'butt';
+        ctx.beginPath(); ctx.arc(C.x, C.y, r, rad0, rad1); ctx.stroke();
+      }
+    }
+    ctx.globalAlpha = 1;
+  };
+
+  const drawForecastRing = () => {
+    if (almanac) return;
+    const r = R * 0.908, w = R * 0.024;
+    for (const m of next11) {
+      if (m.pop < 30) continue;
+      const start = hourDeg + m.ahead * 30 - 15;
+      const rad0 = (start - 90) * Math.PI / 180;
+      const rad1 = (start + 26 - 90) * Math.PI / 180;
+      const isSnow = m.cond === 'snow';
+      if (theme.mono) {
+        ctx.save();
+        ctx.strokeStyle = theme.accent;
+        ctx.lineWidth = w * 0.65;
+        ctx.setLineDash(isSnow ? [w * 0.55, w * 0.5] : []);
+        ctx.beginPath(); ctx.arc(C.x, C.y, r, rad0, rad1); ctx.stroke();
+        ctx.restore();
+        continue;
+      }
+      const col = isSnow ? '#CFE6FF' : '#4A8FE7';
+      const alpha = 0.48 + 0.45 * (m.pop - 30) / 70;
+      ctx.save();
+      ctx.strokeStyle = col;
+      ctx.globalAlpha = alpha * 0.34;
+      ctx.lineWidth = w * 1.85;
+      ctx.beginPath(); ctx.arc(C.x, C.y, r, rad0, rad1); ctx.stroke();
+      ctx.globalAlpha = alpha;
+      ctx.lineWidth = w * 0.72;
+      ctx.beginPath(); ctx.arc(C.x, C.y, r, rad0, rad1); ctx.stroke();
+      ctx.restore();
+    }
+  };
+
+  if (variant.key === 'A') {
+    drawSmoothArc(0.880, compact ? 0.017 : 0.012, false);
+    drawForecastRing();
+  } else if (variant.key === 'B') {
+    drawSmoothArc(0.908, compact ? 0.021 : 0.017, true);
+    drawForecastRing();
+  } else {
+    drawForecastRing();
+    if (!theme.mono && !almanac) {
+      for (const m of next11) {
+        const deg = Math.round((hourDeg + m.ahead * 30) / 30) * 30;
+        const p = polar(0.879, deg);
+        const jr = R * (compact ? 0.014 : 0.0095);
+        ctx.fillStyle = bandColor(m.feels);
+        ctx.beginPath(); ctx.arc(p.x, p.y, jr, 0, Math.PI * 2); ctx.fill();
+        ctx.strokeStyle = theme.dark ? 'rgba(255,255,255,0.42)' : 'rgba(24,30,40,0.45)';
+        ctx.lineWidth = Math.max(0.8, R * 0.0025);
+        ctx.stroke();
+      }
+    }
+  }
+
+  // Railroad minute track (0.892R..0.922R)
+  if (!compact) {
+    ctx.strokeStyle = theme.mono ? 'rgba(255,59,48,0.45)' : (theme.dark ? 'rgba(230,236,245,0.48)' : 'rgba(30,36,46,0.48)');
+    ctx.lineWidth = Math.max(1, R * 0.0032);
+    for (const rf of [0.922, 0.892]) {
+      ctx.beginPath(); ctx.arc(C.x, C.y, R * rf, 0, Math.PI * 2); ctx.stroke();
+    }
+  }
+  for (let m = 0; m < 60; m++) {
+    const five = m % 5 === 0;
+    const p0 = polar(0.922, m * 6), p1 = polar(five ? 0.878 : 0.895, m * 6);
+    ctx.strokeStyle = theme.ink;
+    ctx.globalAlpha = five ? 0.82 : 0.34;
+    ctx.lineWidth = Math.max(0.8, R * (five ? 0.006 : 0.0026));
+    ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+
+  // Applied hour batons (0.785R..0.870R)
+  for (let h = 0; h < 12; h++) {
+    const offs = h === 0 ? [-1.55, 1.55] : [0];
+    for (const off of offs) {
+      const deg = h * 30 + off;
+      const p0 = polar(0.785, deg), p1 = polar(0.868, deg);
+      ctx.strokeStyle = theme.mono ? theme.ink : (theme.dark ? '#DCE5F2' : '#354050');
+      ctx.lineWidth = R * (h === 0 ? 0.0135 : 0.0145);
+      ctx.lineCap = 'butt';
+      ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke();
+    }
+  }
+
+  // 5-min numerals on full dial
+  if (!compact) {
+    ctx.font = `500 ${Math.max(8, R * 0.026)}px -apple-system, sans-serif`;
+    ctx.fillStyle = theme.inkMuted;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let h = 1; h <= 12; h++) {
+      const p = polar(0.735, h * 30);
+      ctx.fillText(String(h * 5).padStart(2, '0'), p.x, p.y);
+    }
+    // Dial Printing (6 o'clock)
+    const t = I18N[lang];
+    ctx.font = `600 ${R * 0.036}px -apple-system, "PingFang SC", sans-serif`;
+    ctx.fillStyle = theme.ink;
+    ctx.fillText(t.greg, C.x, C.y + R * 0.39);
+    ctx.fillStyle = theme.mono ? theme.ink : '#C4A15A';
+    ctx.beginPath(); ctx.arc(C.x, C.y + R * 0.445, R * 0.008, 0, Math.PI * 2); ctx.fill();
+    ctx.font = `500 ${R * (lang === 'en' ? 0.038 : 0.045)}px "Songti SC", Georgia, serif`;
+    ctx.fillStyle = theme.ink;
+    ctx.fillText(t.lunar, C.x, C.y + R * 0.505);
+  }
+
+  // Hands + Thermal Spine
+  const spineCol = theme.mono ? theme.ink : bandColor(curQ.feels);
+  const drawHand = (deg, len, halfW, tail) => {
+    ctx.save();
+    ctx.translate(C.x, C.y);
+    ctx.rotate((deg - 90) * Math.PI / 180);
+    ctx.beginPath();
+    ctx.moveTo(-R * tail, 0);
+    ctx.lineTo(0, -R * halfW);
+    ctx.lineTo(R * len, 0);
+    ctx.lineTo(0, R * halfW);
+    ctx.closePath();
+    ctx.fillStyle = theme.mono ? '#000' : (theme.dark ? '#D2DCEB' : '#233044');
+    ctx.fill();
+    if (theme.mono) {
+      ctx.strokeStyle = theme.ink; ctx.lineWidth = Math.max(1.5, R * 0.009); ctx.stroke();
+    } else {
+      // Thermal Spine inlay
+      ctx.strokeStyle = spineCol;
+      ctx.lineWidth = R * halfW * 0.58;
+      ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(R * len * 0.16, 0); ctx.lineTo(R * len * 0.78, 0); ctx.stroke();
+    }
+    ctx.restore();
+  };
+  drawHand(hourDeg, compact ? 0.60 : 0.56, 0.064, 0.10);
+  drawHand(minDeg, 0.76, 0.046, 0.10);
+
+  // Center pinion
+  ctx.fillStyle = theme.mono ? theme.ink : '#C4A15A';
+  ctx.beginPath(); ctx.arc(C.x, C.y, R * 0.042, 0, Math.PI * 2); ctx.fill();
+
+  // Temperature Keeper on hour hand (upright) + whole-degree air temp label
+  const kp = polar(compact ? 0.36 : 0.43, hourDeg);
+  const ks = R * (compact ? 0.24 : 0.12);
+  ctx.save();
+  ctx.translate(kp.x, kp.y);
+  if (theme.mono) {
+    ctx.strokeStyle = theme.ink; ctx.lineWidth = Math.max(1.5, ks * 0.09);
+    ctx.beginPath(); ctx.arc(0, -ks * 0.55, ks * 0.24, 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeRect(-ks * 0.26, -ks * 0.28, ks * 0.52, ks * 0.48);
+  } else {
+    const coat = curQ.feels < -5 ? '#F2F7FF' : curQ.feels < 5 ? '#C83A32' : curQ.feels < 13 ? '#3B6CB7' : curQ.feels < 22 ? '#6E8F74' : curQ.feels < 30 ? '#E8BE3C' : '#D95338';
+    // Body
+    ctx.fillStyle = coat;
+    ctx.beginPath(); ctx.roundRect(-ks * 0.28, -ks * 0.30, ks * 0.56, ks * 0.50, ks * 0.14); ctx.fill();
+    ctx.strokeStyle = theme.dark ? 'rgba(255,255,255,0.45)' : 'rgba(25,30,40,0.45)';
+    ctx.lineWidth = Math.max(1, ks * 0.05); ctx.stroke();
+    // Head
+    ctx.fillStyle = curQ.feels < -5 ? '#F6FAFF' : '#F3D2B3';
+    ctx.beginPath(); ctx.arc(0, -ks * 0.54, ks * 0.24, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    // Hat / scarf accent
+    ctx.fillStyle = '#C84B31';
+    ctx.fillRect(-ks * 0.25, -ks * 0.34, ks * 0.50, ks * 0.11);
+    if (!compact) {
+      // Whole-degree air-temperature label fixed under feet
+      ctx.font = `700 ${Math.max(10, ks * 0.38)}px -apple-system, sans-serif`;
+      ctx.fillStyle = theme.ink;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText(`${Math.round(curQ.temp)}°`, 0, ks * 0.28);
+    }
+  }
+  ctx.restore();
+
+  ctx.restore();
+}
+
+function renderHourlyCells(hours, lang, almanac) {
+  const t = I18N[lang];
+  const temps = hours.map(h => h.temp);
+  const lo = Math.min(...temps), hi = Math.max(...temps);
+  const span = Math.max(2, hi - lo);
+  return hours.map((h, i) => {
+    const pct = 22 + Math.round(((h.temp - lo) / span) * 78);
+    const col = bandColor(h.feels);
+    const popHtml = (!almanac && h.pop >= 30) ? `${h.pop}%` : '';
+    return `<div class="h-cell ${i === 0 ? 'now' : ''}">
+      <div class="h-time">${t.hourFmt(h.hour24)}</div>
+      <div class="h-icon">${COND_META[h.cond].icon}</div>
+      <div class="h-pop">${popHtml}</div>
+      <div class="h-bar-track"><div class="h-bar-fill" style="height:${pct}%;background:${col}"></div></div>
+      <div class="h-temp">${Math.round(h.temp)}°</div>
+    </div>`;
+  }).join('');
+}
+
+function renderAll() {
+  const data = makeScenario(state.scenario);
+  const variant = VARIANTS[variantIdx];
+  const theme = getTheme(state.mode);
+  const t = I18N[state.lang];
+  const curQ = data.q15[state.scrubSlot];
+  const curH = data.hours[curQ.hourIdx];
+
+  const slotStr = `${String(curQ.hour24).padStart(2, '0')}:${String(curQ.minute).padStart(2, '0')}`;
+  document.getElementById('scrubVal').textContent = state.almanac ? `${String(curQ.hour24).padStart(2, '0')}:00 (arc)` : slotStr;
+  document.getElementById('chromeCity').textContent = `⌖ ${t.city}`;
+  document.getElementById('vlabel').textContent = variant.name;
+  document.getElementById('variantNote').textContent = variant.note;
+
+  // Draw 3 dials
+  drawDial(document.getElementById('mainDial'), { data, theme, variant, compact: false, lang: state.lang, almanac: state.almanac });
+  drawDial(document.getElementById('medDial'), { data, theme, variant, compact: true, lang: state.lang, almanac: state.almanac });
+  drawDial(document.getElementById('xlDial'), { data, theme, variant, compact: false, lang: state.lang, almanac: state.almanac });
+
+  // Day range from 15-min samples (consistency invariant from ticket 033)
+  const daySamples = data.q15.slice(0, 96).map(q => q.temp);
+  const lo = Math.round(Math.min(...daySamples)), hi = Math.round(Math.max(...daySamples));
+
+  // Telemetry Card
+  const stripCount = state.telLayout === '24h' ? 24 : 6;
+  const stripHours = data.hours.slice(curQ.hourIdx, curQ.hourIdx + stripCount);
+  const tempVal = state.almanac
+    ? `${curH.temp.toFixed(1)}°  ${t.feels} ${curH.feels.toFixed(1)}° <span class="slot">(${String(curH.hour24).padStart(2, '0')}:00)</span>`
+    : `${curQ.temp.toFixed(1)}°  ${t.feels} ${curQ.feels.toFixed(1)}° <span class="slot">(${slotStr})</span>`;
+
+  document.getElementById('telemetryCard').innerHTML = `
+    <div class="t-title">${t.weather}</div>
+    ${state.almanac ? `<div class="t-row"><span class="k">${t.source}</span><span class="v">${t.recorded}</span></div>` : ''}
+    <div class="t-row"><span class="k">${t.condition}</span><span class="v">${COND_META[curH.cond][state.lang]}</span></div>
+    <div class="t-row"><span class="k">${t.temp}</span><span class="v">${tempVal}</span></div>
+    <div class="t-row"><span class="k">${state.almanac ? t.dayRange : t.today}</span><span class="v">${lo}° – ${hi}°</span></div>
+    <div class="hourly-strip ${state.telLayout === '6h' ? 'compact-6' : ''}">${renderHourlyCells(stripHours, state.lang, state.almanac)}</div>
+    <div class="t-row"><span class="k">${t.wind}</span><span class="v">${curH.wind} km/h</span></div>
+    <div class="t-row"><span class="k">${t.humidity}</span><span class="v">${curH.hum}%</span></div>
+    ${state.almanac ? '' : `<div class="t-row"><span class="k">${t.rain}</span><span class="v">${curH.pop}%</span></div>`}
+    ${state.almanac ? '' : `<div class="t-row refreshable" id="refreshRow"><span class="k">${t.updated}</span><span class="v">${t.updatedVal}${state.refreshClicks ? ` (#${state.refreshClicks})` : ''}</span></div>`}
+  `;
+  const rr = document.getElementById('refreshRow');
+  if (rr) rr.onclick = () => { state.refreshClicks++; renderAll(); };
+
+  // Medium Widget (4h row)
+  const med4 = data.hours.slice(curQ.hourIdx + 1, curQ.hourIdx + 5);
+  document.getElementById('medInfo').innerHTML = `
+    <div class="wm-greg">${t.greg}</div>
+    <div class="wm-lunar">${t.lunar}</div>
+    <div class="wm-temp-row">
+      <span class="wm-temp">${Math.round(curQ.temp)}°</span>
+      <span class="wm-cond">${COND_META[curH.cond][state.lang]}</span>
+    </div>
+    <div class="wm-hours">
+      ${med4.map(h => `<div class="wm-h">
+        <span class="wm-ht">${t.hourFmt(h.hour24)}</span>
+        <span class="wm-hd" style="background:${bandColor(h.feels)}"></span>
+        <span class="wm-hv">${Math.round(h.temp)}°</span>
+      </div>`).join('')}
+    </div>
+    <div class="wm-attr">Weather data by Open-Meteo.com</div>
+  `;
+
+  // iPad Extra-Large Widget (8h strip)
+  const xl8 = data.hours.slice(curQ.hourIdx, curQ.hourIdx + 8);
+  document.getElementById('xlPanel').innerHTML = `
+    <div class="wxl-head">
+      <div>
+        <div class="wm-greg">${t.greg} · ${t.city}</div>
+        <div class="wm-lunar">${t.lunar}</div>
+      </div>
+      <div class="wxl-big">
+        <span class="wxl-temp">${Math.round(curQ.temp)}°</span>
+        <div class="wxl-meta">
+          <span class="wxl-cond">${COND_META[curH.cond][state.lang]}</span>
+          <span class="wxl-range">${lo}° – ${hi}°</span>
+        </div>
+      </div>
+    </div>
+    <div class="wxl-strip">${renderHourlyCells(xl8, state.lang, state.almanac)}</div>
+    <div class="wxl-grid">
+      <div class="wxl-kv"><span class="k">${t.feels}</span><span class="v">${Math.round(curQ.feels)}°</span></div>
+      <div class="wxl-kv"><span class="k">${t.humidity}</span><span class="v">${curH.hum}%</span></div>
+      <div class="wxl-kv"><span class="k">${t.wind}</span><span class="v">${curH.wind} km/h</span></div>
+      <div class="wxl-kv"><span class="k">${t.rain}</span><span class="v">${state.almanac ? '—' : curH.pop + '%'}</span></div>
+      <div class="wxl-kv"><span class="k">${t.sunrise}</span><span class="v">06:51</span></div>
+      <div class="wxl-kv"><span class="k">${t.sunset}</span><span class="v">17:04</span></div>
+    </div>
+    <div class="wm-attr">Weather data by Open-Meteo.com</div>
+  `;
+
+  // Live state inspector
+  const precipHours = data.hours.slice(curQ.hourIdx + 1, curQ.hourIdx + 12).filter(h => h.pop >= 30).length;
+  document.getElementById('stateBox').textContent = [
+    `variant:   ${variant.key} (${variant.name.split('·')[1].trim()})`,
+    `slot:      ${slotStr}  (Dial: ${Math.round(curQ.temp)}° | Telemetry: ${curQ.temp.toFixed(1)}° / feels ${curQ.feels.toFixed(1)}°)`,
+    `mode:      ${state.mode}  | almanac: ${state.almanac}  | lang: ${state.lang}`,
+    `geometry:  Batons 0.785..0.868R | ThermalArc 0.880R | Track 0.892..0.922R | Forecast 0.908R | Astrolabe 0.928..0.985R`,
+    `overlap:   ${precipHours} precip hours in +11h window (${variant.key === 'A' ? '0 thermal hours obscured' : variant.key === 'B' ? precipHours + ' thermal hours overridden' : '0 thermal jewels obscured'})`
+  ].join('\n');
+}
+
+function setVariant(idx) {
+  variantIdx = (idx + VARIANTS.length) % VARIANTS.length;
+  const u = new URL(location.href);
+  u.searchParams.set('variant', VARIANTS[variantIdx].key);
+  history.replaceState(null, '', u.toString());
+  renderAll();
+}
+
+// Wire controls
+document.getElementById('scenario').onchange = e => { state.scenario = e.target.value; renderAll(); };
+document.getElementById('scrub').oninput = e => { state.scrubSlot = +e.target.value; renderAll(); };
+document.getElementById('almanac').onchange = e => { state.almanac = e.target.checked; renderAll(); };
+document.getElementById('modes').onclick = e => {
+  if (!e.target.dataset.m) return;
+  state.mode = e.target.dataset.m;
+  for (const b of e.currentTarget.children) b.classList.toggle('on', b === e.target);
+  renderAll();
+};
+document.getElementById('langs').onclick = e => {
+  if (!e.target.dataset.l) return;
+  state.lang = e.target.dataset.l;
+  for (const b of e.currentTarget.children) b.classList.toggle('on', b === e.target);
+  renderAll();
+};
+document.getElementById('telLayout').onclick = e => {
+  if (!e.target.dataset.t) return;
+  state.telLayout = e.target.dataset.t;
+  for (const b of e.currentTarget.children) b.classList.toggle('on', b === e.target);
+  renderAll();
+};
+document.getElementById('prev').onclick = () => setVariant(variantIdx - 1);
+document.getElementById('next').onclick = () => setVariant(variantIdx + 1);
+addEventListener('keydown', e => {
+  if (['INPUT','SELECT','TEXTAREA'].includes(document.activeElement.tagName)) return;
+  if (e.key === 'ArrowLeft') setVariant(variantIdx - 1);
+  if (e.key === 'ArrowRight') setVariant(variantIdx + 1);
+});
+
+renderAll();
+</script>
+</body>
+</html>

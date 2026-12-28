@@ -44,6 +44,59 @@ public struct SharedStore: Sendable {
         try? data.write(to: url(key, archive: archive), options: .atomic)
     }
 
+    /// Removes unused `wx_*.json` (and `-archive.json`) cache files outside `protectedKeys`
+    /// when older than `maxAge` (7 days) or exceeding `maxExtraCells` (16 LRU cells; spec §7.4).
+    public func pruneCache(keeping protectedKeys: Set<LocationKey>, now: Date = Date(),
+                           maxAge: TimeInterval = 7 * 86_400, maxExtraCells: Int = 16) {
+        let fm = FileManager.default
+        guard let urls = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey],
+                                                     options: [.skipsHiddenFiles])
+        else { return }
+        let protectedNames = Set(protectedKeys.map(\.storageName))
+        var groups: [String: (urls: [URL], latestMtime: Date)] = [:]
+        for file in urls where file.pathExtension == "json" {
+            let stem = file.deletingPathExtension().lastPathComponent
+            guard stem.hasPrefix("wx_") else { continue }
+            let base = stem.hasSuffix("-archive") ? String(stem.dropLast("-archive".count)) : stem
+            guard !protectedNames.contains(base) else { continue }
+            let mtime = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+            var entry = groups[base] ?? ([], .distantPast)
+            entry.urls.append(file)
+            if mtime > entry.latestMtime { entry.latestMtime = mtime }
+            groups[base] = entry
+        }
+        var survivors: [(base: String, urls: [URL], latestMtime: Date)] = []
+        for (base, entry) in groups {
+            if now.timeIntervalSince(entry.latestMtime) > maxAge {
+                for u in entry.urls { try? fm.removeItem(at: u) }
+            } else {
+                survivors.append((base, entry.urls, entry.latestMtime))
+            }
+        }
+        if survivors.count > maxExtraCells {
+            survivors.sort { $0.latestMtime < $1.latestMtime }
+            for drop in survivors.prefix(survivors.count - maxExtraCells) {
+                for u in drop.urls { try? fm.removeItem(at: u) }
+            }
+        }
+    }
+
+    // MARK: Travel fetch cooldown
+
+    /// True when a different GPS cell was fetched within `cooldown` seconds.
+    func isTravelThrottled(for key: LocationKey, cooldown: TimeInterval, now: Date) -> Bool {
+        guard cooldown > 0 else { return false }
+        let lastKey = defaults.string(forKey: "travel.lastKey")
+        let lastTime = defaults.double(forKey: "travel.lastAt")
+        guard let lastKey, lastKey != key.storageName, lastTime > 0 else { return false }
+        return now.timeIntervalSince(Date(timeIntervalSince1970: lastTime)) < cooldown
+    }
+
+    func recordTravelFetch(for key: LocationKey, now: Date) {
+        defaults.set(key.storageName, forKey: "travel.lastKey")
+        defaults.set(now.timeIntervalSince1970, forKey: "travel.lastAt")
+    }
+
     // MARK: Entitlement mirror
 
     public var hasObservatoryPass: Bool {
@@ -95,11 +148,16 @@ public struct WeatherService: Sendable {
         self.provider = provider
     }
 
+    /// Minimum network cooldown across distinct GPS cells during travel (spec §7.4).
+    public static let travelFetchCooldown: TimeInterval = 10 * 60
+
     /// Returns the cached snapshot, refreshing first when it is older than `maxAge` and policy allows.
     public func snapshot(latitude: Double, longitude: Double, maxAge: TimeInterval,
+                         reducedAccuracy: Bool = false, travelCooldown: TimeInterval = 0,
                          now: Date = Date()) async -> WeatherSnapshot? {
-        let key = LocationKey(latitude: latitude, longitude: longitude)
-        return await cachedFetch(key: key, archive: false, maxAge: maxAge, now: now) {
+        let key = LocationKey(latitude: latitude, longitude: longitude, reducedAccuracy: reducedAccuracy)
+        return await cachedFetch(key: key, archive: false, maxAge: maxAge,
+                                 travelCooldown: travelCooldown, now: now) {
             try await provider.forecast(latitude: key.latitude, longitude: key.longitude)
         }
     }
@@ -108,26 +166,33 @@ public struct WeatherService: Sendable {
     public static let archiveMaxAge: TimeInterval = 7 * 86_400
 
     /// Recorded hourly weather covering the last 367 days, for the Almanac Scrub past the forecast window.
-    public func archive(latitude: Double, longitude: Double, now: Date = Date()) async -> WeatherSnapshot? {
-        let key = LocationKey(latitude: latitude, longitude: longitude)
-        return await cachedFetch(key: key, archive: true, maxAge: Self.archiveMaxAge, now: now) {
+    public func archive(latitude: Double, longitude: Double, reducedAccuracy: Bool = false,
+                        now: Date = Date()) async -> WeatherSnapshot? {
+        let key = LocationKey(latitude: latitude, longitude: longitude, reducedAccuracy: reducedAccuracy)
+        return await cachedFetch(key: key, archive: true, maxAge: Self.archiveMaxAge,
+                                 travelCooldown: 0, now: now) {
             try await provider.archive(latitude: key.latitude, longitude: key.longitude,
                                        start: now.addingTimeInterval(-367 * 86_400), end: now)
         }
     }
 
-    private func cachedFetch(key: LocationKey, archive: Bool, maxAge: TimeInterval, now: Date,
+    private func cachedFetch(key: LocationKey, archive: Bool, maxAge: TimeInterval,
+                             travelCooldown: TimeInterval, now: Date,
                              fetch: () async throws -> WeatherSnapshot) async -> WeatherSnapshot? {
         guard store.hasObservatoryPass else { return nil }
         let cached = store.snapshot(for: key, archive: archive)
         if let cached, now.timeIntervalSince(cached.fetchedAt) < maxAge { return cached }
+        if !archive, store.isTravelThrottled(for: key, cooldown: travelCooldown, now: now) {
+            return cached
+        }
         guard now >= store.backoffUntil(), store.claimCall(now: now) else { return cached }
         do {
             let fresh = try await fetch()
             store.save(fresh, for: key, archive: archive)
             store.recordSuccess()
+            if !archive, travelCooldown > 0 { store.recordTravelFetch(for: key, now: now) }
             return fresh
-        } catch WeatherError.http(let code) where code == 429 || code >= 500 {
+        } catch WeatherError.http(let code) where code == 403 || code == 429 || code >= 500 {
             log.error("Weather fetch HTTP \(code, privacy: .public); backing off")
             store.recordFailure(now: now)
             return cached

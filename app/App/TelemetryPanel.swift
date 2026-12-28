@@ -26,11 +26,26 @@ struct TelemetryPanel: View, Equatable {
     let passActive: Bool
     var activeActor: SecondHandActor? = nil
     var layout: Layout = .sheet
+    var onRefresh: (() -> Void)? = nil
+
+    nonisolated static func == (lhs: TelemetryPanel, rhs: TelemetryPanel) -> Bool {
+        lhs.date == rhs.date && lhs.place == rhs.place && lhs.language == rhs.language
+            && lhs.boundary == rhs.boundary && lhs.snapshot == rhs.snapshot && lhs.archive == rhs.archive
+            && lhs.passActive == rhs.passActive && lhs.activeActor == rhs.activeActor && lhs.layout == rhs.layout
+    }
+
+    struct HourlyStripData {
+        var hours: [HourWeather]
+        var isRecorded: Bool
+    }
 
     struct Section: Identifiable {
         let id: String
         let title: String
         var rows: [(String, String)] = []
+        var hourlyStrip: HourlyStripData? = nil
+        var hourlyInsertAfterIndex: Int? = nil
+        var refreshableRowIndex: Int? = nil
         var note: String?
     }
 
@@ -68,18 +83,41 @@ struct TelemetryPanel: View, Equatable {
                 .foregroundStyle(DialTheme.gold)
                 .padding(.bottom, 6)
             ForEach(s.rows.indices, id: \.self) { i in
-                let label = Text(s.rows[i].0).foregroundStyle(.white.opacity(0.55))
-                let value = Text(s.rows[i].1).foregroundStyle(.white.opacity(0.92)).monospacedDigit()
-                HStack(alignment: .firstTextBaseline, spacing: 10) {
+                let isRefresh = s.refreshableRowIndex == i && onRefresh != nil
+                let rowContent = HStack(alignment: .firstTextBaseline, spacing: 10) {
                     // Narrow portrait cards: fixed label column, one value size, no squeezing.
-                    label.lineLimit(1).fixedSize()
+                    Text(s.rows[i].0).foregroundStyle(.white.opacity(0.55))
+                        .lineLimit(1).fixedSize()
                         .frame(width: layout == .row ? (language.isChinese ? 64 : 96) : nil, alignment: .leading)
                     if layout != .row { Spacer(minLength: 10) }
-                    value.lineLimit(layout == .row ? 2 : 1)
-                        .frame(maxWidth: layout == .row ? .infinity : nil, alignment: .leading)
+                    HStack(spacing: 5) {
+                        Text(s.rows[i].1)
+                            .foregroundStyle(isRefresh ? DialTheme.gold.opacity(0.92) : .white.opacity(0.92))
+                            .monospacedDigit()
+                            .lineLimit(layout == .row ? 2 : 1)
+                        if isRefresh {
+                            Image(systemName: "arrow.clockwise")
+                                .font(.caption2.weight(.semibold))
+                                .foregroundStyle(DialTheme.gold.opacity(0.85))
+                        }
+                    }
+                    .frame(maxWidth: layout == .row ? .infinity : nil, alignment: .leading)
                 }
                 .font(layout == .row ? .subheadline : .callout)
                 .padding(.vertical, layout == .row ? 4 : 7)
+
+                if isRefresh {
+                    Button { onRefresh?() } label: { rowContent }
+                        .buttonStyle(.plain)
+                } else {
+                    rowContent
+                }
+
+                if let strip = s.hourlyStrip, s.hourlyInsertAfterIndex == i {
+                    Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
+                    hourlyStripView(strip)
+                }
+
                 if i < s.rows.count - 1 {
                     Rectangle().fill(.white.opacity(0.08)).frame(height: 0.5)
                 }
@@ -135,13 +173,20 @@ struct TelemetryPanel: View, Equatable {
             }
         }
         if let source { s.rows.append((T.source.in(language), source)) }
+        let slot = slotTime(reading.thermalTime)
         s.rows += [
             (T.condition.in(language), h.category.name(language)),
-            (T.temperature.in(language), "\(deg(h.temperature))  \(T.feels.in(language)) \(deg(h.apparentTemperature))"),
+            (T.temperature.in(language), "\(degFine(reading.temperature))  \(T.feels.in(language)) \(degFine(reading.apparentTemperature)) (\(slot))"),
         ]
         if let r = snap.dayRange(at: at, calendar: calendar) {
             s.rows.append((source == nil ? T.today.in(language) : T.dayRange.in(language),
                            "\(deg(r.lowerBound)) – \(deg(r.upperBound))"))
+        }
+        let stripCount = layout == .row ? 6 : 24
+        let upcoming = snap.upcomingHours(from: at, count: stripCount)
+        if !upcoming.isEmpty {
+            s.hourlyStrip = HourlyStripData(hours: upcoming, isRecorded: source != nil)
+            s.hourlyInsertAfterIndex = s.rows.count - 1
         }
         s.rows += [
             (T.pressure.in(language), "\(Int(h.pressure.rounded())) hPa \(arrow(snap.pressureTrend(at: at)))"),
@@ -155,8 +200,100 @@ struct TelemetryPanel: View, Equatable {
                 (T.rainChance.in(language), "\(Int(h.precipitationProbability.rounded()))%"),
                 (T.updated.in(language), snap.fetchedAt.formatted(Date.RelativeFormatStyle(presentation: .named).locale(locale))),
             ]
+            s.refreshableRowIndex = s.rows.count - 1
         }
         return s
+    }
+
+    @ViewBuilder
+    private func hourlyStripView(_ strip: HourlyStripData) -> some View {
+        let temps = strip.hours.map(\.temperature)
+        let lo = temps.min() ?? 0
+        let hi = temps.max() ?? 1
+        let span = max(2.0, hi - lo)
+        if layout == .row {
+            HStack(spacing: 4) {
+                ForEach(strip.hours.indices, id: \.self) { idx in
+                    hourlyCell(strip.hours[idx], isNow: idx == 0, lo: lo, span: span, isRecorded: strip.isRecorded, fixed: true)
+                }
+            }
+            .padding(.vertical, 8)
+        } else {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 6) {
+                    ForEach(strip.hours.indices, id: \.self) { idx in
+                        hourlyCell(strip.hours[idx], isNow: idx == 0, lo: lo, span: span, isRecorded: strip.isRecorded, fixed: false)
+                    }
+                }
+                .padding(.vertical, 8)
+            }
+        }
+    }
+
+    private func hourlyCell(_ h: HourWeather, isNow: Bool, lo: Double, span: Double, isRecorded: Bool, fixed: Bool) -> some View {
+        let fillFrac = 0.22 + 0.78 * min(1, max(0, (h.temperature - lo) / span))
+        let col = ThermalBand(feelsLike: h.apparentTemperature).color(dark: true)
+        return VStack(spacing: 4) {
+            Text(hourLabel(h.time))
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(.white.opacity(0.62))
+                .monospacedDigit()
+                .lineLimit(1)
+            Image(systemName: conditionSymbol(h.category))
+                .font(.system(size: 12))
+                .symbolRenderingMode(.multicolor)
+                .frame(height: 15)
+            Text(!isRecorded && h.precipitationProbability >= 30 ? "\(Int(h.precipitationProbability.rounded()))%" : " ")
+                .font(.system(size: 9.5, weight: .medium))
+                .foregroundStyle(DialTheme.cobalt)
+                .monospacedDigit()
+                .frame(height: 11)
+            ZStack(alignment: .bottom) {
+                Capsule().fill(.white.opacity(0.08)).frame(width: 5, height: 24)
+                Capsule().fill(col).frame(width: 5, height: max(5, 24 * fillFrac))
+            }
+            Text(deg(h.temperature))
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.white.opacity(0.94))
+                .monospacedDigit()
+        }
+        .padding(.vertical, 6)
+        .padding(.horizontal, fixed ? 2 : 5)
+        .frame(width: fixed ? nil : 48)
+        .frame(maxWidth: fixed ? .infinity : nil)
+        .background(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(isNow ? DialTheme.gold.opacity(0.14) : .white.opacity(0.03))
+        )
+        .overlay(
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .stroke(isNow ? DialTheme.gold.opacity(0.38) : .white.opacity(0.06), lineWidth: 0.5)
+        )
+    }
+
+    private func hourLabel(_ d: Date) -> String {
+        let h = calendar.component(.hour, from: d)
+        switch language {
+        case .simplifiedChinese: return "\(h)时"
+        case .traditionalChinese: return "\(h)時"
+        case .english:
+            if h == 0 { return "12A" }
+            if h < 12 { return "\(h)A" }
+            if h == 12 { return "12P" }
+            return "\(h - 12)P"
+        }
+    }
+
+    private func conditionSymbol(_ c: WeatherCategory) -> String {
+        switch c {
+        case .clear: "sun.max.fill"
+        case .partlyCloudy: "cloud.sun.fill"
+        case .overcast: "cloud.fill"
+        case .mist: "cloud.fog.fill"
+        case .rain: "cloud.rain.fill"
+        case .snow: "cloud.snow.fill"
+        case .storm: "cloud.bolt.rain.fill"
+        }
     }
 
     private func skySection() -> Section {
@@ -212,6 +349,12 @@ struct TelemetryPanel: View, Equatable {
     }
 
     private func deg(_ t: Double) -> String { "\(Int(t.rounded()))°" }
+    private func degFine(_ t: Double) -> String { String(format: "%.1f°", t) }
+
+    private func slotTime(_ d: Date) -> String {
+        let c = calendar.dateComponents([.hour, .minute], from: d)
+        return String(format: "%02d:%02d", c.hour ?? 0, c.minute ?? 0)
+    }
 
     private func time(_ d: Date?) -> String {
         guard let d else { return "—" }

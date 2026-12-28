@@ -17,6 +17,9 @@ public enum DialLayout {
 
     public static let forecastRingRadius: CGFloat = 0.908
     public static let forecastRingWidth: CGFloat = 0.024
+    public static let thermalArcRadius: CGFloat = 0.880
+    public static let thermalArcWidth: CGFloat = 0.012
+    public static let thermalArcWidthCompact: CGFloat = 0.017
 
     // Hand proportions live in HandPainter, per style.
     public static let hourHandLength: CGFloat = 0.56

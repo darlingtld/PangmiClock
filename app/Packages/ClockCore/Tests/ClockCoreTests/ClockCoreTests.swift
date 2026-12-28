@@ -235,13 +235,73 @@ struct WeatherTests {
         #expect(throws: WeatherError.malformed) { try OpenMeteoProvider.decode(Data("{}".utf8), fetchedAt: Date()) }
     }
 
-    @Test("Request uses the commercial host only with a key")
+    @Test("Request uses commercial host only with a key and keeps weight-neutral 8h + 2 m15 split")
     func endpoint() {
         let free = OpenMeteoProvider(apiKey: nil).request(latitude: 39.9, longitude: 116.4).url!
         let paid = OpenMeteoProvider(apiKey: "k").request(latitude: 39.9, longitude: 116.4).url!
         #expect(free.host == "api.open-meteo.com" && !free.query!.contains("apikey"))
         #expect(paid.host == "customer-api.open-meteo.com" && paid.query!.contains("apikey=k"))
-        #expect(free.query!.contains("past_hours=24") && free.query!.contains("forecast_hours=72"))
+        #expect(OpenMeteoProvider.hourlyVariables.count == 8)
+        #expect(OpenMeteoProvider.minutely15Variables.count == 2)
+        let q = free.query!
+        #expect(q.contains("past_hours=24") && q.contains("forecast_hours=72"))
+        #expect(q.contains("past_minutely_15=100") && q.contains("forecast_minutely_15=288"))
+        #expect(q.contains("minutely_15=temperature_2m,apparent_temperature"))
+        #expect(!q.contains("current="))
+    }
+
+    @Test("Open-Meteo 8h + 2 m15 split aligns full-hour temperatures and retains quarterHours + elevation")
+    func decodeSplitMinutely15() throws {
+        let json = """
+        {"latitude":31.23,"longitude":121.47,"elevation":14.5,
+        "minutely_15":{"time":[1800000000,1800000900,1800001800,1800002700,1800003600],
+        "temperature_2m":[19.6,19.3,18.9,18.4,18.0],"apparent_temperature":[18.1,17.8,17.2,16.5,16.0]},
+        "hourly":{"time":[1800000000,1800003600],
+        "weather_code":[2,61],"precipitation_probability":[10,80],"precipitation":[0,1.2],
+        "cloud_cover":[40,90],"pressure_msl":[1015,1012],"wind_speed_10m":[11,22],
+        "uv_index":[3,1],"relative_humidity_2m":[54,82]}}
+        """
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let s = try OpenMeteoProvider.decode(Data(json.utf8), fetchedAt: t0)
+        #expect(s.elevation == 14.5)
+        #expect(s.quarterHours?.count == 5)
+        #expect(s.hours.count == 2)
+        #expect(s.hours[0].temperature == 19.6 && s.hours[0].apparentTemperature == 18.1)
+        #expect(s.hours[1].temperature == 18.0 && s.hours[1].category == .rain)
+
+        // 14:15:30 resolves to the 14:15 quarter-hour slot (floor-step, no linear interpolation).
+        let at1415 = t0.addingTimeInterval(15 * 60 + 30)
+        let reading = try #require(WeatherReading.resolve(forecast: s, archive: nil, at: at1415))
+        #expect(reading.isQuarterHour)
+        #expect(reading.temperature == 19.3 && reading.apparentTemperature == 17.8)
+        #expect(reading.thermalTime == t0.addingTimeInterval(900))
+
+        // WeatherFace dresses and reports from the 15-minute slot.
+        let face = WeatherFace(snapshot: s, at: at1415, now: at1415)
+        #expect(face.temperature == 19.3 && face.feelsLike == 17.8)
+        #expect(face.thermalArc.count == 1 && face.thermalArc[0].hoursAhead == 1)
+
+        // dayRange brackets the live 15-minute temperature even if intrahour dips below full-hour values.
+        var utc = Calendar(identifier: .gregorian)
+        utc.timeZone = TimeZone(identifier: "UTC")!
+        let range = try #require(s.dayRange(at: at1415, calendar: utc))
+        #expect(range.contains(reading.temperature))
+    }
+
+    @Test("ThermalArc marks cover +1h..+11h for forecast and clear in archive or offline")
+    func thermalArcMarks() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let s = Self.snapshot(fetchedAt: t0, hours: [
+            (0, 0, 20, 0), (1, 0, 26, 0), (2, 0, 33, 0), (3, 0, 14, 0), (4, 0, -2, 0),
+        ] + (5...12).map { (Double($0), 0, 18, 0) })
+        let marks = s.thermalMarks(at: t0.addingTimeInterval(60))
+        #expect(marks.count == 11)
+        #expect(marks.prefix(4).map(\.band) == [.warm, .hot, .cool, .frost])
+        let face = WeatherFace(snapshot: s, at: t0.addingTimeInterval(60), now: t0.addingTimeInterval(60))
+        #expect(face.thermalArc.count == 11)
+        #expect(WeatherFace.offline.thermalArc.isEmpty)
+        let upcoming = s.upcomingHours(from: t0.addingTimeInterval(600), count: 6)
+        #expect(upcoming.count == 6 && upcoming[0].time == t0)
     }
 
     static func store() -> SharedStore {
@@ -358,11 +418,110 @@ struct WeatherTests {
         #expect(s.backoffUntil() > later.addingTimeInterval(40))
     }
 
-    @Test("Location key rounds to 0.02°")
+    @Test("Location key quantizes adaptively: 0.01° precise and 0.05° reduced accuracy")
     func locationKey() {
-        #expect(LocationKey(latitude: 39.909, longitude: 116.397) == LocationKey(latitude: 39.905, longitude: 116.403))
-        #expect(LocationKey(latitude: 39.909, longitude: 116.397).storageName == "wx_39.90_116.40")
-        #expect(LocationKey(latitude: 39.911, longitude: 116.397).storageName == "wx_39.92_116.40")
+        #expect(LocationKey(latitude: 39.904, longitude: 116.397) == LocationKey(latitude: 39.901, longitude: 116.403))
+        #expect(LocationKey(latitude: 39.904, longitude: 116.397).storageName == "wx_39.90_116.40")
+        #expect(LocationKey(latitude: 39.911, longitude: 116.397).storageName == "wx_39.91_116.40")
+        // Reduced accuracy snaps to 0.05° (~5.5 km) grid.
+        let coarseA = LocationKey(latitude: 39.911, longitude: 116.412, reducedAccuracy: true)
+        let coarseB = LocationKey(latitude: 39.892, longitude: 116.388, reducedAccuracy: true)
+        #expect(coarseA == coarseB && coarseA.storageName == "wx_39.90_116.40")
+        #expect(LocationKey.distanceMeters(from: (31.2300, 121.4700), to: (31.2350, 121.4700)) > 500)
+    }
+
+    @Test("WeatherService backs off on HTTP 403 and enforces 10-min GPS travel cooldown")
+    func quota403AndTravelCooldown() async {
+        let s = Self.store()
+        s.hasObservatoryPass = true
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let snapA = Self.snapshot(fetchedAt: t0, hours: [(0, 0, 18, 0)])
+        let p = CountingProvider(.success(snapA))
+        let service = WeatherService(store: s, provider: p)
+
+        // First GPS cell fetch succeeds and records travel timestamp.
+        #expect(await service.snapshot(latitude: 31.23, longitude: 121.47, maxAge: 1800,
+                                       travelCooldown: WeatherService.travelFetchCooldown, now: t0) == snapA)
+        #expect(await p.calls == 1)
+
+        // Moving to a new uncached cell 3 minutes later is throttled (zero network call).
+        #expect(await service.snapshot(latitude: 31.30, longitude: 121.50, maxAge: 1800,
+                                       travelCooldown: WeatherService.travelFetchCooldown,
+                                       now: t0.addingTimeInterval(180)) == nil)
+        #expect(await p.calls == 1)
+
+        // Moving into a cell that already has a fresh cache serves it at zero quota cost.
+        let cachedB = Self.snapshot(fetchedAt: t0, hours: [(0, 0, 15, 0)])
+        s.save(cachedB, for: LocationKey(latitude: 31.35, longitude: 121.55))
+        #expect(await service.snapshot(latitude: 31.35, longitude: 121.55, maxAge: 1800,
+                                       travelCooldown: WeatherService.travelFetchCooldown,
+                                       now: t0.addingTimeInterval(200)) == cachedB)
+        #expect(await p.calls == 1)
+
+        // After 10 minutes, new cell fetch proceeds.
+        #expect(await service.snapshot(latitude: 31.30, longitude: 121.50, maxAge: 1800,
+                                       travelCooldown: WeatherService.travelFetchCooldown,
+                                       now: t0.addingTimeInterval(605)) == snapA)
+        #expect(await p.calls == 2)
+
+        // HTTP 403 (commercial over-quota) triggers backoff just like 429/5xx.
+        let overQuota = CountingProvider(.failure(.http(403)))
+        let s2 = Self.store()
+        s2.hasObservatoryPass = true
+        let svc2 = WeatherService(store: s2, provider: overQuota)
+        _ = await svc2.snapshot(latitude: 1, longitude: 1, maxAge: 0, now: t0)
+        #expect(s2.backoffUntil() > t0.addingTimeInterval(40))
+    }
+
+    @Test("SharedStore prunes stale non-protected cache files and caps extra cells at 16")
+    func cachePruning() throws {
+        let s = Self.store()
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let snap = Self.snapshot(fetchedAt: now, hours: [(0, 0, 20, 0)])
+        let protected = LocationKey(latitude: 31.23, longitude: 121.47)
+        let stale = LocationKey(latitude: 35.00, longitude: 139.00)
+        s.save(snap, for: protected)
+        s.save(snap, for: stale)
+        // Backdate both files to 10 days old: protected survives, stale is pruned.
+        let tenDaysAgo = now.addingTimeInterval(-10 * 86_400)
+        try FileManager.default.setAttributes([.modificationDate: tenDaysAgo], ofItemAtPath: s.url(protected, archive: false).path)
+        try FileManager.default.setAttributes([.modificationDate: tenDaysAgo], ofItemAtPath: s.url(stale, archive: false).path)
+        // Add 18 recent extra cells: only the 16 newest extra cells survive.
+        for i in 0..<18 {
+            let key = LocationKey(latitude: 40.0 + Double(i) * 0.05, longitude: 116.0)
+            s.save(snap, for: key)
+            let mtime = now.addingTimeInterval(-Double(18 - i) * 60)
+            try FileManager.default.setAttributes([.modificationDate: mtime], ofItemAtPath: s.url(key, archive: false).path)
+        }
+        s.pruneCache(keeping: [protected], now: now)
+        #expect(s.snapshot(for: protected) != nil)
+        #expect(s.snapshot(for: stale) == nil)
+        #expect(s.snapshot(for: LocationKey(latitude: 40.0, longitude: 116.0)) == nil)
+        #expect(s.snapshot(for: LocationKey(latitude: 40.05, longitude: 116.0)) == nil)
+        #expect(s.snapshot(for: LocationKey(latitude: 40.10, longitude: 116.0)) != nil)
+    }
+
+    @Test("SharedPlaces.saveCurrentLocation enforces monotonic timestamps and preserves valid names")
+    func monotonicCurrentLocation() {
+        let suite = UserDefaults(suiteName: "test.places.\(UUID().uuidString)")!
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let precise = SharedPlaces.Place(id: nil, name: "上海市", latitude: 31.23, longitude: 121.47,
+                                         timeZoneID: "Asia/Shanghai", updatedAt: t0,
+                                         isReducedAccuracy: false, nameLanguage: .simplifiedChinese)
+        _ = SharedPlaces.saveCurrentLocation(precise, in: suite)
+
+        // Older fix from a widget must not overwrite a newer fix.
+        let older = SharedPlaces.Place(id: nil, name: "Old", latitude: 31.0, longitude: 121.0,
+                                       timeZoneID: "Asia/Shanghai", updatedAt: t0.addingTimeInterval(-120),
+                                       isReducedAccuracy: true, nameLanguage: .simplifiedChinese)
+        #expect(SharedPlaces.saveCurrentLocation(older, in: suite).name == "上海市")
+
+        // Newer nearby fix with empty name (offline geocode) preserves existing valid name.
+        let offline = SharedPlaces.Place(id: nil, name: "", latitude: 31.24, longitude: 121.48,
+                                         timeZoneID: "Asia/Shanghai", updatedAt: t0.addingTimeInterval(60),
+                                         isReducedAccuracy: false, nameLanguage: nil)
+        let saved = SharedPlaces.saveCurrentLocation(offline, in: suite)
+        #expect(saved.name == "上海市" && saved.latitude == 31.24)
     }
 }
 

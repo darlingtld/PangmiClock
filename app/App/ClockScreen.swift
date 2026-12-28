@@ -92,11 +92,16 @@ struct ClockScreen: View {
         }
         .onChange(of: reduceMotion) { clock.reduceMotion = reduceMotion }
         .onChange(of: model.batteryThrottle, initial: true) { clock.batteryThrottle = model.batteryThrottle }
-        .onChange(of: model.places.active) { Task { await model.refreshWeather() } }
+        .onChange(of: model.places.active.locationKey) {
+            Task { await model.refreshWeather(isTravelMove: model.places.active.id == nil) }
+        }
+        .onChange(of: model.places.active.id) {
+            Task { await model.refreshWeather(isTravelMove: false) }
+        }
         .onChange(of: clock.now) { model.expireScrubIfIdle(now: clock.now) }
         .task {
             while !Task.isCancelled {
-                await model.refreshWeather()
+                await model.refreshLocationAndWeather(force: false, isTravelMove: true)
                 try? await Task.sleep(for: .seconds(30 * 60))
             }
         }
@@ -161,7 +166,8 @@ struct ClockScreen: View {
                               archive: model.pass.isActive ? model.archive : nil,
                               passActive: model.pass.isActive,
                               activeActor: SecondHandCast.resolve(for: frame)?.actor,
-                              layout: layout)
+                              layout: layout,
+                              onRefresh: { Task { await model.refreshLocationAndWeather(force: true) } })
             .equatable()
     }
 

@@ -6,6 +6,7 @@ import SwiftUI
 struct SettingsView: View {
     @Environment(ClockModel.self) private var model
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.openURL) private var openURL
     @State private var search = CitySearch()
 
     var body: some View {
@@ -22,8 +23,41 @@ struct SettingsView: View {
                     }
                 }
                 Section("Cities") {
+                    Button {
+                        model.places.selectCurrentLocation()
+                        Task { await model.refreshLocationAndWeather(force: true) }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Label(currentLocationTitle(model.settings.language), systemImage: "location.fill")
+                                if let sub = currentLocationSubtitle(model.settings.language) {
+                                    Text(sub).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            if model.places.selectedID == nil {
+                                Image(systemName: "checkmark").foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                    if model.places.isLocationDenied, let url = URL(string: UIApplication.openSettingsURLString) {
+                        Button(openSettingsLabel(model.settings.language)) { openURL(url) }
+                            .font(.footnote)
+                    }
                     ForEach(model.places.saved) { place in
-                        Button(place.name) { model.places.select(place) }
+                        Button {
+                            model.places.select(place)
+                        } label: {
+                            HStack {
+                                Text(place.name)
+                                Spacer()
+                                if model.places.selectedID == place.id {
+                                    Image(systemName: "checkmark").foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                        .foregroundStyle(.primary)
                     }
                     .onDelete { idx in idx.map { model.places.saved[$0] }.forEach(model.places.remove) }
                     if model.places.saved.count < PlaceStore.maxSaved {
@@ -89,6 +123,43 @@ struct SettingsView: View {
         case .english: "Dial Companions"
         case .simplifiedChinese: "表盘旅伴"
         case .traditionalChinese: "錶盤旅伴"
+        }
+    }
+
+    private func currentLocationTitle(_ language: DialLanguage) -> String {
+        switch language {
+        case .english: "Current Location"
+        case .simplifiedChinese: "当前位置"
+        case .traditionalChinese: "目前位置"
+        }
+    }
+
+    private func currentLocationSubtitle(_ language: DialLanguage) -> String? {
+        if model.places.isLocationDenied {
+            switch language {
+            case .english: return "Location access is off"
+            case .simplifiedChinese: return "未开启定位权限"
+            case .traditionalChinese: return "未開啟定位權限"
+            }
+        }
+        let name = model.places.current?.name ?? ""
+        let approx = model.places.isReducedAccuracy || model.places.current?.isReducedAccuracy == true
+        if approx {
+            let tag: String = switch language {
+            case .english: "Approximate"
+            case .simplifiedChinese: "大致位置"
+            case .traditionalChinese: "大約位置"
+            }
+            return name.isEmpty ? tag : "\(name) · \(tag)"
+        }
+        return name.isEmpty ? nil : name
+    }
+
+    private func openSettingsLabel(_ language: DialLanguage) -> String {
+        switch language {
+        case .english: "Open Settings"
+        case .simplifiedChinese: "前往系统设置"
+        case .traditionalChinese: "前往系統設定"
         }
     }
 }

@@ -10,13 +10,39 @@ public enum SharedPlaces {
         public var latitude: Double
         public var longitude: Double
         public var timeZoneID: String
+        /// Timestamp of the underlying CoreLocation fix for monotonic cross-process writes.
+        public var updatedAt: Date?
+        /// True when produced under `CLAccuracyAuthorization.reducedAccuracy` (~5 km).
+        public var isReducedAccuracy: Bool?
+        /// Dial language used when `name` was reverse-geocoded.
+        public var nameLanguage: DialLanguage?
 
-        public init(id: String?, name: String, latitude: Double, longitude: Double, timeZoneID: String) {
+        public init(id: String?, name: String, latitude: Double, longitude: Double, timeZoneID: String,
+                    updatedAt: Date? = nil, isReducedAccuracy: Bool? = nil, nameLanguage: DialLanguage? = nil) {
             self.id = id
             self.name = name
             self.latitude = latitude
             self.longitude = longitude
             self.timeZoneID = timeZoneID
+            self.updatedAt = updatedAt
+            self.isReducedAccuracy = isReducedAccuracy
+            self.nameLanguage = nameLanguage
+        }
+
+        public var locationKey: LocationKey {
+            LocationKey(latitude: latitude, longitude: longitude, reducedAccuracy: isReducedAccuracy == true)
+        }
+    }
+
+    public struct CachedLabel: Codable, Equatable, Sendable {
+        public var name: String
+        public var timeZoneID: String
+        public var cachedAt: Date
+
+        public init(name: String, timeZoneID: String, cachedAt: Date = Date()) {
+            self.name = name
+            self.timeZoneID = timeZoneID
+            self.cachedAt = cachedAt
         }
     }
 
@@ -93,8 +119,73 @@ public enum SharedPlaces {
     public static func saved() -> [Place] { read("places.saved") ?? [] }
     public static func setSaved(_ places: [Place]) { write(places, "places.saved") }
 
-    public static func currentLocation() -> Place? { read("places.current") }
-    public static func setCurrentLocation(_ place: Place?) { write(place, "places.current") }
+    public static func currentLocation(in defaults: UserDefaults? = nil) -> Place? {
+        let store = defaults ?? Self.defaults
+        return store.data(forKey: "places.current").flatMap { try? JSONDecoder().decode(Place.self, from: $0) }
+    }
+
+    public static func setCurrentLocation(_ place: Place?, in defaults: UserDefaults? = nil) {
+        let store = defaults ?? Self.defaults
+        store.set(place.flatMap { try? JSONEncoder().encode($0) }, forKey: "places.current")
+    }
+
+    /// Monotonic cross-process write for `"places.current"` shared by the app and WidgetKit (spec §7.4).
+    /// Rejects older fixes (unless upgrading reduced → full accuracy within 60 s) and never clobbers a valid name with `""`.
+    @discardableResult
+    public static func saveCurrentLocation(_ candidate: Place, in defaults: UserDefaults? = nil) -> Place {
+        let store = defaults ?? Self.defaults
+        var next = candidate
+        if let existing = currentLocation(in: store) {
+            let oldTime = existing.updatedAt ?? .distantPast
+            let newTime = next.updatedAt ?? Date()
+            let upgradingAccuracy = (existing.isReducedAccuracy == true) && (next.isReducedAccuracy != true)
+            if newTime < oldTime {
+                let withinUpgradeWindow = oldTime.timeIntervalSince(newTime) <= 60
+                if !(upgradingAccuracy && withinUpgradeWindow) {
+                    return existing
+                }
+            }
+            if next.name.isEmpty, !existing.name.isEmpty {
+                let dist = LocationKey.distanceMeters(
+                    from: (existing.latitude, existing.longitude),
+                    to: (next.latitude, next.longitude)
+                )
+                if dist < 10_000 {
+                    next.name = existing.name
+                    next.nameLanguage = existing.nameLanguage
+                }
+            }
+        }
+        setCurrentLocation(next, in: store)
+        return next
+    }
+
+    /// Reads a cached `(cell, language)` reverse-geocoded place label from the App Group.
+    public static func cachedLabel(for key: LocationKey, language: DialLanguage,
+                                   in defaults: UserDefaults? = nil) -> CachedLabel? {
+        let store = defaults ?? Self.defaults
+        let map = labelCache(in: store)
+        return map["\(key.storageName)|\(language.rawValue)"]
+    }
+
+    /// Persists a `(cell, language)` reverse-geocoded label in the App Group (bounded to 32 entries LRU).
+    public static func cacheLabel(_ label: CachedLabel, for key: LocationKey, language: DialLanguage,
+                                  in defaults: UserDefaults? = nil) {
+        guard !label.name.isEmpty else { return }
+        let store = defaults ?? Self.defaults
+        var map = labelCache(in: store)
+        map["\(key.storageName)|\(language.rawValue)"] = label
+        if map.count > 32 {
+            let oldest = map.sorted { $0.value.cachedAt < $1.value.cachedAt }.prefix(map.count - 32)
+            for (k, _) in oldest { map.removeValue(forKey: k) }
+        }
+        store.set(try? JSONEncoder().encode(map), forKey: "places.labelCache")
+    }
+
+    private static func labelCache(in defaults: UserDefaults) -> [String: CachedLabel] {
+        defaults.data(forKey: "places.labelCache")
+            .flatMap { try? JSONDecoder().decode([String: CachedLabel].self, from: $0) } ?? [:]
+    }
 
     public static func settings() -> Settings { read("settings") ?? Settings() }
     public static func setSettings(_ s: Settings) { write(s, "settings") }
