@@ -1,77 +1,142 @@
 # PangmiClock · 胖咪时钟
 
-An analog clock for iPad and iPhone that wears the weather. The dial, the hands, and a little character called the Temperature Keeper show the time, the sky, the season, and how it feels outside. It doesn't use small gauges for any of this.
+An analog clock for iPad and iPhone that wears the weather. The dial, the hands, the outer rim, and a small automaton called the Temperature Keeper show the time, the sky, the season, and how it feels outside without adding boxed gauges.
 
-## What's on the dial
+## What is on the dial
 
-- **The Keeper** rides the tip of the hour hand and dresses for the feels-like temperature (体感): snowman, down parka, wool coat, vest, T-shirt, or straw hat and fan. He carries an umbrella in the rain and wears sunglasses in hot sun. Every few seconds he waves, shivers, stamps his feet, or fans himself.
-- **The hands are pushed, not driven.** A runner pushes the second hand, or the wind does on windy days. A bird lands on the minute hand at the top of each minute. A cat chases a mouse by day, and a squirrel comes out at night.
-- **The dial feels the temperature.** In the cold it frosts over, with fern frost, icicles on the markers, and rime on the hands. In the heat the markers glow and drip molten metal, and heat shimmer rises up the face.
-- **Weather on the glass:**
-  - Rain leaves raindrops that run down the glass.
-  - Fog mists the glass, with drips.
-  - Wind blows leaves across.
-  - Snow settles into a drift.
-  - Storms bring lightning.
-  - Sun glints and flares off the glass.
-  - Clear nights show twinkling stars and shooting stars.
-  - The Moon gives a silver glow.
-  - Sunrise and sunset bring a golden-hour glow.
-- **Sky and calendar:**
-  - The Sun and Moon sit at their real positions, and the Moon shows its real phase. The dial shifts from day to night through twilight.
-  - The date is printed in Gregorian and in the Chinese lunar calendar (农历), with the 24 solar terms (节气) marked on the day each one begins.
-- **Almanac Scrub:** drag the bezel to see any hour within a year.
-  - Within the 72-hour forecast you see the forecast weather.
-  - Further out you see the weather actually recorded on that date (往年同期).
-- **Widgets:** Small, Medium, Large, and Extra-Large on the Home Screen, plus StandBy. They use the same rendering, with bolder details so they read at a glance.
-- **Languages:** English, Simplified Chinese, and Traditional Chinese.
+- **Temperature Keeper and Keeper Carriage**: The Keeper rides inside a gravity-leveled carriage built straight into the hour hand, complete with a cast lower temperature plaque and an unobstructed pointer tip. He dresses for the feels-like temperature (体感): snowman, down parka, wool coat, vest, T-shirt, or straw hat and fan, plus an umbrella in rain or sunglasses in harsh sun. Across the day he cycles through 12 idle vignettes, from sitting on the carriage rim swinging his legs to sipping a warm cup, peering through a spyglass, or nodding off late at night. Tap him directly for a hop and a fresh vignette.
+- **Second-Hand Actors and Rim Cameos**: Thirteen rotating actors push the weather second hand, reacting to wind, weather, time of day, and solar seasons, joined by occasional Rim Cameos along the dial edge. Double-tap the dial (or press `r` on a hardware keyboard) to roll a new actor immediately.
+- **Minute-Hand Movers**: The minute hand jumps once a minute with a damped station-clock bounce. Thirteen rotating creatures, weather forces, and horological miniatures trigger that jump across five physical motions: swooping birds, origami crane, monarch butterfly, a rain tree frog and brass cricket leaping off the chapter ring, falling raindrops, snowballs, starlight sparks, breeze-driven dandelion seeds and seasonal leaves, and a watchmaker's brass mallet boosted on quarter hours. Tap the outer minute hand (or press `m`) to summon a live preview.
+- **Five Hand Styles and Artistic Rim**: Switch between `Observatory`, `Ink Brush`, `Oil Painting`, `Art Deco`, and `Bauhaus` in Settings. Each style transforms the hands, the Keeper Carriage, the Keeper's brushwork, and the dynamic halo floating in the black surround outside the engraved astrolabe rehaut.
+- **Temperature and weather on the glass**:
+  - Cold weather adds fern frost, icicles on markers and hands, and white rime. Heat warms the dial with glowing copper edges and rising heat shimmer.
+  - Rain streaks down the crystal, fog mists the glass with drips, snow builds a drift, storms flash lightning, sun flares glint across the plate, and clear nights scatter twinkling and shooting stars.
+- **Sky, calendar, and Almanac Scrub**:
+  - The Sun and Moon sit at their real astronomical positions, with accurate lunar phase and twilight shifts.
+  - The plate prints both Gregorian and Chinese lunisolar dates (农历), marking each of the 24 solar terms (节气) on its entry day.
+  - Drag around the outer rehaut to scrub up to a year forward or back, viewing the 72-hour forecast nearby and historical weather records (往年同期) further out.
+- **Widgets, StandBy, and languages**: Small, Medium, Large, and Extra-Large Home Screen widgets plus iPhone StandBy, localized in English, Simplified Chinese, and Traditional Chinese.
 
-## Build
+## Install on iPhone or iPad
 
-Requirements: Xcode 16 or later, iOS 18, and [XcodeGen](https://github.com/yonaskolb/XcodeGen).
+PangmiClock is not on the App Store yet, so you build and install it onto your own device from Xcode. A **free Apple Account** works fine. You do not need a paid Apple Developer membership.
+
+### Requirements
+
+- A Mac with **Xcode 16 or later** (free from the Mac App Store)
+- An iPhone or iPad running **iOS 18 / iPadOS 18 or later** and a USB cable
+- An Apple Account signed into Xcode
+- Optional: [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) if you edit `app/project.yml` instead of changing signing in Xcode's UI
+
+### Option 1: Install with Xcode (recommended)
+
+1. **Clone the repository and open the project**:
+
+   ```sh
+   git clone https://github.com/darlingtld/PangmiClock.git
+   cd PangmiClock
+   open app/PangmiClock.xcodeproj
+   ```
+
+2. **Sign in to Xcode**: open **Xcode > Settings > Accounts**, click **+**, and add your Apple Account.
+
+3. **Set your Personal Team and unique identifiers**:
+   Select the **PangmiClock** project in the left navigator, then repeat these two steps for **both** the `PangmiClock` app target and the `PangmiClockWidgets` extension target under **Signing & Capabilities**:
+   - Set **Team** to your own Personal Team.
+   - Change **Bundle Identifier** to something unique to you (for example `com.<yourname>.pangmiclock.app` and `com.<yourname>.pangmiclock.app.widgets`).
+   - If Xcode reports that `group.com.pangmiclock.shared` is unavailable on your team, replace that App Group ID on both targets with `group.com.<yourname>.pangmiclock.shared` and update `SharedStore.appGroup` in `app/Packages/ClockCore/Sources/ClockCore/SharedStore.swift` to match.
+
+   *(Prefer editing one file? Update `DEVELOPMENT_TEAM`, `bundleIdPrefix`, the two bundle IDs, and the App Group in `app/project.yml`, update `SharedStore.appGroup`, then run `cd app && xcodegen generate` before opening Xcode.)*
+
+4. **Prepare your iPhone or iPad**:
+   - Connect the device to your Mac by USB and tap **Trust** on the device prompt.
+   - Turn on Developer Mode on the device under **Settings > Privacy & Security > Developer Mode** (requires a quick reboot the first time).
+
+5. **Build and install**:
+   - Choose your connected iPhone or iPad in the device picker at the top of Xcode (make sure the **PangmiClock** scheme is selected).
+   - Press **Cmd + R** (Run). Xcode compiles, signs, installs, and launches the app.
+
+6. **Trust your developer profile on first launch** (free Apple Accounts):
+   - If iOS shows an "Untrusted Developer" alert, open **Settings > General > VPN & Device Management** on your iPhone or iPad, tap your Apple Account under Developer App, and tap **Trust**.
+   - Launch **PangmiClock** from your Home Screen.
+
+> **Free Apple Account renewal**: Profiles signed with a free Personal Team expire after 7 days. When the app stops opening a week later, reconnect your device and press **Cmd + R** in Xcode to renew it (your saved places and settings stay intact).
+
+### Option 2: Install from the command line
+
+After configuring your team and bundle IDs in `app/project.yml` (and running `cd app && xcodegen generate`):
 
 ```sh
+# 1. Find your connected iPhone or iPad identifier
+xcrun devicectl list devices
+
+# 2. Build for your device (replace <DEVICE_UDID> with the identifier from step 1)
 cd app
-xcodegen generate          # writes PangmiClock.xcodeproj from project.yml
-open PangmiClock.xcodeproj
+xcodebuild \
+  -project PangmiClock.xcodeproj \
+  -scheme PangmiClock \
+  -configuration Debug \
+  -destination "id=<DEVICE_UDID>" \
+  -allowProvisioningUpdates \
+  build
+
+# 3. Install and launch
+APP_DIR=$(xcodebuild -project PangmiClock.xcodeproj -scheme PangmiClock -configuration Debug -destination "id=<DEVICE_UDID>" -showBuildSettings | awk -F' = ' '/TARGET_BUILD_DIR =/{print $2; exit}')
+xcrun devicectl device install app --device "<DEVICE_UDID>" "$APP_DIR/PangmiClock.app"
+xcrun devicectl device process launch --device "<DEVICE_UDID>" com.pangmiclock.app
 ```
 
-Before you build, edit `app/project.yml`:
+If you changed the app bundle identifier in step 3 above, replace `com.pangmiclock.app` in the final launch command with your bundle identifier.
 
-- **Team:** set `DEVELOPMENT_TEAM` to your own Apple Team ID. A free personal team works, but its profiles expire after 7 days, so you rebuild to reinstall.
-- **Bundle IDs and App Group:** these are `com.pangmiclock.*` and `group.com.pangmiclock.shared`. If your team can't register them, change them in `project.yml` and in `SharedStore.appGroup`.
+### Try it without a device (iOS Simulator)
 
-Then run the shared-logic tests:
+Open `app/PangmiClock.xcodeproj` in Xcode, pick any iPhone or iPad simulator from the device picker, and press **Cmd + R**.
+
+### Add Home Screen widgets and StandBy
+
+- Launch **PangmiClock** at least once so it fetches your place and writes the shared App Group cache.
+- Long-press an empty spot on your Home Screen, tap **Edit > Add Widget**, and search for **PangmiClock** (Small, Medium, Large, and Extra-Large).
+- On iPhone, dock the phone horizontally on a charger with **Settings > StandBy** enabled to add the monochrome or full-color StandBy widget.
+
+## Developer workflow and tests
+
+Run the shared logic and renderer test suite:
 
 ```sh
 cd app/Packages/ClockCore && swift test
 ```
 
-**Debug builds** include the Observatory Pass, so live weather works on your own device. Release builds don't include it.
+Verify the full app and widget extension build for iOS Simulator:
 
-**Debug launch options** (Debug builds only):
+```sh
+cd app && xcodebuild -project PangmiClock.xcodeproj -scheme PangmiClock -configuration Debug -destination 'generic/platform=iOS Simulator' build
+```
 
-- `-debugClock HH:MM` fixes the time.
-- `-debugScrubDays N` opens the app scrubbed N days ahead.
+**Debug builds** compile with `GRANT_PASS`, unlocking the Observatory Pass so live weather works immediately on your personal device. Release builds do not include `GRANT_PASS`.
+
+**Debug launch arguments** (Debug builds only):
+
+- `-debugClock HH:MM` fixes the displayed clock time.
+- `-debugScrubDays N` opens the app scrubbed `N` days ahead or behind.
 
 ## Weather data
 
-Weather comes from [Open-Meteo](https://open-meteo.com): the forecast API, and the historical archive for Almanac Scrub. The free tier needs no key. To use the commercial endpoints, set `OPEN_METEO_API_KEY` in `project.yml`. There is no backend: the app and widgets call Open-Meteo directly and share a cache through the App Group.
+Weather comes from [Open-Meteo](https://open-meteo.com): the forecast API for current and 72-hour weather, and the historical archive API for Almanac Scrub. The free tier requires no API key. To use commercial endpoints, set `OPEN_METEO_API_KEY` in `app/project.yml`. There is no backend server: the app and widgets call Open-Meteo directly and share cached forecasts through the App Group.
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `app/App` | SwiftUI app: clock screen, settings, places, Observatory Pass |
-| `app/Widget` | WidgetKit extension |
-| `app/Packages/ClockCore` | Swift package. `ClockCore`: weather, astronomy, lunar calendar, settings. `DialKit`: the dial renderer. `CAstronomy`: Astronomy Engine |
+| `app/App` | SwiftUI app: clock screen, settings, places, telemetry, Observatory Pass |
+| `app/Widget` | WidgetKit extension for Home Screen and StandBy |
+| `app/Packages/ClockCore` | Swift package. `ClockCore`: weather, astronomy, lunar calendar, settings. `DialKit`: the dial, hands, Keeper Carriage, artistic rim, and companions renderer. `CAstronomy`: Astronomy Engine |
 | `spec/SPEC.md` | Build-ready product and technical specification |
 | `GLOSSARY.md` | Domain vocabulary |
 | `research/` | Background research: weather providers, WidgetKit and StandBy limits, astronomy and lunar algorithms |
 | `prototypes/` | Throwaway HTML dial prototypes |
-| `wayfinder/` | The decision map and tickets that led to the spec |
+| `wayfinder/` | Decision maps and tickets behind the spec |
 
 ## Credits
 
 - Astronomy: [Astronomy Engine](https://github.com/cosinekitty/astronomy) by Don Cross, MIT License (`app/Packages/ClockCore/Sources/CAstronomy/LICENSE-AstronomyEngine.txt`).
-- Weather: [Open-Meteo](https://open-meteo.com), CC BY 4.0. The app shows the attribution on screen.
+- Weather: [Open-Meteo](https://open-meteo.com), CC BY 4.0. The app displays the attribution on screen.
