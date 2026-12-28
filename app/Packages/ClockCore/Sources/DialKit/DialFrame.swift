@@ -1,0 +1,140 @@
+import ClockCore
+import Foundation
+
+/// Which surface is drawing the dial (spec §8).
+public enum DialSurface: Sendable, Equatable {
+    /// Full-screen app: second hand, animated ambient weather.
+    case app
+    /// Large / Extra-Large widgets: full Keeper and printing, static faint weather texture.
+    case widgetFull
+    /// Small / Medium / StandBy: simplified Keeper, no printing, no texture.
+    case widgetCompact
+}
+
+/// How the widget host renders color (spec §8 rendering modes).
+public enum DialInk: Sendable, Equatable {
+    case fullColor
+    /// StandBy Night Mode, Always-On, Tinted / Liquid Glass: single-tone silhouettes.
+    case monochrome
+}
+
+/// How much the dial's characters move.
+public enum DialMotion: Sendable, Equatable {
+    /// Full-screen app: the mouse runs, the wind blows, the minute hand jumps with a bounce, the Keeper steps.
+    case live
+    /// Reduce Motion: hands keep time, nobody moves.
+    case still
+    /// Widgets: each timeline entry shows the Keeper in a different moment; nothing animates within it.
+    case snapshot
+}
+
+/// Everything needed to draw one frame. A plain value so app and widget build it the same way.
+public struct DialFrame: Sendable {
+    public var date: Date
+    public var timeZone: TimeZone
+    public var sky: SkyState
+    public var weather: WeatherFace
+    public var printing: DialPrinting?
+    /// Seconds for the sweep hand, already quantized to the beat.
+    public var seconds: Double
+    public var surface: DialSurface
+    public var ink: DialInk
+    public var alwaysDark: Bool
+    /// Ambient weather animation clock in seconds; constant when Reduce Motion is on.
+    public var ambientPhase: Double
+    /// Preview offset while Time-Scrubbing; hides the second hand.
+    public var isPreview: Bool
+    public var handStyle: HandStyle
+    public var motion: DialMotion
+
+    public init(date: Date, timeZone: TimeZone, sky: SkyState, weather: WeatherFace, printing: DialPrinting?,
+                seconds: Double, surface: DialSurface, ink: DialInk = .fullColor, alwaysDark: Bool = false,
+                ambientPhase: Double = 0, isPreview: Bool = false, handStyle: HandStyle = .observatory,
+                motion: DialMotion = .snapshot) {
+        self.date = date
+        self.timeZone = timeZone
+        self.sky = sky
+        self.weather = weather
+        self.printing = printing
+        self.seconds = seconds
+        self.surface = surface
+        self.ink = ink
+        self.alwaysDark = alwaysDark
+        self.ambientPhase = ambientPhase
+        self.isPreview = isPreview
+        self.handStyle = handStyle
+        self.motion = motion
+    }
+
+    /// Builds a frame from raw inputs; the one place sky, weather, and calendar meet.
+    ///
+    /// `now` is the real time, for judging forecast age while scrubbing; nil means `date` (widgets).
+    /// `archive` supplies recorded weather past the forecast window.
+    public static func make(at date: Date, now: Date? = nil, observer: Observer, timeZone: TimeZone,
+                            snapshot: WeatherSnapshot?, archive: WeatherSnapshot? = nil,
+                            language: DialLanguage, surface: DialSurface, ink: DialInk = .fullColor,
+                            alwaysDark: Bool = false, strictBeijingTime: Bool = false,
+                            ambientPhase: Double = 0, isPreview: Bool = false, beat: Double = 8,
+                            handStyle: HandStyle = .observatory, motion: DialMotion = .snapshot) -> DialFrame {
+        let rawSeconds = Double(Calendar.current.component(.second, from: date))
+            + date.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
+        return DialFrame(
+            date: date,
+            timeZone: timeZone,
+            sky: EphemerisEngine.sky(at: date, observer: observer),
+            weather: WeatherFace(snapshot: snapshot, archive: archive, at: date, now: now ?? date),
+            printing: DialPrinting.make(for: date, timeZone: timeZone, language: language,
+                                        strictBeijingTime: strictBeijingTime),
+            seconds: (rawSeconds * beat).rounded(.down) / beat,
+            surface: surface,
+            ink: ink,
+            alwaysDark: alwaysDark,
+            ambientPhase: ambientPhase,
+            isPreview: isPreview,
+            handStyle: handStyle,
+            motion: motion
+        )
+    }
+
+    /// Where the hands point, in degrees clockwise from 12.
+    ///
+    /// The minute hand jumps once a minute, like a station clock: the mouse (or the wind) has pushed the
+    /// second hand a full lap, and the minute hand is knocked forward with a small bounce. The hour hand
+    /// moves with it, walked along by the Keeper.
+    struct HandAngles {
+        var hour: Double
+        var minute: Double
+        /// 0..<1 while the minute hand is settling after its jump; nil once it has landed.
+        var settle: Double?
+        /// The whole minute being shown, used to alternate the Keeper's stepping foot.
+        var minuteNumber: Int
+    }
+
+    /// Seconds the minute hand takes to settle after it jumps.
+    static let settleDuration = 0.9
+
+    /// - Parameter settled: ignore the bounce (used to place the date, which shouldn't jump with it).
+    func handAngles(settled: Bool = false) -> HandAngles {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let c = cal.dateComponents([.hour, .minute], from: date)
+        let hour = Double(c.hour! % 12), minute = Double(c.minute!)
+        // Every time-zone offset in use is a whole number of minutes, so UTC seconds are local seconds.
+        let intoMinute = date.timeIntervalSince1970.truncatingRemainder(dividingBy: 60)
+        let animating = !settled && motion == .live && !isPreview && intoMinute < Self.settleDuration
+        // Damped spring from the previous minute to this one: overshoots about 28% and settles in 0.9 s.
+        let f = animating ? 1 - exp(-intoMinute * 8) * cos(intoMinute * 20) : 1
+        let value = minute - 1 + f
+        return HandAngles(hour: (hour + value / 60) * 30, minute: value * 6,
+                          settle: animating ? intoMinute / Self.settleDuration : nil, minuteNumber: c.minute!)
+    }
+
+    /// Hour and minute as fractional values in `timeZone`.
+    var clock: (hour: Double, minute: Double) {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = timeZone
+        let c = cal.dateComponents([.hour, .minute, .second], from: date)
+        let minute = Double(c.minute!) + Double(c.second!) / 60
+        return (Double(c.hour!).truncatingRemainder(dividingBy: 12) + minute / 60, minute)
+    }
+}

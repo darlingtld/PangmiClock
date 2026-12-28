@@ -1,0 +1,830 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SOTA Clock Dial Prototype — Ticket 011</title>
+<style>
+  :root {
+    --bg: #000;
+    --dial-bg: #F4EFE6;
+    --dial-ink: #22252B;
+    --hand-blued: #1F3C5F;
+    --hand-blued-b: #5F83A8;
+    --hand-rhodium: #B9C2CC;
+    --vermilion: #C04A32;
+    --gold: #B99A58;
+    --silver: #D8DFE7;
+    --earthshine: #3A4252;
+    --twilight: #4C5F8A;
+    --lume: #D9F3FF;
+    --aperture-frame: #D8D2C6;
+    --shadow: rgba(25, 30, 40, 0.22);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  body {
+    background: #111;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, "PingFang SC", "PingFang TC", "Microsoft YaHei", sans-serif;
+    display: flex; flex-direction: column; align-items: center; justify-content: center;
+    min-height: 100vh; overflow-x: hidden;
+    color: #DDD;
+  }
+  #app {
+    width: 100%; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    flex: 1 1 auto; min-height: 0;
+  }
+  #stage {
+    position: relative;
+    width: min(94vmin, 920px);
+    aspect-ratio: 1 / 1;
+    background: var(--bg);
+    border-radius: 50%;
+    box-shadow: 0 0 80px rgba(0,0,0,0.65);
+    transition: background 0.4s;
+  }
+  canvas { width: 100%; height: 100%; display: block; border-radius: 50%; }
+
+  /* ---------- Control Bar ---------- */
+  #controls {
+    width: min(96vw, 880px);
+    margin: 1.2vh auto 2vh;
+    padding: 12px 14px 10px;
+    background: rgba(28,30,36,0.92);
+    backdrop-filter: blur(12px);
+    border: 1px solid #2A2D34;
+    border-radius: 14px;
+    box-shadow: 0 8px 32px rgba(0,0,0,0.5);
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 8px 14px;
+  }
+  .row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .row label { font-size: 11px; color: #9AA0A8; letter-spacing: 0.04em; text-transform: uppercase; min-width: 56px; }
+  .seg { display: inline-flex; background: #1C1F26; border: 1px solid #2E323B; border-radius: 9px; overflow: hidden; }
+  .seg button {
+    appearance: none; border: 0; background: transparent; color: #AEB4BC;
+    font: 500 12px/1 -apple-system, "PingFang SC", sans-serif; padding: 7px 11px; cursor: pointer;
+    border-right: 1px solid #2E323B;
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button.active { background: #C04A32; color: #FFF; }
+  .seg.cjk button { font-family: "PingFang SC", "PingFang TC", serif; }
+  input[type="range"] { flex: 1 1 130px; accent-color: #C04A32; height: 24px; cursor: pointer; }
+  .toggle { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: #C7CCD2; cursor: pointer; user-select: none; }
+  .toggle input { accent-color: #C04A32; width: 15px; height: 15px; cursor: pointer; }
+  #timeLabel { font-variant-numeric: tabular-nums; font-size: 12.5px; color: #E6E9EC; min-width: 104px; text-align: center; }
+  @media (min-width: 720px) {
+    #controls { grid-template-columns: 1fr 1fr; }
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="stage"><canvas id="dial"></canvas></div>
+
+  <div id="controls">
+    <div class="row">
+      <label>Time</label>
+      <input id="timeSlider" type="range" min="0" max="1439" step="1" value="660">
+      <span id="timeLabel">11:00</span>
+    </div>
+    <div class="row">
+      <label>Weather</label>
+      <div class="seg" id="weatherSeg"></div>
+      <label style="min-width:auto">Temp</label>
+      <input id="tempSlider" type="range" min="-20" max="45" step="0.5" value="22" style="max-width:130px">
+      <span id="tempLabel" style="font-size:12px; color:#E6E9EC; min-width:46px;">22°</span>
+      <label class="toggle"><input type="checkbox" id="precipChk"> ≥30% Rain</label>
+    </div>
+    <div class="row">
+      <label>Locale</label>
+      <div class="seg cjk" id="localeSeg">
+        <button data-v="en" class="active">EN</button>
+        <button data-v="zh-Hans">简中</button>
+        <button data-v="zh-Hant">繁中</button>
+      </div>
+      <label class="toggle"><input type="checkbox" id="leapChk"> Leap Month</label>
+      <label class="toggle"><input type="checkbox" id="alwaysDarkChk"> Always Dark</label>
+      <label class="toggle"><input type="checkbox" id="lowHighChk" checked> Low–High Band</label>
+    </div>
+    <div class="row" style="justify-content:center; color:#8A9099; font-size:11px;">
+      PROTOTYPE • Ticket 011 • Drag time to sweep daylight, twilight & night • Switch locale & weather to stress-test dial legibility
+    </div>
+  </div>
+</div>
+
+<script>
+'use strict';
+/* ------------------------------------------------------------------ */
+/*  SOTA Astronomical-Meteorological Dial — Throwaway Prototype       */
+/*  Locked decisions from Tickets 004 / 005 / 006 / 007               */
+/* ------------------------------------------------------------------ */
+const canvas = document.getElementById('dial');
+const ctx = canvas.getContext('2d');
+const stage = document.getElementById('stage');
+
+let W = 0, H = 0, R = 0, CX = 0, CY = 0;
+function resize() {
+  const size = stage.clientWidth;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  canvas.width = size * dpr; canvas.height = size * dpr;
+  canvas.style.width = size + 'px'; canvas.style.height = size + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  W = H = size; CX = CY = size / 2; R = size / 2;
+  render();
+}
+window.addEventListener('resize', resize);
+
+/* ------------------------- State ------------------------- */
+const state = {
+  minutes: 660,           // local minutes past midnight
+  locale: 'en',           // en | zh-Hans | zh-Hant
+  condition: 'clear',     // WeatherKit-ish category
+  temp: 22,               // °C
+  precip30: false,        // precipChance >= 30%
+  leap: false,            // Chinese leap month
+  alwaysDark: false,
+  lowHigh: true,
+};
+
+/* ---------------------- Localization --------------------- */
+const L = {
+  sectors: {
+    'clear':        { en: 'CLR',  hans: '晴',   hant: '晴'   },
+    'partlyCloudy': { en: 'CLD',  hans: '多云', hant: '多雲' },
+    'overcast':     { en: 'OVC',  hans: '阴',   hant: '陰'   },
+    'mistHaze':     { en: 'FOG',  hans: '雾',   hant: '霧'   },
+    'rain':         { en: 'RAIN', hans: '雨',   hant: '雨'   },
+    'snowIce':      { en: 'SNOW', hans: '雪',   hant: '雪'   },
+    'storm':        { en: 'STRM', hans: '暴',   hant: '暴'   },
+  },
+  weekdays: {
+    en: ['SUN','MON','TUE','WED','THU','FRI','SAT'],
+    'zh-Hans': ['周日','周一','周二','周三','周四','周五','周六'],
+    'zh-Hant': ['週日','週一','週二','週三','週四','週五','週六'],
+  },
+  monthsCJK: ['正月','二月','三月','四月','五月','六月','七月','八月','九月','十月','冬月','腊月'],
+  monthsCJKTrad: ['正月','二月','三月','四月','五月','六月','七月','八月','九月','十月','冬月','臘月'],
+  solarTerms: {
+    hans: ['立春','雨水','惊蛰','春分','清明','谷雨','立夏','小满','芒种','夏至','小暑','大暑','立秋','处暑','白露','秋分','寒露','霜降','立冬','小雪','大雪','冬至','小寒','大寒'],
+    hant: ['立春','雨水','驚蟄','春分','清明','穀雨','立夏','小滿','芒種','夏至','小暑','大暑','立秋','處暑','白露','秋分','寒露','霜降','立冬','小雪','大雪','冬至','小寒','大寒'],
+    en: ['Start of Spring','Rain Water','Awakening of Insects','Spring Equinox','Pure Brightness','Grain Rain','Start of Summer','Grain Buds','Grain in Ear','Summer Solstice','Minor Heat','Major Heat','Start of Autumn','End of Heat','White Dew','Autumn Equinox','Cold Dew',"Frost's Descent",'Start of Winter','Minor Snow','Major Snow','Winter Solstice','Minor Cold','Major Cold'],
+  },
+  lunarDays: ['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'],
+  lunarDaysTrad: ['初一','初二','初三','初四','初五','初六','初七','初八','初九','初十','十一','十二','十三','十四','十五','十六','十七','十八','十九','二十','廿一','廿二','廿三','廿四','廿五','廿六','廿七','廿八','廿九','三十'],
+};
+
+/* ---------------------- Condition helpers ---------------- */
+const SECTOR_ORDER = ['clear','partlyCloudy','overcast','mistHaze','rain','snowIce','storm'];
+function sectorInfo(cond) {
+  const map = {
+    clear: { i: 0, t: 0.55 }, partlyCloudy: { i: 1, t: 0.5 }, overcast: { i: 2, t: 0.6 },
+    mistHaze: { i: 3, t: 0.5 }, rain: { i: 4, t: 0.6 }, snowIce: { i: 5, t: 0.5 }, storm: { i: 6, t: 0.6 },
+    drizzle: { i: 4, t: 0.25 }, heavyRain: { i: 4, t: 0.88 }, flurries: { i: 5, t: 0.2 },
+    heavySnow: { i: 5, t: 0.85 }, isolatedThunderstorms: { i: 6, t: 0.25 }, hail: { i: 6, t: 0.8 },
+  };
+  return map[cond] || { i: 0, t: 0.5 };
+}
+
+/* ---------------------- Dial theme (day/night) ----------- */
+// solar altitude simulation from local time
+function solarAltitude(mins) {
+  // Peak +62° at solar noon (13:00), trough -62° at solar midnight (01:00).
+  // Use a single cosine over the full 24h so midnight is the true minimum.
+  const x = (mins - 13 * 60) / 1440;          // fraction of day past solar noon
+  return 62 * Math.cos(x * Math.PI * 2);
+}
+function themeFor(alt, alwaysDark) {
+  const t = {
+    polarity: 1,                 // 1 = light dial, 0 = dark dial
+    bg: '#F4EFE6', ink: '#22252B', plateEdge: '#D8D2C6',
+    handMain: ['#1F3C5F', '#5F83A8'],
+    shadow: 'rgba(25,30,40,0.22)', lumeOn: 0,
+    ambient: '#2A2C30', discDay: '#DCE9F4', discNight: '#16203A',
+  };
+  if (alwaysDark) alt = -30;
+  if (alt >= 12) { /* crisp daylight */ }
+  else if (alt >= 0) {
+    const k = 1 - alt / 12;    // 0 at +12, 1 at 0
+    t.bg = mix('#F4EFE6', '#C8B49A', k * 0.55);
+    t.shadow = `rgba(25,30,40,${0.22 - k * 0.06})`;
+  } else if (alt >= -6) {
+    const k = -alt / 6;        // 0..1
+    t.polarity = lerp(1, 0, smoothstep(0.42, 0.75, k)); // cross ~-3..-4.5
+    t.bg = mix('#C8B49A', '#3C4A68', smoothstep(0.1, 0.9, k));
+    t.ink = mix('#22252B', '#E8ECF1', smoothstep(0.42, 0.75, k));
+    t.plateEdge = mix('#D8D2C6', '#3A4150', smoothstep(0.42, 0.75, k));
+    t.lumeOn = smoothstep(0.45, 0.8, k);
+    t.ambient = mix('#2A2C30', '#05070B', smoothstep(0.3, 0.8, k));
+  } else if (alt >= -12) {
+    const k = (-alt - 6) / 6;
+    t.polarity = 0;
+    t.bg = mix('#3C4A68', '#141A2E', k);
+    t.ink = '#E8ECF1'; t.plateEdge = '#3A4150'; t.lumeOn = 1;
+    t.ambient = mix('#05070B', '#000000', k);
+  } else {
+    const k = Math.min(1, (-alt - 12) / 12);
+    t.polarity = 0; t.bg = mix('#141A2E', '#07090F', k);
+    t.ink = '#E8ECF1'; t.plateEdge = '#3A4150'; t.lumeOn = 1;
+    t.ambient = '#000000';
+  }
+  t.handMain = t.polarity > 0.5 ? ['#1F3C5F', '#5F83A8'] : ['#B9C2CC', '#D9F3FF'];
+  return t;
+}
+function lerp(a, b, k) { return a + (b - a) * k; }
+function smoothstep(e0, e1, x) { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); }
+function hexToRgb(h) { const n = parseInt(h.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
+function mix(a, b, k) {
+  const A = hexToRgb(a), B = hexToRgb(b);
+  return `rgb(${Math.round(lerp(A[0], B[0], k))},${Math.round(lerp(A[1], B[1], k))},${Math.round(lerp(A[2], B[2], k))})`;
+}
+
+/* ---------------------- Geometry helpers ----------------- */
+function polar(r, deg) { const a = (deg - 90) * Math.PI / 180; return [CX + r * Math.cos(a), CY + r * Math.sin(a)]; }
+function arcPt(cx, cy, r, deg) { const a = (deg - 90) * Math.PI / 180; return [cx + r * Math.cos(a), cy + r * Math.sin(a)]; }
+
+/* ---------------------- Render --------------------------- */
+function render() {
+  if (!W) return;
+  const mins = state.minutes;
+  const alt = solarAltitude(mins);
+  const th = themeFor(alt, state.alwaysDark);
+
+  stage.style.background = th.ambient;
+  ctx.clearRect(0, 0, W, H);
+
+  // ---- dial plate
+  ctx.save();
+  ctx.beginPath(); ctx.arc(CX, CY, R * 0.985, 0, Math.PI * 2); ctx.clip();
+  const g = ctx.createRadialGradient(CX, CY - R * 0.3, R * 0.1, CX, CY, R);
+  g.addColorStop(0, lighten(th.bg, th.polarity > 0.5 ? 0.05 : 0.03));
+  g.addColorStop(0.78, th.bg);
+  g.addColorStop(1, darken(th.bg, th.polarity > 0.5 ? 0.07 : 0.12));
+  ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+
+  // ---- Rehaut (inner angled ring)
+  ctx.beginPath(); ctx.arc(CX, CY, R * 0.972, 0, Math.PI * 2);
+  ctx.arc(CX, CY, R * 0.932, 0, Math.PI * 2, true);
+  ctx.fillStyle = darken(th.plateEdge, 0.06);
+  ctx.fill('evenodd');
+  ctx.beginPath(); ctx.arc(CX, CY, R * 0.932, 0, Math.PI * 2);
+  ctx.strokeStyle = darken(th.plateEdge, 0.18); ctx.lineWidth = R * 0.004; ctx.stroke();
+
+  // ---- Chapter ring: railroad minute track + 5-min numerals
+  drawChapterRing(th, mins);
+
+  // ---- 12 o'clock Celestial Horizon Disc
+  drawCelestialDisc(th, mins);
+
+  // ---- 9 o'clock Condition Retrograde Arc
+  drawConditionArc(th);
+
+  // ---- 3 o'clock Temperature Retrograde Arc
+  drawTempArc(th);
+
+  // ---- 6 o'clock dual apertures
+  drawApertures(th, mins);
+
+  // ---- hour indices
+  drawIndices(th);
+
+  // ---- center + main hands
+  drawHands(th, mins);
+
+  // ---- center pinion
+  ctx.beginPath(); ctx.arc(CX, CY, R * 0.028, 0, Math.PI * 2);
+  ctx.fillStyle = th.polarity > 0.5 ? '#C9CDD3' : '#8A939E'; ctx.fill();
+  ctx.beginPath(); ctx.arc(CX, CY, R * 0.012, 0, Math.PI * 2);
+  ctx.fillStyle = '#C04A32'; ctx.fill();
+
+  ctx.restore();
+}
+
+/* ---------------------- Chapter ring --------------------- */
+function drawChapterRing(th, mins) {
+  // railroad minute track (two concentric thin lines)
+  ctx.strokeStyle = th.ink; ctx.lineWidth = R * 0.006; ctx.globalAlpha = 0.9;
+  ctx.beginPath(); ctx.arc(CX, CY, R * 0.925, 0, Math.PI * 2); ctx.stroke();
+  ctx.beginPath(); ctx.arc(CX, CY, R * 0.895, 0, Math.PI * 2); ctx.stroke();
+  ctx.globalAlpha = 1;
+
+  // ticks
+  for (let m = 0; m < 60; m++) {
+    const is5 = m % 5 === 0;
+    const r0 = R * 0.925, r1 = R * (is5 ? 0.878 : 0.895);
+    const [x0, y0] = polar(r0, m * 6), [x1, y1] = polar(r1, m * 6);
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.strokeStyle = th.ink; ctx.lineWidth = R * (is5 ? 0.008 : 0.0035);
+    ctx.lineCap = 'round'; ctx.stroke();
+  }
+  // 5-minute numerals (05..60) — only at 1,2,4,5,7,8,10,11h to avoid complications
+  const nums = [5,10,20,25,35,40,50,55];
+  ctx.fillStyle = th.ink;
+  ctx.font = `500 ${R * 0.028}px -apple-system, "SF Pro Text"`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  nums.forEach(n => {
+    const deg = n * 6;
+    const [x, y] = polar(R * 0.845, deg);
+    ctx.fillText(String(n).padStart(2, '0'), x, y);
+  });
+}
+
+/* ---------------------- Hour indices --------------------- */
+function drawIndices(th) {
+  for (let h = 0; h < 12; h++) {
+    const deg = h * 30;
+    if (h === 12 || h === 3 || h === 6 || h === 9) continue; // interrupted at complications
+    const [x0, y0] = polar(R * 0.80, deg), [x1, y1] = polar(R * 0.875, deg);
+    // applied baton: draw a short thick bar with subtle top highlight
+    ctx.save();
+    ctx.lineCap = 'butt';
+    const w = R * 0.016;
+    // shadow
+    ctx.beginPath(); ctx.moveTo(x0 + R*0.004, y0 + R*0.006); ctx.lineTo(x1 + R*0.004, y1 + R*0.006);
+    ctx.strokeStyle = th.shadow; ctx.lineWidth = w; ctx.stroke();
+    // metal
+    const gg = ctx.createLinearGradient(x0, y0, x1, y1);
+    gg.addColorStop(0, th.polarity > 0.5 ? '#D6DAE0' : '#AAB3BE');
+    gg.addColorStop(0.5, th.polarity > 0.5 ? '#F2F4F7' : '#C6CFD9');
+    gg.addColorStop(1, th.polarity > 0.5 ? '#9AA2AC' : '#7E8894');
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.strokeStyle = gg; ctx.lineWidth = w; ctx.stroke();
+    ctx.restore();
+  }
+  // half-batons at 3,6,9 (complication zones) — small marks only at 6
+  [[6]].forEach(([h]) => {
+    const deg = h * 30;
+    const [x0, y0] = polar(R * 0.80, deg), [x1, y1] = polar(R * 0.845, deg);
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.strokeStyle = th.polarity > 0.5 ? '#C2C8CF' : '#828C98'; ctx.lineWidth = R * 0.014; ctx.lineCap = 'butt'; ctx.stroke();
+  });
+}
+
+/* ---------------------- Celestial Horizon Disc (12h) ----- */
+function drawCelestialDisc(th, mins) {
+  const dc = { x: CX, y: CY - R * 0.47 };
+  const dr = R * 0.175;
+
+  ctx.save();
+  // recessed frame
+  ctx.beginPath(); ctx.arc(dc.x, dc.y, dr * 1.10, 0, Math.PI * 2);
+  ctx.fillStyle = darken(th.plateEdge, 0.10); ctx.fill();
+  ctx.beginPath(); ctx.arc(dc.x, dc.y, dr * 1.045, 0, Math.PI * 2);
+  ctx.fillStyle = th.polarity > 0.5 ? '#1B2436' : '#0D1220'; ctx.fill();
+
+  // sky split by horizon — horizon rides opposite the sun so the disc reads
+  // like a real 24h sky window: high sky window at noon, low window at night
+  const sunAlt = solarAltitude(mins);
+  const horizonY = dc.y + dr * 0.55 * clamp(-sunAlt / 62, -1, 1);
+
+  ctx.beginPath(); ctx.arc(dc.x, dc.y, dr, 0, Math.PI * 2); ctx.clip();
+
+  // upper sky (day)
+  const sky = ctx.createLinearGradient(0, dc.y - dr, 0, horizonY);
+  sky.addColorStop(0, th.discDay);
+  sky.addColorStop(1, mix(th.discDay, '#E8C9A0', clamp(1 - Math.abs(sunAlt) / 20, 0, 1) * 0.6));
+  ctx.fillStyle = sky;
+  ctx.fillRect(dc.x - dr, dc.y - dr, dr * 2, (horizonY - (dc.y - dr)));
+
+  // twilight bands hugging the horizon from below
+  [[0.0, 0.55], [0.11, 0.40], [0.22, 0.26]].forEach(([off, a]) => {
+    ctx.fillStyle = `rgba(76,95,138,${a})`;
+    ctx.fillRect(dc.x - dr, horizonY + dr * off, dr * 2, dr * 0.11);
+  });
+
+  // lower night sky
+  const ng = ctx.createLinearGradient(0, horizonY, 0, dc.y + dr);
+  ng.addColorStop(0, th.discNight);
+  ng.addColorStop(1, darken(th.discNight, 0.25));
+  ctx.fillStyle = ng;
+  ctx.fillRect(dc.x - dr, horizonY + dr * 0.33, dr * 2, (dc.y + dr) - (horizonY + dr * 0.33));
+
+  // horizon line
+  ctx.beginPath(); ctx.moveTo(dc.x - dr, horizonY); ctx.lineTo(dc.x + dr, horizonY);
+  ctx.strokeStyle = '#B99A58'; ctx.lineWidth = dr * 0.022; ctx.stroke();
+
+  // --- Sun: 24h horological projection. Map hour angle so:
+  //     06:00 rises left (180°), 12:00 culminates top (270°->-90), 18:00 sets right (0°), 00:00 midnight bottom (90°)
+  const hrs = mins / 60;
+  const sunDeg = ((hrs - 18) / 24) * 360;   // 18:00 -> 0° (West/right), 06:00 -> 180° (East/left), 12:00 -> 270° (top), 00:00 -> 90° (bottom)
+  const orbitR = dr * 0.68;
+  const [sx, sy] = arcPt(dc.x, dc.y, orbitR, sunDeg);
+  const sunAbove = sy < horizonY;
+  const sr = dr * 0.17;
+  const sg = ctx.createRadialGradient(sx - sr*0.3, sy - sr*0.3, sr*0.1, sx, sy, sr);
+  sg.addColorStop(0, '#F8DEA6'); sg.addColorStop(1, '#D9A94E');
+  ctx.globalAlpha = sunAbove ? 1 : 0.4;
+  ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fillStyle = sg; ctx.fill();
+  ctx.globalAlpha = 1;
+
+  // --- Moon: ~180° offset with slight phase-driven drift
+  const moonDeg = sunDeg + 168;
+  const [mx, my] = arcPt(dc.x, dc.y, orbitR, moonDeg);
+  const moonAbove = my < horizonY;
+  const mr = dr * 0.15;
+  ctx.globalAlpha = moonAbove ? 0.95 : 0.38;
+  // earthshine disc
+  ctx.beginPath(); ctx.arc(mx, my, mr, 0, Math.PI * 2);
+  ctx.fillStyle = '#39415A'; ctx.fill();
+  // lit limb (waxing ~first-quarter: right half lit)
+  ctx.beginPath(); ctx.arc(mx, my, mr, -Math.PI/2, Math.PI/2); ctx.fillStyle = '#DCE3EC'; ctx.fill();
+  ctx.globalAlpha = 1;
+
+  ctx.restore();
+}
+
+/* ---------------------- Condition Retrograde Arc (9h) ---- */
+function drawConditionArc(th) {
+  const cx = CX - R * 0.44, cy = CY + R * 0.02;
+  const r = R * 0.205;
+  // Fan opens toward dial center (right, 0°) sweeping bottom (120°) -> top (-120°/240°)
+  const a0 = 120, span = 240;
+
+  ctx.save();
+  // recessed well
+  ctx.beginPath(); ctx.arc(cx, cy, r * 1.16, 0, Math.PI * 2);
+  ctx.fillStyle = darken(th.bg, 0.05); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, r * 1.10, 0, Math.PI * 2);
+  ctx.fillStyle = darken(th.plateEdge, 0.04); ctx.fill();
+
+  // 7 sectors bottom->top: Clear (bottom) .. Storm (top)
+  SECTOR_ORDER.forEach((key, i) => {
+    const deg0 = a0 - (i / 7) * span, deg1 = a0 - ((i + 1) / 7) * span;
+    const mid = (deg0 + deg1) / 2;
+    // sector separators
+    const [x0, y0] = arcPt(cx, cy, r * 0.60, deg0), [x1, y1] = arcPt(cx, cy, r * 1.0, deg0);
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.strokeStyle = th.ink; ctx.globalAlpha = 0.35; ctx.lineWidth = r * 0.012; ctx.stroke(); ctx.globalAlpha = 1;
+    // glyph
+    const [gx, gy] = arcPt(cx, cy, r * 0.80, mid);
+    drawSectorGlyph(key, gx, gy, r * 0.15, th);
+    // localized label rotated along the arc
+    const loc = state.locale === 'en' ? 'en' : (state.locale === 'zh-Hant' ? 'hant' : 'hans');
+    const txt = L.sectors[key][loc];
+    const [tx, ty] = arcPt(cx, cy, r * 1.16, mid);
+    ctx.save();
+    ctx.translate(tx, ty);
+    ctx.rotate((mid + 90) * Math.PI / 180);
+    ctx.fillStyle = th.ink;
+    ctx.font = `${state.locale === 'en' ? '600' : '500'} ${r * (state.locale === 'en' ? 0.10 : 0.12)}px -apple-system, "PingFang SC", "PingFang TC"`;
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(txt, 0, 0);
+    ctx.restore();
+  });
+
+  // cobalt precip rim when >= 30%
+  if (state.precip30) {
+    const rain0 = a0 - (4 / 7) * span, rain1 = a0 - (6 / 7) * span;
+    ctx.beginPath(); ctx.arc(cx, cy, r * 1.05, (rain1 - 90) * Math.PI/180, (rain0 - 90) * Math.PI/180);
+    ctx.strokeStyle = 'rgba(70,120,200,0.8)'; ctx.lineWidth = r * 0.05; ctx.lineCap = 'round'; ctx.stroke();
+  }
+
+  // scale inner arc line
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.60, ((a0 - span) - 90) * Math.PI/180, (a0 - 90) * Math.PI/180);
+  ctx.strokeStyle = th.ink; ctx.globalAlpha = 0.5; ctx.lineWidth = r * 0.012; ctx.stroke(); ctx.globalAlpha = 1;
+
+  // vermilion condition hand
+  const info = sectorInfo(state.condition);
+  const deg = a0 - ((info.i + info.t) / 7) * span;
+  drawArcHand(cx, cy, deg, r * 0.56, r * 0.16, '#C04A32', th, true);
+
+  // pivot
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.11, 0, Math.PI * 2);
+  ctx.fillStyle = th.polarity > 0.5 ? '#2A2E35' : '#C7CDD4'; ctx.fill();
+  ctx.restore();
+}
+
+function drawSectorGlyph(key, x, y, s, th) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.strokeStyle = th.ink; ctx.fillStyle = th.ink;
+  ctx.lineWidth = s * 0.12; ctx.lineCap = 'round';
+  ctx.globalAlpha = 0.75;
+  const p = s * 0.5;
+  switch (key) {
+    case 'clear':
+      ctx.beginPath(); ctx.arc(0, 0, p * 0.5, 0, Math.PI * 2); ctx.stroke();
+      for (let i = 0; i < 8; i++) { const a = i * Math.PI/4; ctx.beginPath(); ctx.moveTo(Math.cos(a)*p*0.72, Math.sin(a)*p*0.72); ctx.lineTo(Math.cos(a)*p, Math.sin(a)*p); ctx.stroke(); }
+      break;
+    case 'partlyCloudy':
+      ctx.beginPath(); ctx.arc(-p*0.25, -p*0.2, p*0.32, 0, Math.PI*2); ctx.stroke();
+      cloud(0.1*p, 0.15*p, p*0.55);
+      break;
+    case 'overcast': cloud(0, 0, p*0.7); break;
+    case 'mistHaze':
+      for (let i = -1; i <= 1; i++) { ctx.beginPath(); ctx.moveTo(-p*0.7, i*p*0.32); ctx.lineTo(p*0.7, i*p*0.32); ctx.stroke(); }
+      break;
+    case 'rain':
+      cloud(0, -p*0.25, p*0.6);
+      [-0.4, 0, 0.4].forEach(o => { ctx.beginPath(); ctx.moveTo(o*p, p*0.25); ctx.lineTo(o*p - p*0.15, p*0.62); ctx.stroke(); });
+      break;
+    case 'snowIce':
+      cloud(0, -p*0.25, p*0.6);
+      [-0.4, 0, 0.4].forEach(o => { ctx.beginPath(); ctx.arc(o*p, p*0.42, p*0.10, 0, Math.PI*2); ctx.stroke(); });
+      break;
+    case 'storm':
+      cloud(0, -p*0.25, p*0.6);
+      ctx.beginPath(); ctx.moveTo(-p*0.05, p*0.05); ctx.lineTo(-p*0.3, p*0.5); ctx.lineTo(0, p*0.5); ctx.lineTo(-p*0.18, p*0.9); ctx.stroke();
+      break;
+  }
+  ctx.restore();
+  function cloud(cx, cy, w) {
+    ctx.beginPath();
+    ctx.arc(cx - w*0.3, cy, w*0.32, Math.PI*0.5, Math.PI*1.5);
+    ctx.arc(cx, cy - w*0.22, w*0.38, Math.PI*0.95, Math.PI*1.95);
+    ctx.arc(cx + w*0.32, cy, w*0.30, Math.PI*1.5, Math.PI*0.5);
+    ctx.closePath(); ctx.stroke();
+  }
+}
+
+/* ---------------------- Temperature Retrograde Arc (3h) -- */
+function drawTempArc(th) {
+  const cx = CX + R * 0.44, cy = CY + R * 0.02;
+  const r = R * 0.205;
+  // Fan opens toward dial center (left, 180°) sweeping bottom (60°) -> top (300°/-60°)
+  const a0 = 60, span = 240;
+
+  ctx.save();
+  // recessed well
+  ctx.beginPath(); ctx.arc(cx, cy, r * 1.16, 0, Math.PI * 2);
+  ctx.fillStyle = darken(th.bg, 0.05); ctx.fill();
+  ctx.beginPath(); ctx.arc(cx, cy, r * 1.10, 0, Math.PI * 2);
+  ctx.fillStyle = darken(th.plateEdge, 0.04); ctx.fill();
+
+  // ticks: -20..+45 every 5°, cold (bottom) -> hot (top)
+  const tMin = -20, tMax = 45;
+  for (let t = tMin; t <= tMax; t += 5) {
+    const k = (t - tMin) / (tMax - tMin);
+    const deg = a0 + k * span;
+    const major = t % 10 === 0;
+    const [x0, y0] = arcPt(cx, cy, r * (major ? 0.60 : 0.66), deg);
+    const [x1, y1] = arcPt(cx, cy, r * 1.0, deg);
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.strokeStyle = th.ink; ctx.globalAlpha = major ? 0.9 : 0.4;
+    ctx.lineWidth = r * (major ? 0.018 : 0.008); ctx.stroke(); ctx.globalAlpha = 1;
+    if (major) {
+      const [tx, ty] = arcPt(cx, cy, r * 1.17, deg);
+      ctx.save();
+      ctx.translate(tx, ty);
+      ctx.rotate((deg - 90) * Math.PI / 180);
+      ctx.fillStyle = th.ink;
+      ctx.font = `500 ${r * 0.095}px -apple-system`;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(String(t), 0, 0);
+      ctx.restore();
+    }
+  }
+
+  // today's Low-High tonal band (simulate 14..27°C)
+  if (state.lowHigh) {
+    const lo = 14, hi = 27;
+    const k0 = (lo - tMin) / (tMax - tMin), k1 = (hi - tMin) / (tMax - tMin);
+    const d0 = a0 + k0 * span, d1 = a0 + k1 * span;
+    ctx.beginPath(); ctx.arc(cx, cy, r * 0.93, (d0 - 90) * Math.PI/180, (d1 - 90) * Math.PI/180);
+    ctx.strokeStyle = th.polarity > 0.5 ? 'rgba(180,150,90,0.35)' : 'rgba(185,154,88,0.45)';
+    ctx.lineWidth = r * 0.10; ctx.lineCap = 'butt'; ctx.stroke();
+  }
+
+  // scale inner line
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.60, (a0 - 90) * Math.PI/180, ((a0 + span) - 90) * Math.PI/180);
+  ctx.strokeStyle = th.ink; ctx.globalAlpha = 0.5; ctx.lineWidth = r * 0.012; ctx.stroke(); ctx.globalAlpha = 1;
+
+  // temp hand (rhodium/blued)
+  const tc = clamp(state.temp, tMin, tMax);
+  const deg = a0 + ((tc - tMin) / (tMax - tMin)) * span;
+  drawArcHand(cx, cy, deg, r * 0.56, r * 0.15, th.handMain[0], th, false);
+
+  // Feels-like hairline marker (simulate +6°)
+  const feels = clamp(state.temp + (state.temp >= 28 ? 6 : state.temp <= 5 ? -7 : 0), tMin, tMax);
+  if (Math.abs(feels - state.temp) >= 4) {
+    const fd = a0 + ((feels - tMin) / (tMax - tMin)) * span;
+    const [x0, y0] = arcPt(cx, cy, r * 0.60, fd), [x1, y1] = arcPt(cx, cy, r * 0.85, fd);
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1);
+    ctx.strokeStyle = th.ink; ctx.lineWidth = r * 0.008; ctx.setLineDash([r*0.02, r*0.02]); ctx.stroke(); ctx.setLineDash([]);
+  }
+
+  // pivot
+  ctx.beginPath(); ctx.arc(cx, cy, r * 0.11, 0, Math.PI * 2);
+  ctx.fillStyle = th.polarity > 0.5 ? '#2A2E35' : '#C7CDD4'; ctx.fill();
+  ctx.restore();
+}
+
+/* ---------------------- Arc hand -------------------------- */
+function drawArcHand(cx, cy, deg, len, tail, color, th, vermilion) {
+  const [tx, ty] = arcPt(cx, cy, len, deg);
+  const [bx, by] = arcPt(cx, cy, -tail, deg);
+  const w = len * 0.085;
+  // perpendicular
+  const a = (deg - 90) * Math.PI / 180;
+  const px = Math.cos(a + Math.PI / 2) * w / 2, py = Math.sin(a + Math.PI / 2) * w / 2;
+  ctx.save();
+  // shadow
+  ctx.beginPath();
+  ctx.moveTo(bx - px + R*0.004, by - py + R*0.006);
+  ctx.lineTo(tx - px * 0.3 + R*0.004, ty - py * 0.3 + R*0.006);
+  ctx.lineTo(tx + px * 0.3 + R*0.004, ty + py * 0.3 + R*0.006);
+  ctx.lineTo(bx + px + R*0.004, by + py + R*0.006);
+  ctx.closePath(); ctx.fillStyle = th.shadow; ctx.fill();
+  // body
+  const gg = ctx.createLinearGradient(bx, by, tx, ty);
+  gg.addColorStop(0, darken(color, 0.15)); gg.addColorStop(0.5, lighten(color, 0.12)); gg.addColorStop(1, color);
+  ctx.beginPath();
+  ctx.moveTo(bx - px, by - py);
+  ctx.lineTo(tx - px * 0.3, ty - py * 0.3);
+  ctx.lineTo(tx + px * 0.3, ty + py * 0.3);
+  ctx.lineTo(bx + px, by + py);
+  ctx.closePath(); ctx.fillStyle = gg; ctx.fill();
+  ctx.restore();
+}
+
+/* ---------------------- 6h dual apertures ----------------- */
+function drawApertures(th, mins) {
+  const ax = CX, ay = CY + R * 0.46;
+  const aw = R * 0.34, ah = R * 0.105;
+  const gap = R * 0.018;
+
+  ctx.save();
+  // frames
+  [0, 1].forEach(i => {
+    const y = ay + i * (ah + gap) - ah / 2;
+    roundRect(ax - aw / 2, y, aw, ah, ah * 0.18);
+    ctx.fillStyle = darken(th.plateEdge, 0.10); ctx.fill();
+    roundRect(ax - aw / 2 + R*0.004, y + R*0.004, aw - R*0.008, ah - R*0.008, ah * 0.14);
+    ctx.fillStyle = th.polarity > 0.5 ? '#FBF8F2' : '#151B28'; ctx.fill();
+  });
+
+  const day = 25, wd = 4; // Thursday (example)
+  const loc = state.locale;
+
+  // --- Upper: Gregorian
+  let g1;
+  if (loc === 'en') g1 = `${L.weekdays.en[wd]} · DEC ${day}`;
+  else if (loc === 'zh-Hans') g1 = `${L.weekdays['zh-Hans'][wd]} · 12月${day}日`;
+  else g1 = `${L.weekdays['zh-Hant'][wd]} · 12月${day}日`;
+  ctx.fillStyle = th.polarity > 0.5 ? '#22252B' : '#E8ECF1';
+  ctx.font = `${loc === 'en' ? '600' : '500'} ${ah * (loc === 'en' ? 0.36 : 0.38)}px -apple-system, "Songti SC", "STSong", "PingFang SC", "PingFang TC", serif`;
+  ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  ctx.fillText(g1, ax, ay - ah / 2 + ah / 2);
+
+  // --- Lower: Lunar + Solar Term
+  const lunarMonth = state.leap ? 6 : 11;
+  const lunarDay = state.leap ? 8 : 16;
+  const solarTermIdx = state.leap ? 11 : 22; // 大暑 or 冬至
+  let l1, l2 = '';
+  if (loc === 'zh-Hans') {
+    l1 = `${state.leap ? '闰' : ''}${L.monthsCJK[lunarMonth - 1]}${L.lunarDays[lunarDay - 1]} · ${L.solarTerms.hans[solarTermIdx]}`;
+  } else if (loc === 'zh-Hant') {
+    l1 = `${state.leap ? '閏' : ''}${L.monthsCJKTrad[lunarMonth - 1]}${L.lunarDaysTrad[lunarDay - 1]} · ${L.solarTerms.hant[solarTermIdx]}`;
+  } else {
+    l1 = `${state.leap ? 'Leap ' : ''}${ordinal(lunarMonth)} Mo · ${lunarDay}`;
+    l2 = L.solarTerms.en[solarTermIdx];
+  }
+
+  const y2 = ay + (ah + gap) + ah / 2 - ah; // center of lower window
+  if (loc === 'en') {
+    // two-line Serif
+    ctx.font = `500 ${ah * 0.30}px Georgia, "Songti SC", serif`;
+    ctx.fillText(l1, ax, y2 - ah * 0.16);
+    // gold accent on solar term entry day
+    ctx.fillStyle = '#B99A58';
+    ctx.font = `500 ${ah * 0.26}px Georgia, "Songti SC", serif`;
+    ctx.fillText(l2, ax, y2 + ah * 0.20);
+  } else {
+    // single horizontal Songti line with gold leap prefix & solar term
+    const font = `500 ${ah * 0.40}px "Songti SC", "STSong", "PingFang SC", "PingFang TC", serif`;
+    ctx.font = font;
+    const full = l1;
+    const totalW = ctx.measureText(full).width;
+    let x = ax - totalW / 2;
+    const parts = splitCJKLunar(full, state.leap, loc);
+    parts.forEach(p => {
+      ctx.fillStyle = p.gold ? '#B99A58' : (th.polarity > 0.5 ? '#22252B' : '#E8ECF1');
+      ctx.fillText(p.t, x + ctx.measureText(p.t).width / 2, y2);
+      x += ctx.measureText(p.t).width;
+    });
+  }
+  ctx.restore();
+}
+
+function splitCJKLunar(str, leap, loc) {
+  // color leap prefix & solar term gold
+  const parts = [];
+  let s = str;
+  if (leap) { parts.push({ t: loc === 'zh-Hant' ? '閏' : '闰', gold: true }); s = s.slice(1); }
+  const idx = s.indexOf(' · ');
+  parts.push({ t: s.slice(0, idx + 3), gold: false });
+  parts.push({ t: s.slice(idx + 3), gold: true });
+  return parts;
+}
+function ordinal(n) {
+  const s = ['th','st','nd','rd'], v = n % 100;
+  return n + (s[(v - 20) % 10] || s[v] || s[0]);
+}
+
+/* ---------------------- Main hands ------------------------ */
+function drawHands(th, mins) {
+  const h = mins / 60, m = mins % 60, s = 0;
+  const hDeg = (h % 12) * 30 + m * 0.5;
+  const mDeg = m * 6;
+  const sDeg = s * 6;
+
+  // hour
+  drawMainHand(th, hDeg, R * 0.46, R * 0.045, th.handMain[0], th.handMain[1]);
+  // minute
+  drawMainHand(th, mDeg, R * 0.66, R * 0.032, th.handMain[0], th.handMain[1]);
+  // sweep second (vermilion tip)
+  const [sx, sy] = polar(R * 0.72, sDeg), [bx, by] = polar(-R * 0.16, sDeg);
+  ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(sx, sy);
+  ctx.strokeStyle = '#C04A32'; ctx.lineWidth = R * 0.008; ctx.lineCap = 'round'; ctx.stroke();
+  // counterweight
+  ctx.beginPath(); ctx.arc(bx, by, R * 0.016, 0, Math.PI * 2); ctx.fillStyle = '#C04A32'; ctx.fill();
+}
+
+function drawMainHand(th, deg, len, w, c0, c1) {
+  const [tx, ty] = polar(len, deg), [bx, by] = polar(-R * 0.055, deg);
+  const a = (deg - 90) * Math.PI / 180;
+  const px = Math.cos(a + Math.PI / 2) * w, py = Math.sin(a + Math.PI / 2) * w;
+  ctx.save();
+  // shadow
+  ctx.beginPath();
+  ctx.moveTo(bx - px + R*0.005, by - py + R*0.007);
+  ctx.lineTo(tx - px * 0.35 + R*0.005, ty - py * 0.35 + R*0.007);
+  ctx.lineTo(tx + px * 0.35 + R*0.005, ty + py * 0.35 + R*0.007);
+  ctx.lineTo(bx + px + R*0.005, by + py + R*0.007);
+  ctx.closePath(); ctx.fillStyle = th.shadow; ctx.fill();
+  // faceted dauphine body
+  const gg = ctx.createLinearGradient(bx - px, by - py, bx + px, by + py);
+  gg.addColorStop(0, c0); gg.addColorStop(0.5, c1); gg.addColorStop(1, c0);
+  ctx.beginPath();
+  ctx.moveTo(bx - px, by - py);
+  ctx.lineTo(tx, ty);
+  ctx.lineTo(bx + px, by + py);
+  ctx.closePath(); ctx.fillStyle = gg; ctx.fill();
+  // facet ridge
+  ctx.beginPath(); ctx.moveTo(bx, by); ctx.lineTo(tx, ty);
+  ctx.strokeStyle = lighten(c1, 0.15); ctx.lineWidth = w * 0.35; ctx.stroke();
+  ctx.restore();
+}
+
+/* ---------------------- Utilities ------------------------- */
+function roundRect(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+function lighten(c, k) {
+  if (c.startsWith('rgb')) return c;
+  const [r, g, b] = hexToRgb(c);
+  return `rgb(${Math.min(255, Math.round(r + 255 * k))},${Math.min(255, Math.round(g + 255 * k))},${Math.min(255, Math.round(b + 255 * k))})`;
+}
+function darken(c, k) {
+  if (c.startsWith('rgb')) return c;
+  const [r, g, b] = hexToRgb(c);
+  return `rgb(${Math.max(0, Math.round(r * (1 - k)))},${Math.max(0, Math.round(g * (1 - k)))},${Math.max(0, Math.round(b * (1 - k)))})`;
+}
+function clamp(v, a, b) { return Math.min(b, Math.max(a, v)); }
+
+/* ---------------------- Controls -------------------------- */
+const timeSlider = document.getElementById('timeSlider');
+const timeLabel = document.getElementById('timeLabel');
+const tempSlider = document.getElementById('tempSlider');
+const tempLabel = document.getElementById('tempLabel');
+
+const weatherKeys = ['clear','partlyCloudy','overcast','mistHaze','rain','snowIce','storm','heavyRain','heavySnow','isolatedThunderstorms'];
+const weatherLabels = { clear:'Clear', partlyCloudy:'P.Cloud', overcast:'Ovcst', mistHaze:'Fog', rain:'Rain', snowIce:'Snow', storm:'Storm', heavyRain:'HvyRain', heavySnow:'HvySnow', isolatedThunderstorms:'IsoTStorm' };
+const weatherSeg = document.getElementById('weatherSeg');
+weatherKeys.forEach(k => {
+  const b = document.createElement('button');
+  b.textContent = weatherLabels[k]; b.dataset.v = k;
+  if (k === state.condition) b.classList.add('active');
+  b.onclick = () => { state.condition = k; syncActive(weatherSeg, k); render(); };
+  weatherSeg.appendChild(b);
+});
+
+function syncActive(seg, v) { [...seg.children].forEach(b => b.classList.toggle('active', b.dataset.v === v)); }
+
+document.getElementById('localeSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.locale = b.dataset.v; syncActive(document.getElementById('localeSeg'), state.locale); render();
+});
+
+timeSlider.oninput = () => {
+  state.minutes = +timeSlider.value;
+  const h = Math.floor(state.minutes / 60), m = state.minutes % 60;
+  timeLabel.textContent = `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}`;
+  render();
+};
+tempSlider.oninput = () => { state.temp = +tempSlider.value; tempLabel.textContent = `${state.temp}°`; render(); };
+document.getElementById('precipChk').onchange = e => { state.precip30 = e.target.checked; render(); };
+document.getElementById('leapChk').onchange = e => { state.leap = e.target.checked; render(); };
+document.getElementById('alwaysDarkChk').onchange = e => { state.alwaysDark = e.target.checked; render(); };
+document.getElementById('lowHighChk').onchange = e => { state.lowHigh = e.target.checked; render(); };
+
+resize();
+</script>
+</body>
+</html>

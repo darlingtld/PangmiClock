@@ -1,0 +1,530 @@
+import ClockCore
+import SwiftUI
+
+/// Draws the Temperature Keeper on the hour-hand tip (spec §2.2, §8, §9.3).
+///
+/// Drawn in code from the validated prototype. `KeeperRenderer` is the seam where the
+/// designer's layered vector assets replace these paths without touching callers.
+struct KeeperRenderer {
+    let size: CGFloat
+    let outfit: KeeperOutfit
+    let prop: KeeperProp
+    let temperature: Double?
+    let theme: DialTheme
+    let mono: Bool
+    /// Head, hat or snowball, and the prop only. Off everywhere today: at the enlarged
+    /// widget size the full figure reads better than a floating head.
+    var simplified = false
+    /// The small temperature label under his feet; widgets show the number beside the dial instead.
+    var showLabel = true
+    let desaturation: Double
+    /// Breathing, blinking, waving, stepping; `.rest` draws him still.
+    var pose: KeeperPose
+
+    init(size: CGFloat, outfit: KeeperOutfit, prop: KeeperProp, temperature: Double?, theme: DialTheme, mono: Bool,
+         simplified: Bool = false, showLabel: Bool = true, desaturation: Double, pose: KeeperPose = .rest) {
+        self.size = size
+        self.outfit = outfit
+        self.prop = prop
+        self.temperature = temperature
+        self.theme = theme
+        self.mono = mono
+        self.simplified = simplified
+        self.showLabel = showLabel
+        self.desaturation = desaturation
+        self.pose = pose
+    }
+
+    func draw(in ctx: inout GraphicsContext, standingOn anchor: CGPoint) {
+        var c = ctx
+        // Upright under gravity at every hour; feet on the hand tip. Leans pivot about the feet.
+        c.translateBy(x: anchor.x, y: anchor.y)
+        c.rotate(by: .radians(pose.lean))
+        c.translateBy(x: size * pose.shiver, y: size * (pose.bob - (simplified ? 0.10 : 0.55)))
+        let pen = Pen(ctx: c, s: size, mono: mono,
+                      tint: outfit == .offline ? 0 : desaturation, dark: theme.isDark)
+
+        if !simplified {
+            // The shadow stays on the hand while he hops.
+            pen.fill(Path(ellipseIn: pen.rect(-0.40, 0.44 - pose.bob, 0.80, 0.28)), mono ? .clear : theme.shadow, outline: false)
+            if outfit != .snowman { feet(pen) }
+        }
+        switch outfit {
+        case .snowman: snowman(pen)
+        case .melting: melting(pen)
+        case .parka, .bundled, .content, .summer, .offline: keeper(pen)
+        }
+        if prop != .none { drawProp(pen) }
+        if showLabel && !simplified { label(pen) }
+    }
+
+    // MARK: Outfits
+
+    func snowman(_ p: Pen) {
+        let snow = theme.isDark ? Color(hex: 0xF2F7FF) : .white
+        let shade = theme.isDark ? Color(hex: 0xC9D8EC) : Color(hex: 0xDFE8F4)
+        let edge = theme.isDark ? Color(hex: 0xAEBED6) : Color(hex: 0xBCCAD8)
+        let twig = Color(hex: theme.isDark ? 0x8A6B4E : 0x6B4E35)
+        if !simplified {
+            p.ball(center: (0, 0.24), radius: 0.34, light: snow, dark: shade, edge: edge)
+            p.line([(-0.30, 0.12), (-0.50, 0.42)], twig, 0.035)
+            if !prop.holdsUmbrella {
+                // Twig arm swings from hanging down (65° below level) up over his head to wave.
+                let a = (65 - 115 * pose.wave) * .pi / 180 + pose.waveSwing
+                let end = (0.30 + 0.38 * cos(a), 0.12 + 0.38 * sin(a))
+                p.line([(0.30, 0.12), end], twig, 0.035)
+                if pose.wave > 0.3 {
+                    // Little twig fingers.
+                    p.line([end, (end.0 + 0.08 * cos(a - 0.6), end.1 + 0.08 * sin(a - 0.6))], twig, 0.025)
+                    p.line([end, (end.0 + 0.08 * cos(a + 0.6), end.1 + 0.08 * sin(a + 0.6))], twig, 0.025)
+                }
+            }
+        }
+        p.ball(center: (0, -0.22), radius: 0.24, light: snow, dark: shade, edge: edge)
+        p.fill(p.poly([(0, -0.24), (0.22, -0.18), (0.01, -0.15)]), Color(hex: 0xD97A2B))
+        if prop.isStartled {
+            wideEyes(p, y: -0.29, dx: 0.09)
+            p.fill(p.circle(0, -0.15, 0.04), Color(hex: 0x141820))
+        } else {
+            if pose.blink {
+                p.stroke(p.line((-0.12, -0.29), (-0.06, -0.29)), Color(hex: 0x141820), 0.02)
+                p.stroke(p.line((0.06, -0.29), (0.12, -0.29)), Color(hex: 0x141820), 0.02)
+            } else {
+                p.fill(p.circle(-0.09, -0.29, 0.025), Color(hex: 0x141820))
+                p.fill(p.circle(0.09, -0.29, 0.025), Color(hex: 0x141820))
+            }
+            p.stroke(p.arc(0, -0.17, 0.09, 0.15 * .pi, 0.85 * .pi), Color(hex: 0x141820), 0.022)
+        }
+        let hat = Color(hex: theme.isDark ? 0x10141D : 0x1B212C)
+        p.fill(Path(p.rect(-0.17, -0.46, 0.34, 0.06)), hat)
+        p.fill(Path(p.rect(-0.12, -0.70, 0.24, 0.25)), hat)
+        p.fill(Path(p.rect(-0.12, -0.50, 0.24, 0.05)), DialTheme.vermilion)
+        if !simplified {
+            p.fill(Path(p.rect(-0.17, -0.05, 0.34, 0.09)), DialTheme.cobalt)
+            p.fill(Path(p.rect(0.10, -0.03, 0.09, 0.28)), DialTheme.cobalt)
+        }
+    }
+
+    func melting(_ p: Pen) {
+        let skin = Color(hex: 0xE8B98F)
+        if !simplified {
+            p.fill(p.poly([(-0.22, 0.10), (-0.18, 0.52), (0.18, 0.52), (0.22, 0.10)]), Color(hex: 0xF2F0E4),
+                   edge: Color(hex: theme.isDark ? 0xC9CCB9 : 0xB8BBA8))
+            // Left hand wipes the brow.
+            p.stroke(p.quad((-0.22, 0.14), (-0.42, -0.05), (-0.20, -0.30)), skin, 0.08)
+            p.stroke(p.line((0.22, 0.14), (0.40, -0.02)), skin, 0.08)
+            if !prop.holdsUmbrella { fan(p) }
+        }
+        p.ball(center: (0, -0.16), radius: 0.25, light: Color(hex: 0xF6D9B4), dark: skin,
+               edge: Color(hex: theme.isDark ? 0xC79B76 : 0xB98A66))
+        if !mono {
+            p.fill(p.circle(-0.15, -0.12, 0.06), Color(hex: 0xE8876A).opacity(0.55), outline: false)
+            p.fill(p.circle(0.15, -0.12, 0.06), Color(hex: 0xE8876A).opacity(0.55), outline: false)
+        }
+        if prop.isStartled {
+            wideEyes(p, y: -0.22, dx: 0.10)
+        } else {
+            p.stroke(p.arc(-0.10, -0.22, 0.05, 1.15 * .pi, 1.85 * .pi), Color(hex: 0x141820), 0.028)
+            p.stroke(p.arc(0.10, -0.22, 0.05, 1.15 * .pi, 1.85 * .pi), Color(hex: 0x141820), 0.028)
+        }
+        p.fill(p.circle(0, -0.08, 0.045), Color(hex: 0x8A3B28))
+        for (x, y) in [(-0.30, -0.32), (0.30, -0.38), (0.34, -0.10)] { p.fill(drop(p, x, y), Color(hex: 0x5D9CE6)) }
+
+        // Straw hat, tilted.
+        var h = p
+        h.ctx.rotate(by: .radians(-0.12))
+        h.fill(Path(ellipseIn: h.rect(-0.46, -0.56, 0.92, 0.32)), Color(hex: 0xE7C97A))
+        h.fill(h.arc(0, -0.42, 0.24, .pi, 2 * .pi, close: true), Color(hex: 0xD4B465))
+        h.fill(Path(h.rect(-0.23, -0.45, 0.46, 0.05)), DialTheme.vermilion)
+
+        if !simplified && !mono {
+            for x in [-0.28, 0.28] {
+                var w = Path()
+                w.move(to: p.pt(x, -0.62))
+                w.addQuadCurve(to: p.pt(x, -0.86), control: p.pt(x + 0.06, -0.74))
+                w.addQuadCurve(to: p.pt(x, -1.10), control: p.pt(x - 0.06, -0.98))
+                p.stroke(w, Color(hex: 0xD48A45).opacity(0.45), 0.022)
+            }
+        }
+    }
+
+    func keeper(_ p: Pen) {
+        let offline = outfit == .offline
+        let parka = outfit == .parka
+        let cold = parka || outfit == .bundled
+        let summer = outfit == .summer
+        let gray = Color(hex: theme.isDark ? 0x8C99AE : 0x8A93A3)
+        let coat: Color = switch outfit {
+        case .parka: Color(hex: 0xC8453A)      // red down parka
+        case .bundled: Color(hex: 0x5D9CE6)    // blue wool coat
+        case .content: Color(hex: 0x7FA98C)    // sage vest
+        case .summer: Color(hex: 0xF4C542)     // yellow tee
+        default: gray
+        }
+        let skin = Color(hex: 0xE0B28C)
+        let edge = theme.isDark ? Color.white.opacity(0.15) : Color.black.opacity(0.12)
+        // Coat sleeves to the wrist when cold, short sleeves in summer, bare arms with the vest.
+        let sleeve: Color? = cold ? coat : nil
+        let mitten = parka ? Color(hex: 0xF2EDE4) : DialTheme.vermilion
+        if !simplified {
+            if parka {
+                // Puffy quilted body down to the knees.
+                p.fill(p.poly([(-0.27, 0.05), (-0.25, 0.60), (0.25, 0.60), (0.27, 0.05)]), coat, edge: edge)
+                for y in [0.20, 0.34, 0.48] {
+                    var seam = Path()
+                    seam.move(to: p.pt(-0.25, y)); seam.addQuadCurve(to: p.pt(0.25, y), control: p.pt(0, y + 0.04))
+                    p.stroke(seam, Color.black.opacity(0.22), 0.016)
+                }
+                p.stroke(p.poly([(0, 0.06), (0, 0.60)]), Color(hex: 0x6E1F18), 0.018)
+            } else if summer {
+                // T-shirt and shorts with bare knees.
+                p.fill(p.poly([(-0.21, 0.06), (-0.19, 0.36), (0.19, 0.36), (0.21, 0.06)]), coat, edge: edge)
+                p.fill(p.poly([(-0.19, 0.34), (-0.20, 0.48), (0.20, 0.48), (0.19, 0.34)]), Color(hex: 0x3F7FBF), edge: edge)
+                p.stroke(p.poly([(-0.11, 0.48), (-0.11, 0.56)]), skin, 0.08)
+                p.stroke(p.poly([(0.11, 0.48), (0.11, 0.56)]), skin, 0.08)
+            } else {
+                p.fill(p.poly([(-0.22, 0.06), (-0.19, 0.54), (0.19, 0.54), (0.22, 0.06)]), coat, edge: edge)
+                for y in [0.16, 0.30, 0.44] { p.fill(p.circle(0, y, 0.022), Color(hex: theme.isDark ? 0x1F242D : 0x3A4350)) }
+            }
+            if cold {
+                // Scarf with a tail; the parka's is thicker and striped.
+                let scarf = parka ? Color(hex: 0xF2EDE4) : DialTheme.vermilion
+                p.fill(Path(p.rect(-0.20, -0.02, 0.40, parka ? 0.12 : 0.09)), scarf)
+                p.fill(Path(p.rect(0.09, 0.01, 0.09, 0.28)), scarf)
+                if parka {
+                    for y in [0.12, 0.20] { p.fill(Path(p.rect(0.09, y, 0.09, 0.03)), DialTheme.vermilion, outline: false) }
+                }
+            }
+            let shoulderX = parka ? 0.25 : 0.21
+            func arm(_ a: (Double, Double), _ b: (Double, Double), _ end: (Double, Double)) {
+                if let sleeve {
+                    p.stroke(p.quad(a, b, end), sleeve, parka ? 0.12 : 0.09)
+                    p.fill(p.circle(end.0, end.1, parka ? 0.065 : 0.055), mitten)
+                } else {
+                    p.stroke(p.quad(a, b, end), skin, 0.08)
+                    if summer {
+                        // Short sleeve over the upper arm.
+                        let mid = ((a.0 * 0.65 + b.0 * 0.35), (a.1 * 0.65 + b.1 * 0.35))
+                        p.stroke(p.poly([a, mid]), coat, 0.11)
+                    }
+                }
+            }
+            arm((-shoulderX, 0.16), (-shoulderX - 0.21, 0.28), (-0.30, 0.56))
+            if !prop.holdsUmbrella {
+                if pose.wave > 0.05 {
+                    // Right arm raised, hand waving above his shoulder.
+                    let a = (70 - 135 * pose.wave) * .pi / 180 + pose.waveSwing
+                    let end = (shoulderX + 0.40 * cos(a), 0.16 + 0.40 * sin(a))
+                    arm((shoulderX, 0.16), (shoulderX + 0.24 * cos(a + 0.35), 0.16 + 0.24 * sin(a + 0.35)), end)
+                    if sleeve == nil { p.fill(p.circle(end.0, end.1, 0.055), skin, outline: false) }
+                } else {
+                    arm((shoulderX, 0.16), (shoulderX + 0.21, 0.28), (0.30, 0.56))
+                }
+            }
+        }
+        p.ball(center: (0, -0.16), radius: 0.25, light: Color(hex: 0xF2D6B8), dark: skin,
+               edge: Color(hex: theme.isDark ? 0xC79B76 : 0xB98A66))
+        if prop.isStartled {
+            wideEyes(p, y: -0.20, dx: 0.10)
+            p.fill(p.circle(0, -0.08, 0.04), Color(hex: 0x8A3B28))
+        } else {
+            let ink = Color(hex: 0x141820)
+            p.stroke(p.arc(-0.10, -0.20, 0.05, 1.1 * .pi, 1.9 * .pi), ink, 0.026)
+            p.stroke(p.arc(0.10, -0.20, 0.05, 1.1 * .pi, 1.9 * .pi), ink, 0.026)
+            if parka {
+                // Teeth-gritting frown instead of a smile.
+                p.stroke(p.arc(0, -0.03, 0.06, 1.15 * .pi, 1.85 * .pi), ink, 0.026)
+            } else {
+                p.stroke(p.arc(0, -0.12, 0.07, 0.15 * .pi, 0.85 * .pi), ink, 0.026)
+            }
+        }
+        if cold && !mono {
+            // Wind-bitten cheeks.
+            for x in [-0.15, 0.15] {
+                p.fill(p.circle(x, -0.10, 0.045), Color(hex: 0xE8665A).opacity(parka ? 0.6 : 0.4), outline: false)
+            }
+        }
+        if summer && !mono {
+            // A bead of sweat on his temple.
+            p.fill(drop(p, 0.20, -0.26), Color(hex: 0x7EC3F0))
+        }
+        if parka {
+            // Trapper hat: fur brim and ear flaps.
+            let fur = Color(hex: 0xE8DCC6)
+            p.fill(p.arc(0, -0.33, 0.25, .pi, 2 * .pi, close: true), Color(hex: 0x6B4A33))
+            for x in [-0.23, 0.23] { p.fill(Path(ellipseIn: p.rect(x - 0.07, -0.34, 0.14, 0.24)), fur) }
+            p.fill(Path(roundedRect: p.rect(-0.27, -0.40, 0.54, 0.09), cornerSize: CGSize(width: size * 0.04, height: size * 0.04)), fur)
+            // Breath fogging in the air.
+            if !mono && !simplified {
+                let puff = 0.5 + 0.5 * sin(pose.bob * 120)
+                for (i, r) in [0.04, 0.055, 0.07].enumerated() {
+                    p.fill(p.circle(-0.30 - Double(i) * 0.09, -0.10 - Double(i) * 0.04, r * (0.8 + 0.3 * puff)),
+                           Color.white.opacity(0.55 - 0.13 * Double(i)), outline: false)
+                }
+            }
+        } else if cold {
+            p.fill(p.arc(0, -0.34, 0.23, .pi, 2 * .pi, close: true), DialTheme.cobalt)
+            p.fill(Path(p.rect(-0.23, -0.36, 0.46, 0.07)), DialTheme.cobalt)
+            p.fill(p.circle(0, -0.60, 0.07), theme.isDark ? Color(hex: 0xDCEEFF) : .white)
+        } else if summer {
+            // Sun cap with a long bill.
+            let cap = Color(hex: 0xE8553E)
+            p.fill(p.arc(0, -0.36, 0.22, .pi, 2 * .pi, close: true), cap)
+            p.fill(Path(ellipseIn: p.rect(-0.02, -0.40, 0.36, 0.08)), cap)
+        } else {
+            let cap = offline ? gray : Color(hex: 0xA8946A)
+            var top = Path()
+            top.addArc(center: p.pt(0, -0.40), radius: size * 0.24, startAngle: .radians(.pi), endAngle: .radians(2 * .pi),
+                       clockwise: false, transform: CGAffineTransform(translationX: 0, y: -0.40 * size)
+                           .scaledBy(x: 1, y: 0.11 / 0.24).translatedBy(x: 0, y: 0.40 * size))
+            top.closeSubpath()
+            p.fill(top, cap)
+            p.fill(Path(p.rect(-0.24, -0.42, 0.48, 0.05)), cap)
+        }
+    }
+
+    // MARK: Props
+
+    func drawProp(_ p: Pen) {
+        let hatTop: Double, hatHalf: Double
+        switch outfit {
+        case .snowman: (hatTop, hatHalf) = (-0.70, 0.14)
+        case .melting: (hatTop, hatHalf) = (-0.66, 0.20)
+        case .bundled: (hatTop, hatHalf) = (-0.57, 0.19)
+        case .parka: (hatTop, hatHalf) = (-0.58, 0.24)
+        case .summer: (hatTop, hatHalf) = (-0.58, 0.20)
+        case .content, .offline: (hatTop, hatHalf) = (-0.51, 0.21)
+        }
+        switch prop {
+        case .none: break
+        case .sunglasses:
+            let y = outfit == .melting ? -0.22 : -0.20
+            let lens = Color(hex: 0x10141C)
+            for x in [-0.105, 0.105] { p.fill(Path(ellipseIn: p.rect(x - 0.088, y - 0.062, 0.176, 0.124)), lens) }
+            var frame = Path()
+            frame.move(to: p.pt(-0.02, y - 0.01))
+            frame.addQuadCurve(to: p.pt(0.02, y - 0.01), control: p.pt(0, y - 0.035))
+            frame.move(to: p.pt(-0.19, y - 0.01)); frame.addLine(to: p.pt(-0.245, y + 0.01))
+            frame.move(to: p.pt(0.19, y - 0.01)); frame.addLine(to: p.pt(0.245, y + 0.01))
+            p.stroke(frame, lens, 0.024)
+            if !mono {
+                for x in [-0.13, 0.08] {
+                    p.fill(Path(ellipseIn: p.rect(x - 0.022, y - 0.037, 0.044, 0.024)), .white.opacity(0.55), outline: false)
+                }
+            }
+        case .snowDusting:
+            var pile = Path()
+            for (k, scale) in [(-0.55, 0.42), (0.0, 0.55), (0.55, 0.42)] {
+                pile.addPath(p.circle(k * hatHalf, hatTop, hatHalf * scale))
+            }
+            let edge = theme.isDark ? Color(red: 200 / 255, green: 215 / 255, blue: 235 / 255).opacity(0.75)
+                                    : Color(red: 140 / 255, green: 160 / 255, blue: 190 / 255).opacity(0.85)
+            p.stroke(pile, edge, 0.03)
+            p.fill(pile, .white, outline: false)
+            if !simplified {
+                for (x, y) in [(-0.44, -0.55), (0.42, -0.32), (-0.38, 0.02), (0.46, 0.14)] {
+                    p.fill(p.circle(x, y, 0.032), .white, edge: edge)
+                }
+            }
+        case .umbrella, .umbrellaInsideOut:
+            umbrella(p, insideOut: prop == .umbrellaInsideOut)
+        }
+        if prop.isStartled && !simplified {
+            var lines = Path()
+            for (x0, y0, x1, y1) in [(-0.52, -0.50, -0.66, -0.62), (-0.40, -0.62, -0.46, -0.80), (-0.58, -0.30, -0.76, -0.32)] {
+                lines.move(to: p.pt(x0, y0)); lines.addLine(to: p.pt(x1, y1))
+            }
+            p.stroke(lines, DialTheme.vermilion, 0.03)
+        }
+    }
+
+    func umbrella(_ p0: Pen, insideOut: Bool) {
+        var p = p0
+        let cx = 0.18, base = -0.80, r = 0.62
+        let shaft = Color(hex: theme.isDark ? 0xC8D1DC : 0x2A303B)
+        let canopyA = Color(hex: 0x3D6FB6), canopyB = Color(hex: 0x6FA8EC)
+        // The umbrella rocks about his grip.
+        p.ctx.translateBy(x: cx * size, y: 0.08 * size)
+        p.ctx.rotate(by: .radians(pose.sway))
+        p.ctx.translateBy(x: -cx * size, y: -0.08 * size)
+        if insideOut {
+            p.ctx.translateBy(x: cx * size, y: base * size)
+            p.ctx.rotate(by: .radians(0.28))
+            p.ctx.translateBy(x: -cx * size, y: -base * size)
+        }
+        var stick = Path()
+        stick.move(to: p.pt(cx, insideOut ? base : base - r * 0.98))
+        stick.addLine(to: p.pt(cx, 0.16))
+        stick.addArc(center: p.pt(cx - 0.06, 0.16), radius: size * 0.06, startAngle: .zero, endAngle: .radians(.pi),
+                     clockwise: false)
+        p.stroke(stick, shaft, 0.035)
+
+        if insideOut {
+            var cup = Path()
+            cup.move(to: p.pt(cx - r * 0.95, base - r * 0.75))
+            cup.addQuadCurve(to: p.pt(cx + r * 0.95, base - r * 0.75), control: p.pt(cx, base + r * 0.30))
+            for i in 0..<4 {
+                let xa = cx + r * 0.95 - Double(i) / 4 * 1.9 * r, xb = cx + r * 0.95 - Double(i + 1) / 4 * 1.9 * r
+                cup.addQuadCurve(to: p.pt(xb, base - r * 0.75), control: p.pt((xa + xb) / 2, base - r * 0.95))
+            }
+            cup.closeSubpath()
+            p.fill(cup, canopyB, edge: canopyA)
+            var ribs = Path()
+            for i in 0...4 {
+                ribs.move(to: p.pt(cx, base - r * 0.05))
+                ribs.addLine(to: p.pt(cx + r * 0.95 - Double(i) / 4 * 1.9 * r, base - r * 0.75))
+            }
+            p.stroke(ribs, shaft, 0.015)
+        } else {
+            var canopy = Path()
+            canopy.move(to: p.pt(cx - r, base))
+            canopy.addArc(center: p.pt(cx, base), radius: size * r, startAngle: .radians(.pi), endAngle: .radians(2 * .pi),
+                          clockwise: false)
+            for i in 0..<4 {
+                let xa = cx + r - Double(i) / 4 * 2 * r, xb = cx + r - Double(i + 1) / 4 * 2 * r
+                canopy.addQuadCurve(to: p.pt(xb, base), control: p.pt((xa + xb) / 2, base - r * 0.16))
+            }
+            canopy.closeSubpath()
+            p.fill(canopy, canopyA, outline: false)
+            if !mono {
+                var panels = p
+                panels.ctx.clip(to: canopy)
+                for i in [1, 3] {
+                    var wedge = Path()
+                    wedge.move(to: p.pt(cx, base))
+                    wedge.addArc(center: p.pt(cx, base), radius: size * r * 1.05,
+                                 startAngle: .radians(.pi + Double(i) / 4 * .pi),
+                                 endAngle: .radians(.pi + Double(i + 1) / 4 * .pi), clockwise: false)
+                    wedge.closeSubpath()
+                    panels.fill(wedge, canopyB, outline: false)
+                }
+            }
+            p.stroke(canopy, theme.isDark ? Color(red: 220 / 255, green: 235 / 255, blue: 1).opacity(0.55)
+                                          : Color(red: 30 / 255, green: 45 / 255, blue: 70 / 255).opacity(0.55), 0.02)
+            p.fill(p.circle(cx, base - r, 0.035), shaft)
+        }
+        // A mitten for the snowman, a hand for everyone else.
+        p.fill(p.circle(cx, 0.08, 0.06), outfit == .snowman ? DialTheme.cobalt : Color(hex: 0xE0B28C))
+    }
+
+    // MARK: Details
+
+    func wideEyes(_ p: Pen, y: Double, dx: Double) {
+        for x in [-dx, dx] {
+            p.fill(p.circle(x, y, 0.058), .white, edge: Color(hex: 0x141820))
+            p.fill(p.circle(x, y + 0.008, 0.026), Color(hex: 0x141820))
+        }
+    }
+
+    /// Two small shoes; the stepping foot lifts while the minute hand is knocked forward.
+    func feet(_ p: Pen) {
+        let shoe = theme.isDark ? Color(hex: 0x2A2F3A) : Color(hex: 0x3A3F4A)
+        for (i, x) in [-0.09, 0.09].enumerated() {
+            let lifted = pose.liftedFoot == i
+            p.fill(Path(ellipseIn: p.rect(x - 0.075 + (lifted ? 0.04 : 0), 0.52 - (lifted ? 0.08 : 0), 0.15, 0.07)), shoe)
+        }
+    }
+
+    func fan(_ p0: Pen) {
+        var p = p0
+        p.ctx.translateBy(x: 0.44 * size, y: -0.06 * size)
+        p.ctx.rotate(by: .radians(0.35 + pose.fan))
+        p.fill(p.arc(0, 0, 0.16, 1.15 * .pi, 1.85 * .pi, close: true, throughCenter: true), Color(hex: 0xE8A0A0))
+        var ribs = Path()
+        for i in -2...2 {
+            let a = 1.5 * Double.pi + Double(i) * 0.14
+            ribs.move(to: .zero)
+            ribs.addLine(to: p.pt(cos(a) * 0.16, sin(a) * 0.16))
+        }
+        p.stroke(ribs, Color(hex: 0xB86A6A), 0.018)
+    }
+
+    func drop(_ p: Pen, _ x: Double, _ y: Double) -> Path {
+        var d = Path()
+        d.move(to: p.pt(x, y - 0.05))
+        d.addQuadCurve(to: p.pt(x, y + 0.08), control: p.pt(x + 0.05, y + 0.03))
+        d.addQuadCurve(to: p.pt(x, y - 0.05), control: p.pt(x - 0.05, y + 0.03))
+        return d
+    }
+
+    func label(_ p: Pen) {
+        let text = temperature.map { "\(Int($0.rounded()))°" } ?? "--°"
+        let color = mono ? Color.white : theme.isDark ? Color(hex: 0xAAB6C8) : Color(hex: 0x5E6673)
+        p.ctx.draw(Text(text).font(.system(size: size * 0.26, weight: .semibold).monospacedDigit()).foregroundStyle(color),
+                   at: p.pt(0, 0.88))
+    }
+}
+
+/// Drawing helpers in the Keeper's local frame, units of `s`, y down.
+struct Pen {
+    var ctx: GraphicsContext
+    let s: CGFloat
+    let mono: Bool
+    /// Pull toward neutral gray, 0...1 (aging weather).
+    let tint: Double
+    let dark: Bool
+
+    func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * s, y: y * s) }
+    func rect(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> CGRect {
+        CGRect(x: x * s, y: y * s, width: w * s, height: h * s)
+    }
+    func circle(_ x: Double, _ y: Double, _ r: Double) -> Path { Path(ellipseIn: rect(x - r, y - r, 2 * r, 2 * r)) }
+    func poly(_ pts: [(Double, Double)]) -> Path {
+        var p = Path()
+        p.addLines(pts.map { pt($0.0, $0.1) })
+        p.closeSubpath()
+        return p
+    }
+    func line(_ a: (Double, Double), _ b: (Double, Double)) -> Path {
+        var p = Path()
+        p.move(to: pt(a.0, a.1)); p.addLine(to: pt(b.0, b.1))
+        return p
+    }
+    func line(_ pts: [(Double, Double)], _ c: Color, _ w: Double) {
+        stroke(line(pts[0], pts[1]), c, w)
+    }
+    func quad(_ a: (Double, Double), _ ctl: (Double, Double), _ b: (Double, Double)) -> Path {
+        var p = Path()
+        p.move(to: pt(a.0, a.1)); p.addQuadCurve(to: pt(b.0, b.1), control: pt(ctl.0, ctl.1))
+        return p
+    }
+    /// Canvas-style arc: angles increase clockwise on screen.
+    func arc(_ x: Double, _ y: Double, _ r: Double, _ a0: Double, _ a1: Double,
+             close: Bool = false, throughCenter: Bool = false) -> Path {
+        var p = Path()
+        if throughCenter { p.move(to: pt(x, y)) }
+        p.addArc(center: pt(x, y), radius: r * s, startAngle: .radians(a0), endAngle: .radians(a1), clockwise: false)
+        if close { p.closeSubpath() }
+        return p
+    }
+
+    func color(_ c: Color) -> Color {
+        tint > 0 ? c.mix(with: Color(hex: 0x8C96A6), by: tint) : c
+    }
+
+    /// Full color: flat fill (optional edge). Monochrome: black fill with a white outline.
+    func fill(_ path: Path, _ c: Color, outline: Bool = true, edge: Color? = nil) {
+        if mono {
+            ctx.fill(path, with: .color(.black))
+            if outline { ctx.stroke(path, with: .color(.white), lineWidth: s * 0.035) }
+            return
+        }
+        ctx.fill(path, with: .color(color(c)))
+        if let edge { ctx.stroke(path, with: .color(color(edge)), lineWidth: s * 0.025) }
+    }
+
+    func stroke(_ path: Path, _ c: Color, _ w: Double) {
+        ctx.stroke(path, with: .color(mono ? .white : color(c)),
+                   style: StrokeStyle(lineWidth: w * s, lineCap: .round, lineJoin: .round))
+    }
+
+    func ball(center: (Double, Double), radius: Double, light: Color, dark: Color, edge: Color) {
+        let path = circle(center.0, center.1, radius)
+        if mono { fill(path, .black); return }
+        let c = pt(center.0, center.1)
+        ctx.fill(path, with: .radialGradient(Gradient(colors: [color(light), color(dark)]),
+                                              center: CGPoint(x: c.x - radius * s * 0.35, y: c.y - radius * s * 0.35),
+                                              startRadius: radius * s * 0.2, endRadius: radius * s))
+        ctx.stroke(path, with: .color(color(edge)), lineWidth: s * 0.025)
+    }
+}

@@ -1,0 +1,350 @@
+# PangmiClock (胖咪时钟): Build-Ready Specification
+
+An App Store-grade analog timepiece for iPhone and iPad. The Dial carries no sub-dials or boxed widgets. Weather lives in the Main Hands and the **Temperature Keeper** standing on the hour hand, sun and moon live in the full-dial **Sky Dome**, upcoming precipitation lives on the **Forecast Ring**, and the Gregorian plus Chinese lunisolar date is printed straight onto the plate. v1 ships the full-screen app, iPhone StandBy, and Home Screen widgets.
+
+Vocabulary: [`../GLOSSARY.md`](../GLOSSARY.md). Decision trail: [`../wayfinder/map.md`](../wayfinder/map.md). Each section cites the ticket that owns its decision. Reference prototype: [`../prototypes/015-clean-dial-prototype.html?variant=D`](../prototypes/015-clean-dial-prototype.html).
+
+- **Deployment target**: iOS 18.0 / iPadOS 18.0, no iOS 17 fallback.
+- **Architecture**: Native Swift / SwiftUI. Pure SwiftUI `Canvas` is the single geometry source for app and widgets. SwiftUI `ShaderLibrary` effects are full-screen only. No custom backend.
+- **Localization**: English, Simplified Chinese (zh-Hans), Traditional Chinese (zh-Hant).
+- **Offline core**: civil time, sun, moon, twilight, and the Chinese calendar need no network.
+
+---
+
+## 1. Dial Aesthetic
+*Sources: [ticket 004](../wayfinder/tickets/004-signature-dial-aesthetic.md), [ticket 014](../wayfinder/tickets/014-clean-dial-hands-and-background-encoding.md)*
+
+1. **Archetype**: Contemporary Observatory Instrument. Matte warm-ivory porcelain by day, obsidian at night.
+2. **Framing**: frameless circular Dial inside a narrow angled metallic **Rehaut**. No case, lugs, or straps. Outside the Rehaut, a solar-synced surround runs from stone-gray (day) to `#000000` (night and Always Dark).
+3. **Chapter Ring and indices**: railroad minute track, applied metallic batons at all 12 hours (double baton at 12), discreet tabular 5-minute numerals `05..60` at all 12 positions. No 1-12 Arabic numerals. Batons carry a BGW9 **Lume** core that activates through twilight.
+4. **Color discipline**:
+   - Hand bevels: thermally blued steel (day), satin rhodium with BGW9 Lume (night).
+   - **Observatory Vermilion**: storm cues, the Return-to-Live pill, the heatwave Thermal Spine band.
+   - Muted warm gold: the Sun, the horizon hairline, leap-month prefixes, Solar Term entry days.
+5. **Typography**: tabular sans numerals for indices; sans/PingFang for the Gregorian line; Serif (Latin) and Songti (CJK) for the lunar line and Solar Term.
+6. **Lighting**: fixed studio key light at ~10:30 elevation casting hand and Keeper shadows. Full-screen only: CoreMotion device-tilt specular glint on hand bevels, off under Reduce Motion.
+
+---
+
+## 2. Main Hands and the Temperature Keeper
+*Sources: [ticket 014](../wayfinder/tickets/014-clean-dial-hands-and-background-encoding.md), [ticket 015](../wayfinder/tickets/015-clean-dial-hands-background-prototype.md), [ticket 016](../wayfinder/tickets/016-reconcile-widgets-and-spec-for-clean-dial.md)*
+
+There is no fourth hand. Temperature and condition ride on the three Main Hands and the Keeper.
+
+### 2.1 Hand styles and the Thermal Spine
+Hands are bold: hour `0.52R` long and `0.064..0.084R` half-width, minute `0.76R` and `0.048..0.064R`, depending on style. The user picks one of five styles in Settings, shared with widgets:
+
+| Style | Look | Where the temperature color sits |
+|---|---|---|
+| Observatory (default) | Faceted blued-steel Dauphine | Central spine inlay |
+| Oil Painting | Impasto umber brushstroke, bristle ridges, painted highlights | Thick painted dab along the stroke |
+| Bauhaus | Flat bars, black or cream, square ends | Center bar plus the hour disc and minute end block |
+| Ink Brush | Calligraphy stroke with dry-brush gaps | Square red-style seal near the pinion |
+| Art Deco | Stepped gold tiers with sunburst engraving | Enamel inlay in the middle tier |
+
+Every style keeps the same information. The temperature band color is:
+
+| Air temperature | Spine color |
+|---|---|
+| `< 0°C` | glacial frost-silver `#DCEEFF` |
+| `0..15°C` | cool ice-blue `#5D9CE6` |
+| `15..25°C` | champagne `#D7C49E` |
+| `25..32°C` | warm bronze `#D48A45` |
+| `> 32°C` | heated vermilion `#D94B30` |
+
+At night a thin BGW9 lume filament runs inside the spine.
+
+### 2.2 Temperature Keeper (hour-hand tip)
+A small automaton figure stands on the hour-hand tip at `0.47R`, sized `0.105R`. He stays upright under gravity at every hour angle, with a small horizontal temperature label (`-6°`) under his feet.
+
+**Outfit and figure, from feels-like temperature (体感).** People dress for how cold it feels, so wind chill and humidity decide the outfit. The label under his feet still shows the air temperature.
+
+| Feels like | Keeper |
+|---|---|
+| `<= -5°C` | Snowman: two snowballs, carrot nose, top hat with vermilion band, cobalt scarf, twig arms |
+| `-5..5°C` | Parka: knee-length red quilted down parka, fur-trimmed trapper hat with ear flaps, thick striped scarf, white mittens, red cheeks, gritted frown, breath fog; stamps his feet and shivers hard |
+| `5..13°C` | Bundled: knit beanie with pom-pom, vermilion scarf, buttoned blue coat with full sleeves and mittens, rosy cheeks; shivers |
+| `13..22°C` | Content: linen cap, sage vest, bare arms, smiling |
+| `22..30°C` | Summer: yellow T-shirt with short sleeves, blue shorts, red sun cap, one sweat bead |
+| `>= 30°C` | Melting: tilted straw hat, flushed cheeks, panting, flying sweat beads, wiping brow, folding fan, heat shimmer |
+| Offline / stale | Content Keeper with coat, cap, and label in muted gray, label `--°` |
+
+### 2.2a The whole dial feels the temperature
+Beyond the Keeper, the plate, the hour markers, and the hands all follow the same feels-like value. Two intensities drive them: frost builds from 10°C to full at -5°C, and heat builds from 22°C to full at 33°C. Stale data fades both, like the spine.
+
+| Element | Cold | Hot |
+|---|---|---|
+| Plate | Tinted ice blue (navy at night); white rime at the rim; fern frost crystals growing inward, longer the colder it is | Tinted apricot (ember brown at night); copper glow at the rim; wavy heat-shimmer columns rising up the dial |
+| Hour markers | Steel cooled toward ice blue, a snow cap along each baton, icicles hanging from the lower end (a second, shorter one below -2°C) | Steel heated toward copper with an orange glow; a bead of molten metal swells and drips off each baton every ~3 s |
+| Hour and minute hands | Rime coating, white frosted edges, ice glints, two icicles hanging straight down under gravity | Orange heat aura behind each hand |
+
+Spine color bands (§2.1) also use feels-like. Monochrome (StandBy night) draws none of this.
+
+Widgets draw the same effects, bolder so they read at a glance: frost crystals, icicles, and hand rime are 1.6x on Large / Extra-Large and 2.4x on Small / Medium, with fewer, longer crystals (30 and 18 instead of 44), one icicle per marker, and a 35% stronger plate tint.
+
+**Props, from condition** (layered on any outfit):
+
+| Condition (WMO category) | Prop |
+|---|---|
+| Rain | umbrella |
+| Snow / Ice | snow dusting on the hat or head |
+| Storm | startled pose (umbrella stays if raining) |
+| Clear and `> 25°C` | sunglasses |
+| Partly Cloudy, Overcast, Mist / Haze | none |
+
+All four outfits, the offline state, and every prop are drawn in the prototype. Storm shows the umbrella blown inside-out with vermilion shock lines. When rain meets the melting outfit, the umbrella replaces the folding fan.
+
+Z-order: the Keeper draws above the Dial Printing. Between roughly 5 and 7 o'clock he passes over the printed date, the same way the hands do, with a cast shadow.
+
+### 2.3 Weather Second Hand (full-screen app only)
+Slim second hand that sweeps smoothly while something pushes it (§2.4), and ticks once a second when the clock is throttled (Low Power Mode, Reduce Motion, serious thermal state, or always-on on battery). Its sculpted counterweight and tip encode the condition:
+
+| Category | WMO `weather_code` | Counterweight / tip |
+|---|---|---|
+| Clear | `0, 1` | warm-gold solar disc |
+| Partly Cloudy | `2` | brushed silver ring |
+| Overcast | `3` | silver ring with filled core |
+| Mist / Haze | `45, 48` | three fine mist bars, frosted fading tip |
+| Rain | `51..55, 61..65, 80..82` | cobalt droplet, cobalt tip bead |
+| Snow / Ice | `56, 57, 66, 67, 71..77, 85, 86` | six-point frost crystal |
+| Storm | `95, 96, 99` | vermilion split bolt, vermilion tip bead |
+| Offline | none | neutral round balance |
+
+### 2.4 Who moves the hands
+The hands never move on their own. In the full-screen app:
+
+| Hand | Moved by |
+|---|---|
+| Second | **A field mouse** running round the inside of the rim, front paws on the hand, like a hamster in a wheel; its legs cycle twice per second. When the wind is 20 km/h or more, or in a storm, **the wind** takes over instead: a puffed-cheek cloud blowing dashed gusts onto the hand, with autumn leaves tumbling alongside (no leaves in rain or snow). |
+| Minute | Jumps once a minute instead of creeping. **A bird** flies in from the rim over the last 4 seconds and lands on the minute hand's tip; its landing knocks the hand to the next minute with a damped bounce (about 28% overshoot, settled in 0.9 s). It perches 3.5 s and flies off. A sparrow by day, an owl at night. |
+| Hour | **The Keeper** walks it along: he takes a step (hop, lean, lifted shoe) each time the minute hand jumps. |
+
+Two characters join on schedules that never overlap the landing:
+
+- **The cat** chases the mouse every third minute, from 12 s to 42 s. It creeps in round the rim, stalks closer, pounces at about 28 s (airborne, eyes wide), lands short of the mouse's tail, falls back, and gives up. It never catches it. The mouse's eye goes wide with a bead of sweat while the cat is close. A ginger tabby by day and a black cat with glowing yellow eyes at night. Only while the mouse is pushing; the wind blows cats away.
+- **The flying squirrel** comes out at night, taking turns with the owl by minute. It glides in with its membrane spread, lands on the minute hand, and sits up holding an acorn.
+
+Night means the Sun is more than 3° below the horizon, so night animals keep their hours even with Always Dark on.
+
+The Keeper also comes alive between steps: he breathes and blinks, and every 15 seconds does something that fits the weather. The snowman waves a twig arm and hops, the Keeper in the parka stamps his feet and shivers hard, the bundled Keeper shivers, the content and summer Keepers wave, and the melting Keeper fans himself constantly. The umbrella rocks in rain and thrashes in a storm.
+
+Widgets show the Keeper in a different moment per timeline entry (waving, hopping, umbrella tilted) but run no mouse, wind, or bird. Reduce Motion and the throttled clock stop all characters; the hands still keep correct time. The date placement uses the settled hand angles, so it never hops during a bounce.
+
+### 2.5 Motion
+- Weather changes cross-fade the Keeper outfit and prop over ~0.6s. Spine color tweens over the same window.
+- Reduce Motion: instant swaps, no heat shimmer, no glint.
+
+---
+
+## 3. Sky Dome: Sun, Moon, Day/Night
+*Sources: [ticket 006](../wayfinder/tickets/006-celestial-sun-moon-day-night.md), [ticket 014](../wayfinder/tickets/014-clean-dial-hands-and-background-encoding.md), [ticket 015](../wayfinder/tickets/015-clean-dial-hands-background-prototype.md), [ticket 016](../wayfinder/tickets/016-reconcile-widgets-and-spec-for-clean-dial.md)*
+
+1. **Day/Night Transformation**: the whole Dial follows instantaneous solar altitude $a_\odot(t)$ from the ephemeris engine.
+   - `>= +12°`: warm-ivory porcelain.
+   - `+12° → 0°`: golden hour. Dawn (`da/dt > 0`) leans pale rose-gold, dusk leans warm amber.
+   - `0° → -6°` (civil twilight): ink flips light at `-2.2°..-3.1°` (smoothstep `0.36..0.52` of the band), plate polarity crosses at `-2.3°..-3.7°`, Lume fades in. Ink always flips before the plate goes dark, so text never turns muddy.
+   - `-6° → -12°` (nautical): slate-indigo, full Lume.
+   - `<= -12°`: obsidian plate, `#000000` surround.
+   - Daylight overcast, rain, fog, or storm cools the plate 18% (storm 30%) without crossing into night polarity.
+2. **Horizon and orbit**: a gold hairline horizon spans 9h (East) to 3h (West) at `CY`, `±0.72R`. Sun and Moon glide on an open `0.58R` orbit: rising left, culminating toward 12, setting right. Bodies below the horizon dim to 22% alpha.
+3. **Sun**: muted-gold disc `0.042R` with a soft corona.
+4. **Moon**: same size, true observer-local orientation $\theta_{\text{zenith}} = \chi - q$, dark-slate earthshine on the unlit limb. Settings toggle for traditional upright orientation.
+5. **Printing rule**: any Sun or Moon whose disc overlaps the date printing, wherever it currently sits (§5.1), fades to 0% while there.
+6. **Visible weather**: the current condition is drawn across the dial so you can see it at a glance, on the app and every widget. Snow: six-armed flakes drifting and swaying behind the hands, and snow settling on the crystal in front of everything: a lumpy drift piled inside the lower rim, deepest at six o'clock and tapering out 70° either side, with sparkle on its crust (9% of the radius deep on the app, 12% on Large / Extra-Large, 16% on Small / Medium); and flat six-armed crystals stuck to the glass, denser toward the rim (30 / 18 / 12, drawn at the widget scale), white with a blue under-stroke on light dials. Between −2° and +3° feels-like the drift shrinks by up to 60% and the stuck flakes turn, one by one, into slushy water beads. Nothing lands on the Keeper. Rain: slanted teardrops and splash rings on the bottom rim behind the hands, plus raindrops stuck to the crystal in front of everything. Each drop is a small lens (dark top, bright bottom, white glint, light pooled at its lower edge) with a soft shadow on the dial; the biggest run down slowly, leaving a wet streak and tiny beads. Drops never cover the Keeper. Count: 22 on the app, 14 on Large / Extra-Large, 9 on Small / Medium, with 10 / 10 / 5 more in a storm; widget drops are drawn 1.6x / 2.4x larger. Glass drops read in a still widget snapshot, so they carry rain where the falling streaks can't move. Storm: dark clouds and heavy rain behind the hands, and lightning striking in front of them: a zigzag bolt from the top rim with two forks, a wide violet glow and a white-hot core (with a deep violet edge on light dials so it reads by day), a white-violet wash lighting the whole dial brightest near the bolt, a faint diagonal sheen across the crystal, and a bright arc of glare on the rim near the strike. It always strikes down the half of the dial away from the Keeper. In the app it strikes every 4 seconds with a double flicker (a full flash, then a fainter one 0.28 s later), a new bolt each time. A widget can't flash, so every widget entry holds a strike at 85% brightness, a different bolt per entry. Raindrops on the glass stay in front of the lightning. Partly cloudy and overcast: puffy clouds drifting across. Fog: blurred banks rolling slowly behind the hands, and the crystal itself misted over in front of everything: a milky veil thickest at the rim (50% white by day, 26% gray-blue at night) and thin in the middle (20% / 8%) so the hands stay readable, uneven soft blotches like breath on glass, fine condensation beads (90 on the app, 40 on Large / Extra-Large, 26 on Small / Medium, drawn at the widget scale), and 3 to 5 drips that have run down, each clearing a line through the mist and ending in a bead. A soft patch is wiped clear around the Keeper. Widgets draw the veil 10 to 15% thicker. Wind (a storm, or 10 m wind of at least 20 km/h, the same threshold that hands the second hand to the wind cloud): dashed gust streaks sweep the glass left to right, some ending in a curl, bolder and more numerous as the wind rises; leaves blow across in front of everything, a few pressed flat against the glass with a shadow on the dial, the rest tumbling past edge-on with a motion trail (8 on the app, 6 on Large / Extra-Large, 4 on Small / Medium). Leaves are autumn orange and brown in the cold, green when feels-like warmth is high, glossy and beaded in the rain, and absent in snow. None lands on the Keeper. Widgets have no second hand, so this layer is how they show wind. Clear: warm rays fanning out from the Sun, fainter and cooler at night; and by day, sunlight caught on the crystal in front of everything: a warm glare over the Sun's spot on the dial, a bright reflection crescent along the 96° of rim facing the Sun, star glints on the bezel there (3 on the app and Large / Extra-Large, 2 on Small / Medium; twinkling in turn in the app), and five lens-flare ghosts, hexagons and rings in gold, blue, green, and pink, strung from the Sun through the center to the far side. Near-white day plates get it painted in saturated gold with amber edges, since added light wouldn't show; darker plates get it as added light. Golden when the Sun is below 25°, near white at noon; it fades in over the first 3° after sunrise, out by sunset, and never draws at night. Partly cloudy skies get it at half strength. Flare ghosts skip the Keeper and the printed date. By night, the sky reflected in the crystal: stars of several magnitudes (48 on the app, 26 on Large / Extra-Large, 16 on Small / Medium, drawn at the widget scale), mostly faint with a few bright ones carrying four-point diffraction spikes, in blue-white, white, and warm tints; each twinkles on its own beat in the app, and widget entries vary their brightness. The field turns once per sidereal day, so the stars wheel slowly through the night. A faint Milky Way band crosses the app and Large widgets on moonless nights. A bright Moon washes out the faint stars. A shooting star streaks across about every 12 s in the app (0.9 s long) and in about a third of widget entries. Stars come out from −4° sun altitude and are full by −10°; partly cloudy skies get half. Nothing lands on the Keeper or the printed date. Moonlight, whenever the Moon is up at night: a silver wash across the glass from the Moon's side, a soft corona around the Moon (wider through cloud), the 90° of rim facing it shining silver (with a slate under-edge on light plates), and cold cross-shaped glints on the bezel there (3 on the app and Large / Extra-Large, 2 on Small / Medium; pulsing slowly in the app). Partly cloudy and misty skies add a 22°-style halo ring around the Moon with a faint warm inner edge. Brightness follows the phase (illumination to the power 0.7, so a half Moon is already bright and a new Moon shows nothing) and the sky: clear 100%, partly cloudy 80%, mist 60%, overcast 35%, rain, snow, and storm 20%. It fades in as the Moon clears the horizon and out as the Sun rises past −4°. Golden hour, in any weather but muted by cloud (clear 100%, partly cloudy 80%, overcast and mist 35%, rain, snow, and storm 20%): around sunrise and sunset the crystal glows from the side the Sun sits on. A warm wash floods the glass from that rim and fades across the dial, a soft glowing band runs along the 9–3 horizon line, long shafts of low light reach across from the Sun's rim (5 on the app and Large / Extra-Large, 3 on Small / Medium; drifting slowly in the app), and the 120° of rim facing the Sun burns gold. Dawn is rose gold, dusk amber, both deepening while the Sun is just below the horizon. It builds from −6° sun altitude, is full from −1° to +2°, and is gone by +8°. Light day plates get it painted on, darker plates as added light. Unlike the other layers it is off entirely under Always Dark, since the plate there never shows dawn. Widgets use fewer, larger particles. The layer fades with stale data, is 60% strength under Always Dark, freezes under Reduce Motion, and is omitted in monochrome rendering modes.
+7. **Always Dark**: plate locked to obsidian, Lume on, `#000000` surround. The Sun, Moon, and horizon keep moving so outdoor day vs night stays readable.
+
+---
+
+## 4. Forecast Ring
+*Source: [ticket 014](../wayfinder/tickets/014-clean-dial-hands-and-background-encoding.md)*
+
+- A thin arc on the Chapter Ring at `0.908R`, width `0.024R`, covering up to **+11 hours clockwise from the hour hand**, so it never overlaps "now".
+- Tints every upcoming hour with `precipitation_probability >= 30%`: cobalt for rain, frost-silver for snow or ice. Opacity scales from 30% to 100% probability.
+- Hidden when the next 11 hours are dry, and when weather is offline.
+
+---
+
+## 5. Dial Printing and Calendar Engine
+*Sources: [ticket 007](../wayfinder/tickets/007-gregorian-chinese-lunar-apertures.md), [ticket 014](../wayfinder/tickets/014-clean-dial-hands-and-background-encoding.md)*
+
+### 5.1 Layout (frameless, centered below the pinion)
+| Line | Position | EN | zh-Hans | zh-Hant |
+|---|---|---|---|---|
+| Gregorian (sans, `0.036R`) | `CY + 0.39R` | `SUN · DEC 27` | `周日 · 12月27日` | `週日 · 12月27日` |
+| Gold divider dot | `CY + 0.445R` | | | |
+| Lunar + Solar Term | `CY + 0.505R` (CJK, Songti `0.045R`, one line) | `11th Mo · 18` at `CY + 0.495R` (Serif `0.038R`), Solar Term on its own italic line at `CY + 0.555R` (`0.035R`) | `冬月十八 · 冬至` | `冬月十八 · 冬至` |
+
+Leap months: `闰` / `閏` / `Leap ` prefix in gold (`闰六月初八 · 大暑`, `Leap 6th Mo · 8` / `Major Heat`). A Solar Term is printed, in gold, only on the civil day it begins, the way a paper calendar marks it; on the other days of its ~15-day span the lunar line stands alone (`冬月二十`). The next term and its exact time are always in Telemetry. Worst-case English strings fit with no truncation.
+
+**Moving out of the hands' way**: the block's home is the bottom of the dial. When the hour hand, the minute hand, or the Keeper would come within `0.025R` of it, it moves to the first clear spot in this order: top (`0.44R` toward 12), then the four diagonals (`0.50R` toward 4:30, 7:30, 1:30, 10:30). If no spot is fully clear it takes the least covered one. Tested every minute of a 12-hour cycle, for all five hand styles, in English and Chinese.
+
+### 5.2 Calendar engine rules
+- Custom EN / zh-Hans / zh-Hant formatter on the offline Astronomy Engine plus a GB/T 33661-2017 Swift calendar layer. ICU's `Calendar(.chinese)` is not used for display (leap-month `"bis"` quirk, missing traditional day names, 2057/2097 `day = 0` bugs).
+- Traditional month names `正月 … 十月, 冬月, 腊月 / 臘月`; days `初一 … 三十`.
+- Lunar structure is computed in Beijing Time (UTC+8) per GB/T 33661-2017 and mapped onto the user's local civil date by default. Settings switch: Strict Beijing Time.
+- Solar Term highlights on the local civil day containing its exact UTC instant, following the same switch.
+- Gan-Zhi year and Zodiac change at Lunar New Year (`正月初一`) by default, with a Settings toggle for Lichun (`立春`, $\lambda_\odot = 315°$). Day pillar changes at civil `00:00`. Month pillar is Jieqi-bounded (Five Tigers).
+- Four Gan-Zhi pillars, Zodiac, exact Solar Term instant, and next Solar Term countdown live in the Telemetry Sheet / Margin, never on the Dial.
+
+---
+
+## 6. Interaction Model
+*Source: [ticket 008](../wayfinder/tickets/008-interaction-model-desk-vs-scrubbing.md)*
+
+1. **Zero-chrome idle**: city label, Settings, and attribution fade out after 4s and return on tap.
+2. **Time-Scrubbing**: circular drag on the Rehaut / Chapter Ring, 1 revolution = 12 hours, inertial coasting, 80-120Hz finger-coupled. Hands, Keeper, Spine, Sky Dome, Forecast Ring, and Dial Printing all move in lockstep.
+   - **Hourly Weather Scrub**: `-24h..+72h` from the cached hourly series, zero extra calls.
+   - **Almanac Scrub**: day steps up to ±1 year. Past the forecast window the dial dresses for **recorded weather** at the same date and hour: that day's own record for past dates, last year's for future ones (two years back as a fallback). Keeper, Spine, plate, markers, hands, and ambient weather all follow it, slightly muted (15%). The Forecast Ring is hidden, since a record has no chance of rain. Telemetry labels it 实测天气 / 往年同期 · 2026 and drops UV and chance of rain. Without the record (first launch offline, no Pass) the Keeper goes gray as before.
+   - Forecast age is judged at the real time, not the scrubbed time, so scrubbing 70 hours ahead through a fresh forecast stays in full color.
+   - **Preview guardrails**: second hand parks at 12, a vermilion pill (`+6h 30m · Return to Live`) appears outside the Rehaut, and the Dial springs back on pill tap, double-tap, or 15s idle.
+3. **Telemetry**: tap the Keeper, the Sky Dome, or the printing, or swipe up, to open the **Telemetry Sheet** (iPhone): full condition, numeric temperature and feels-like, barometer with 3h trend, wind, UV, humidity, sunrise/sunset/moonrise/moonset, Gan-Zhi pillars, Zodiac, next Solar Term. iPad landscape and wide Stage Manager show a toggleable **Telemetry Margin** instead, collapsing in narrow Split View.
+4. **iPad keyboard and trackpad**: two-finger scroll scrubs; `←`/`→` 15 minutes, `Shift+←/→` one day, `Esc`/`0` Return to Live, `T` Telemetry Margin, `C` cycle cities.
+5. **Haptics and sound**: CoreHaptics detents every 15 minutes while scrubbing, firmer at sunrise, sunset, midnight, and Solar Term instants. Silent by default. Optional tick / hourly chime obeys Silent Mode and Sleep Focus.
+6. **Bedside and desk**: a **Keep Screen On** setting with three choices: Off, While charging (default), and Always. Always keeps an iPad on a desk lit even on battery; while unplugged it drops the clock to a 1 Hz tick and lets the screen sleep below 15% charge. Also 1-2pt periodic pixel shift and Always Dark.
+7. **Cities**: current GPS plus up to 6 saved cities, all Dial state recomputed per city.
+
+---
+
+## 7. Weather Data Contract
+*Sources: [ticket 009](../wayfinder/tickets/009-weather-provider-offline-contract.md), [ticket 016](../wayfinder/tickets/016-reconcile-widgets-and-spec-for-clean-dial.md)*
+
+1. **Provider**: **Open-Meteo Commercial**, `https://customer-api.open-meteo.com/v1/forecast?apikey=…`, behind a `WeatherDataProvider` protocol. The free endpoint is not used because the app is monetized (§10).
+   - The API key ships in the app binary. Exposure risk is limited to quota abuse, which §10.3 caps. Rotate the key on every major release.
+2. **Request**: one GET per refresh: `past_hours=24&forecast_hours=72&timezone=auto`, hourly `weather_code, temperature_2m, apparent_temperature, precipitation_probability, precipitation, cloud_cover, pressure_msl, wind_speed_10m, uv_index, relative_humidity_2m`. Ten variables keep the call at weight `1.0`.
+   - **Archive** for the Almanac Scrub: `/v1/archive` (commercial `customer-archive-api`), the last 367 days, hourly `weather_code, temperature_2m, apparent_temperature, precipitation, cloud_cover, pressure_msl, wind_speed_10m, relative_humidity_2m` (the archive has no UV or precipitation probability). App only, after the forecast refresh; cached per city in its own App Group file and refetched weekly. Counts against the same daily cap and backoff. About 440 KB per fetch.
+3. **Derived fields**: WMO code → 7 categories (table in §2.3). 3h pressure trend from `pressure_msl` delta (`>= +1.5 hPa` rising, `<= -1.5 hPa` falling). Today's low and high from the hourly series. No severe-weather alerts in v1 (not offered by Open-Meteo).
+4. **Location**: When In Use plus `NSWidgetWantsLocation = true`. No Always prompt. Coordinates quantized to `0.02°` (~2 km) as the cache key. Manual city search through `MKLocalSearchCompleter`.
+5. **Cadence**: foreground refresh at most every 30 minutes (city switch or manual refresh allowed after a 5-minute cooldown). Widgets every 60 minutes plus 0-5 minutes of random jitter. One shared App Group cache feeds both.
+6. **Freshness, all analog, no error banners**:
+   - Fresh (`0-3h` since fetch): full color.
+   - Aging (`3-12h`, using timestamp-valid cached hours): Spine, Keeper, and second-hand motif desaturate 40%. Exact fetch age shows in Telemetry.
+   - Unavailable (`> 12h`, never fetched, no location, or outside the forecast window): gray Keeper `--°`, neutral Spine, neutral second hand, Forecast Ring and ambient weather hidden. Everything else keeps working.
+7. **Attribution (CC BY 4.0)**: `Weather data by Open-Meteo.com` linking to open-meteo.com and the CC BY 4.0 license, noting derived values. Shown in the 4s launch/tap chrome, Telemetry, Settings, and weather-bearing widget footers.
+
+---
+
+## 8. Widgets and StandBy
+*Sources: [ticket 010](../wayfinder/tickets/010-standby-widgetkit-degradation.md), [ticket 016](../wayfinder/tickets/016-reconcile-widgets-and-spec-for-clean-dial.md)*
+
+All widgets omit the second hand. Condition is carried by the Keeper's prop instead (§2.2).
+
+| Family | Contents |
+|---|---|
+| Small (Home Screen) | Full-bleed Dial: hour + minute hands with Spine, the **enlarged Keeper** (full figure at `0.34R`, no label), Sun and Moon, visible weather, Forecast Ring. No printing. |
+| Medium | Left: Small's Dial. Right: Gregorian date, lunar date + Solar Term, localized condition, numeric temperature, attribution. |
+| Large | Full Dial as in the app, **full Keeper** at `0.105R`, Dial Printing, visible weather. |
+| iPad Extra-Large | Large's Dial plus a Telemetry Margin panel. |
+| StandBy (`.systemSmall`, no container background, `containerBackgroundRemovable(true)`) | Small's Dial and a one-line date `27 · 十八`. |
+
+Widget text is always light: the surround behind the dial is dark at every hour.
+
+**Rendering modes:**
+- **StandBy Night Mode (`.vibrant` red tint) and Always-On (`isLuminanceReduced`)**: gradients flatten to opaque strokes. The Keeper becomes a single-tone **outline silhouette**, whose shape still encodes the band (two snowballs, pom-pom beanie, cap, straw hat with sweat drops) and the prop. Thermal Spine color dropped. Forecast Ring solid for rain, dashed for snow. Hands and Keeper are `.widgetAccentable()`. No transitions.
+- **Tinted / Liquid Glass (`.accented`)**: transparent-backed linework, the same silhouette Keeper, `.widgetAccentable()` on hands, Keeper, and the Moon's lit limb.
+
+**Timeline**: 1-minute entries for the next 30 minutes plus 5-minute entries for the following 2.5 hours (60 entries), reload `.after(30 min)`. Each entry resolves its own Keeper state, Spine color, and Forecast Ring from the cached hour it falls in. Fall back to 5-minute entries only if hardware testing shows OS coalescing or memory pressure.
+
+**Constraints**: pure SwiftUI `Canvas` and resolved vector images, no `MTKView`, no `ShaderLibrary`, no per-entry rasters, App Group snapshot `< 100 KB`, well under the 30 MB widget memory limit. Public APIs only (never `_ClockHandRotationEffect`).
+
+**Configuration and links**: `WidgetConfigurationIntent` binds each widget to current location or a saved city. Tap opens the app on that city. Tapping the Medium / Extra-Large text panel opens Telemetry.
+
+---
+
+## 9. Technical Architecture
+*Sources: [ticket 012](../wayfinder/tickets/012-swiftui-metal-architecture-spec.md), [ticket 016](../wayfinder/tickets/016-reconcile-widgets-and-spec-for-clean-dial.md)*
+
+### 9.1 Modules
+One Swift package, **`ClockCore`**, shared by the app and the widget extension. No UIKit or SwiftUI inside it.
+
+| Module | Responsibility |
+|---|---|
+| `EphemerisEngine` | Astronomy Engine (C, MIT) + Swift: solar/lunar position and altitude, phase, `χ − q` limb tilt, rise/set, twilight |
+| `LunisolarEngine` | GB/T 33661-2017 calendar: lunar month/day, leap months, 24 Solar Terms, Gan-Zhi pillars, Zodiac |
+| `DialGeometry` | `DialLayout(radius:)` constants (§9.2) and `KeeperState` resolution (temperature band + condition → outfit, expression, prop) |
+| `WeatherSnapshot` | Codable Open-Meteo cache in the App Group container, freshness tier, WMO → category mapping |
+
+### 9.2 `DialLayout` constants (fractions of radius `R`)
+| Element | Value |
+|---|---|
+| Rehaut | `0.928R..0.985R` |
+| Minute track | `0.892R..0.922R`; 5-minute ticks to `0.876R` |
+| Batons | `0.785R..0.872R`, width `0.0145R` (double at 12, `±1.55°`) |
+| 5-minute numerals | `0.735R`, `0.026R` |
+| Forecast Ring | radius `0.908R`, width `0.024R` |
+| Hour hand | length `0.52R`, half-width `0.064R`–`0.084R` by style, tail `0.10R` |
+| Minute hand | length `0.76R`, half-width `0.048R`–`0.064R` by style, tail `0.10R` |
+| Thermal Spine | `16%..78%` of hand length |
+| Second hand | length `0.82R`, width `0.012R`–`0.016R` by style, tail `0.22R`, counterweight radius `0.04R` |
+| Center cap | `0.042R` |
+| Keeper | anchor `0.47R`, size `0.105R` (app, Large, Extra-Large); anchor `0.40R`, size `0.34R` (Small, Medium, StandBy) |
+| Horizon hairline | `CY`, `CX ± 0.72R` |
+| Sun / Moon orbit | radius `0.58R`, body radius `0.042R`, below-horizon alpha 22% |
+| Dial Printing | §5.1 |
+
+The only app/widget divergence is per-family composition (§8). Constants live in one place.
+
+### 9.3 Keeper assets
+Bundled vector assets (PDF/SVG, Preserve Vector Data) drawn in `Canvas` via `GraphicsContext.resolve(Image)`, composed from layers:
+- **Body/outfit**: 6 feels-like states + offline gray.
+- **Expression**: per-state default, plus startled (storm).
+- **Prop**: none, umbrella, snow dusting, sunglasses.
+- **Silhouette set**: single-tone outlines of every body and prop for `.vibrant` / `.accented`.
+- Small, Medium, and StandBy draw the full figure enlarged; no separate simplified set is needed.
+
+Designers edit the assets without code changes. `KeeperState` picks layers, so new props add an asset, not a code path.
+
+### 9.4 Canvas vs Metal
+- The entire Dial (plate, ambient weather, Sky Dome, Chapter Ring, Forecast Ring, printing, hands, Keeper) renders in one SwiftUI `Canvas` draw closure.
+- Full-screen only, layered on top with `ShaderLibrary`: hand-bevel glint (`.colorEffect`, CoreMotion), Day/Night color grade (`.colorEffect`, solar altitude uniform), night lume bloom (`.layerEffect`).
+- Ambient rain streaks and snow motes are drawn in the `Canvas` at the active frame-rate tier. Widgets use the same closure with shaders off, a static Sky Dome gradient per entry, and a faint static texture on Large and Extra-Large only.
+- Solar altitude is computed once per frame on the CPU at `targetTimestamp` and reused for both the shader uniform and the Canvas geometry, so the grade and the Sun position never disagree.
+
+### 9.5 Frame pacing
+- One `UIUpdateLink` drives everything. `preferredFrameRateRange`: scrubbing `80-120Hz`, passive with 8Hz sweep `24-30Hz`, nightstand / Low Power / `.serious` thermal `10-15Hz` or 1Hz tick.
+- Sample positions at `targetTimestamp`. On thermal changes switch between discrete profiles (bloom off first), never per-frame tweaks.
+- `CADisableMinimumFrameDurationOnPhone = true` on iPhone. Respect the 60Hz Low Power cap.
+
+### 9.6 Threading
+- Per frame, on main: solar altitude/azimuth, lunar position and phase (sub-millisecond).
+- Per day, background `Task`: Solar Term instants, lunar month structure, Gan-Zhi, cached as `DayEphemeris`, rebuilt at local midnight or on city change.
+
+### 9.7 Widget timeline source
+The `TimelineProvider` builds every entry from the same `ClockCore` modules (ephemeris at that timestamp, cached `WeatherSnapshot`, `DialLayout`, `KeeperState`), so a 14:25 widget frame matches the app at 14:25.
+
+### 9.8 Accessibility
+- One VoiceOver summary that leads with the Keeper: *"1:15 AM. Snowman with snow on his hat: freezing, minus 6 degrees, snowing. Snow likely in 1 to 4 hours. Moon waxing gibbous, Sun below the horizon. Sunday, December 27. Leap 6th lunar month, 8th day, Major Heat."* Focusable invisible frames over the Keeper, Sky Dome, and printing.
+- Reduce Motion: 1Hz tick, no glint, no bloom, frozen ambient weather, no heat shimmer, no scrub inertia.
+- Increase Contrast: heavier hand and index strokes, flat plate, Keeper outlines thickened.
+- Widgets use the same summary as their label.
+
+### 9.9 App Store readiness
+- **Entitlements**: App Groups; Location When In Use (*"to place the sun, moon, and weather on your dial for where you are"*). No WeatherKit entitlement.
+- **Privacy manifest**: UserDefaults (settings), coarse location not linked to identity and not used for tracking, network access to `customer-api.open-meteo.com` only, no third-party SDKs, no tracking domains.
+- **Offline launch**: cold launch with no network shows time, sun, moon, and the Chinese calendar at once, with the gray Keeper until the first fetch.
+- **Metadata**: Open-Meteo CC BY 4.0 attribution, age rating 4+, MIIT ICP filing before release on the China mainland storefront.
+
+---
+
+## 10. Monetization and Weather Quota
+*Sources: [ticket 013](../wayfinder/tickets/013-monetization-and-weatherkit-quota-economics.md), [ticket 016](../wayfinder/tickets/016-reconcile-widgets-and-spec-for-clean-dial.md)*
+
+1. **Free tier, zero weather calls**: ad-free offline timepiece with the Dial, hands, Sky Dome, Day/Night, and Dial Printing. The Keeper appears in his gray offline state with an "Observatory Pass" tap target in Telemetry.
+2. **Observatory Pass** (~$6.99/yr, $0.99/mo with a 7-day trial, ~$24.99 lifetime): live weather (Spine, Keeper, second-hand motif, Forecast Ring, ambient weather), Hourly Weather Scrub, Almanac Scrub, all widgets and StandBy, 6 saved cities, Telemetry, optional acoustics. Marketed as the instrument suite, never as "weather data".
+3. **Open-Meteo Commercial plan** (from ~$29/mo) funds the paid tier. Only Pass holders make calls. Guardrails:
+   - Shared App Group cap of **36 calls/day per device** across app and widgets.
+   - Deduplicate identical `0.02°` city keys across every widget and view.
+   - Jittered exponential backoff (`1m → 5m → 15m → 60m`) on HTTP 429 / 5xx.
+   - Quota exhaustion degrades exactly like offline (§7.6).
+   - Plan volume per tier and usage-alert tooling: `[Inferred / To confirm]` against Open-Meteo's current commercial plan page before launch. Size the tier for active Pass holders × ≤1,080 calls/month.
+4. **StoreKit 2, no backend**: `Product`, `Transaction.currentEntitlements`, `SubscriptionStoreView`, on-device JWS verification. Entitlement mirrored into the App Group so widgets check access offline.
+
+---
+
+## 11. Out of Scope (v1)
+- Lock Screen widgets, Live Activities, watchOS, macOS.
+- Multiple dial skins or theme marketplaces.
+- Custom backend or weather proxy.
+- Interior sub-dials, Retrograde Arcs, boxed date apertures (rejected 2026-12-27).
+- Severe government weather alerts (not offered by Open-Meteo).
+- Separate text-only Almanac StandBy widget.
+- Production implementation. This document is the handoff for it.

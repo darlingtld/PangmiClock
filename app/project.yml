@@ -1,0 +1,106 @@
+name: PangmiClock
+options:
+  bundleIdPrefix: com.pangmiclock
+  deploymentTarget:
+    iOS: "18.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "1.0"
+    CURRENT_PROJECT_VERSION: "1"
+    # Lingda Tang (Personal Team). Free provisioning: profiles last 7 days, then rebuild to reinstall.
+    DEVELOPMENT_TEAM: 76FQ855UFL
+    CODE_SIGN_STYLE: Automatic
+    TARGETED_DEVICE_FAMILY: "1,2"
+packages:
+  ClockCore:
+    path: Packages/ClockCore
+targets:
+  PangmiClock:
+    type: application
+    platform: iOS
+    sources:
+      - App
+      - path: Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
+      - path: Resources/Localized
+        type: group
+        buildPhase: resources
+    dependencies:
+      - package: ClockCore
+        product: ClockCore
+      - package: ClockCore
+        product: DialKit
+      - target: PangmiClockWidgets
+    entitlements:
+      path: Resources/PangmiClock.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.pangmiclock.shared]
+    info:
+      path: Resources/App-Info.plist
+      properties:
+        CFBundleDisplayName: PangmiClock
+        UILaunchScreen: {}
+        UIApplicationSceneManifest:
+          UIApplicationSupportsMultipleScenes: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UIRequiresFullScreen: false
+        CADisableMinimumFrameDurationOnPhone: true
+        NSLocationWhenInUseUsageDescription: To place the sun, moon, and weather on your dial for where you are.
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [pangmiclock]
+        CFBundleLocalizations: [en, zh-Hans, zh-Hant]
+        OpenMeteoAPIKey: $(OPEN_METEO_API_KEY)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pangmiclock.app
+        OPEN_METEO_API_KEY: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: ""
+      configs:
+        # Debug builds (yours, on your own iPad) always have the Observatory Pass. Release builds never do.
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG GRANT_PASS
+  PangmiClockWidgets:
+    type: app-extension
+    platform: iOS
+    sources:
+      - Widget
+      - path: Resources/WidgetLocalized
+        type: group
+        buildPhase: resources
+    dependencies:
+      - package: ClockCore
+        product: ClockCore
+      - package: ClockCore
+        product: DialKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: Resources/PangmiClockWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.pangmiclock.shared]
+    info:
+      path: Resources/Widget-Info.plist
+      properties:
+        CFBundleDisplayName: PangmiClock
+        CFBundleLocalizations: [en, zh-Hans, zh-Hant]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+        NSWidgetWantsLocation: true
+        NSLocationWhenInUseUsageDescription: To place the sun, moon, and weather on your dial for where you are.
+        OpenMeteoAPIKey: $(OPEN_METEO_API_KEY)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pangmiclock.app.widgets
+        OPEN_METEO_API_KEY: ""
+schemes:
+  PangmiClock:
+    build:
+      targets:
+        PangmiClock: all
+        PangmiClockWidgets: all
+    run:
+      config: Debug
+      storeKitConfiguration: Resources/Pass.storekit

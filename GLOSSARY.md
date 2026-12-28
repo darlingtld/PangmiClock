@@ -1,0 +1,65 @@
+# PangmiClock (胖咪时钟)
+
+An App Store-grade analog timepiece for iPhone and iPad that pairs physical horological rendering with meteorological cues woven directly into the Main Hands and full Dial background, offline solar/lunar astronomy, and frameless Gregorian plus Chinese lunisolar calendar typography.
+
+## Language
+
+**Dial**:
+The single unobstructed circular face of the timepiece holding the Sky Dome, Chapter Ring, Main Hands, and frameless Dial Printing, with zero embedded interior sub-dials or widgets.
+_Avoid_: Watch face, clock screen, dashboard, sub-dial layout
+
+**Main Hands**:
+The primary hour, minute, and sweep-second pointers that indicate civil local time while subtly carrying live temperature and sky-condition cues.
+_Avoid_: Clock needles, extra gauge hands
+
+**Thermal Spine**:
+The narrow central inlay running down the faceted Hour and Minute Main Hands whose horological patina encodes current air temperature while preserving high-contrast metallic bevels.
+_Avoid_: Colored hand, thermometer bar, temp gauge
+
+**Temperature Keeper**:
+The small upright automaton figure standing on the tip of the Hour Hand whose body, clothing, and pose change with outdoor temperature, from snowman to melting straw-hat keeper.
+_Avoid_: Mascot, avatar, emoji, character widget
+
+**Weather Second Hand**:
+The sweep-second hand whose sculpted counterweight motif and tip accent encode the active sky condition (solar disc, silver ring, mist tip, cobalt droplet, frost crystal, or vermilion bolt).
+_Avoid_: Weather needle, condition pointer
+
+**Sky Dome**:
+The full-dial atmospheric and astronomical background combining solar-altitude Day/Night Transformation, a hairline 9h-to-3h horizon, open orbiting Sun and true-tilt Moon, and restrained ambient weather atmosphere.
+_Avoid_: Sky widget, celestial sub-dial, weather wallpaper
+
+**Forecast Ring**:
+The whisper-thin clockwise arc along the outer Chapter Ring spanning up to +11 hours ahead of the current hour hand to mark upcoming rain (cobalt) or snow/ice (frost-silver) when precipitation probability hits 30% or higher.
+_Avoid_: Rain bar, hourly chart, precipitation sub-dial
+
+**Day/Night Transformation**:
+The continuous physical shift of the Dial's lighting, color temperature, shadow geometry, and luminous accents across daylight, twilight, and night based on local solar altitude.
+_Avoid_: Dark mode, night theme, color swap
+
+**Dial Printing**:
+Frameless horological typography printed directly onto the lower Dial plate for Gregorian weekday/date, Chinese lunar month/day, leap-month prefix, and active Solar Term without cutout boxes or widget borders.
+_Avoid_: Date box, aperture card, calendar widget
+
+**Solar Term**:
+One of the 24 Jieqi milestones of the traditional Chinese lunisolar calendar, defined by exact 15-degree increments of apparent solar longitude.
+_Avoid_: Chinese season, lunar holiday, solar date
+
+**Time-Scrubbing**:
+Direct manipulation of a virtual bezel, crown, or dial gesture to preview past or future clock, weather, celestial, and calendar states before returning to live time.
+_Avoid_: Timeline slider, forecast scroll
+
+**Rehaut**:
+The narrow, angled inner ring framing the outer perimeter of the Dial without a bulky watch case or lugs.
+_Avoid_: Outer bezel, border ring, watch frame
+
+**Lume**:
+Self-luminous treatment on Main Hands and indices that activates smoothly across twilight and night.
+_Avoid_: Glow effect, neon outline, night highlight
+
+**Chapter Ring**:
+The peripheral track on the Dial holding the railroad minute scale, 5-minute tabular numerals, applied hour indices, and the optional Forecast Ring.
+_Avoid_: Outer track, tick ring, hour border
+
+**Almanac Scrub**:
+Day-step offline Time-Scrubbing across +/- 1 year to preview future or past solar/lunar positions, twilight, and Chinese lunisolar dates with weather hints faded back to neutral horological finish.
+_Avoid_: Date picker preview, calendar jump

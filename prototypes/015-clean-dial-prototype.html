@@ -1,0 +1,1852 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SOTA Clean-Dial Prototype (3 Variants) — Ticket 015</title>
+<!--
+  PROTOTYPE (Ticket 015): Three structurally distinct clean-dial variants (?variant=A|B|C),
+  zero interior sub-dials or boxed widgets. Weather, celestial state, and calendar cues are
+  hinted strictly via Main Hands (Thermal Spine + Weather Second Hand), full-dial Sky Dome,
+  outer Chapter Ring Forecast Ring, and frameless Dial Printing.
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; }
+  body {
+    background: #0B0D11;
+    color: #D9DEE6;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Segoe UI", Roboto, "PingFang SC", "PingFang TC", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    padding: 16px 14px 86px;
+    gap: 14px;
+    transition: background 0.35s ease;
+  }
+
+  #stageWrap {
+    position: relative;
+    width: min(86vmin, 620px);
+    aspect-ratio: 1 / 1;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: 0 24px 80px rgba(0, 0, 0, 0.7);
+  }
+  canvas#dial {
+    width: 100%;
+    height: 100%;
+    display: block;
+    border-radius: 50%;
+    cursor: grab;
+  }
+  canvas#dial:active { cursor: grabbing; }
+
+  #stateBar {
+    width: min(96vw, 860px);
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 14px;
+    padding: 9px 14px;
+    border-radius: 12px;
+    background: rgba(22, 25, 32, 0.86);
+    border: 1px solid rgba(255, 255, 255, 0.08);
+    font-size: 11.5px;
+    color: #A8B1BF;
+    font-variant-numeric: tabular-nums;
+  }
+  #stateBar b { color: #EDF1F7; font-weight: 600; }
+  .pillDot {
+    display: inline-block;
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    margin-right: 5px;
+    vertical-align: -1px;
+  }
+
+  #controls {
+    width: min(96vw, 860px);
+    padding: 12px 14px;
+    background: rgba(22, 25, 32, 0.92);
+    border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px;
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 9px 16px;
+  }
+  @media (min-width: 780px) {
+    #controls { grid-template-columns: 1fr 1fr; }
+  }
+  .row {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+  }
+  .row.full { grid-column: 1 / -1; }
+  .lbl {
+    font-size: 10.5px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #8E97A6;
+    min-width: 58px;
+  }
+  .val {
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+    color: #EDF1F7;
+    min-width: 54px;
+    text-align: right;
+  }
+  input[type="range"] {
+    flex: 1 1 120px;
+    accent-color: #C04A32;
+    cursor: pointer;
+  }
+  .seg {
+    display: inline-flex;
+    flex-wrap: wrap;
+    background: #14171E;
+    border: 1px solid #2A303B;
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .seg button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    color: #AEB7C4;
+    font: 500 11.5px/1 -apple-system, "PingFang SC", "PingFang TC", sans-serif;
+    padding: 7px 10px;
+    cursor: pointer;
+    border-right: 1px solid #2A303B;
+    transition: background 0.15s, color 0.15s;
+  }
+  .seg button:last-child { border-right: 0; }
+  .seg button.active { background: #C04A32; color: #FFF; }
+  .toggle {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 11.5px;
+    color: #C6CEDB;
+    cursor: pointer;
+    user-select: none;
+    padding: 3px 6px;
+    border-radius: 6px;
+    background: rgba(255,255,255,0.03);
+  }
+  .toggle input { accent-color: #C04A32; cursor: pointer; }
+
+  /* Floating bottom prototype switcher (prototype/UI.md) */
+  #variantBar {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    z-index: 999;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 7px 10px;
+    border-radius: 999px;
+    background: #F4F6FA;
+    color: #141820;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.25);
+    font-size: 12.5px;
+    font-weight: 600;
+    user-select: none;
+  }
+  #variantBar button {
+    appearance: none;
+    border: 0;
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: #141820;
+    color: #FFF;
+    font-size: 14px;
+    line-height: 1;
+    cursor: pointer;
+    display: grid;
+    place-items: center;
+  }
+  #variantBar button:hover { background: #C04A32; }
+  #variantLabel {
+    min-width: 245px;
+    text-align: center;
+    padding: 0 6px;
+    letter-spacing: 0.01em;
+  }
+  #variantBadge {
+    display: inline-block;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: #C04A32;
+    margin-right: 6px;
+  }
+</style>
+</head>
+<body>
+
+<div id="stageWrap">
+  <canvas id="dial"></canvas>
+</div>
+
+<div id="stateBar" aria-live="polite"></div>
+
+<div id="controls">
+  <div class="row">
+    <span class="lbl">Time</span>
+    <input id="timeSlider" type="range" min="0" max="1439" step="1" value="610">
+    <span id="timeVal" class="val">10:10</span>
+  </div>
+  <div class="row">
+    <span class="lbl">Temp</span>
+    <input id="tempSlider" type="range" min="-15" max="42" step="1" value="18">
+    <span id="tempVal" class="val">18°C</span>
+  </div>
+  <div class="row full">
+    <span class="lbl">Weather</span>
+    <div class="seg" id="weatherSeg"></div>
+  </div>
+  <div class="row">
+    <span class="lbl">Forecast</span>
+    <div class="seg" id="forecastSeg">
+      <button data-v="dry">Dry</button>
+      <button data-v="rainSoon" class="active">Rain +2..5h</button>
+      <button data-v="snowSoon">Snow +1..4h</button>
+    </div>
+  </div>
+  <div class="row">
+    <span class="lbl">Locale</span>
+    <div class="seg" id="localeSeg">
+      <button data-v="en" class="active">EN</button>
+      <button data-v="zh-Hans">简中</button>
+      <button data-v="zh-Hant">繁中</button>
+    </div>
+  </div>
+  <div class="row full" style="justify-content: space-between;">
+    <div style="display:flex; flex-wrap:wrap; gap:8px;">
+      <label class="toggle"><input type="checkbox" id="liveChk"> Live 8Hz Sweep</label>
+      <label class="toggle"><input type="checkbox" id="leapChk"> Leap Month</label>
+      <label class="toggle"><input type="checkbox" id="entryDayChk" checked> Solar Term Entry</label>
+      <label class="toggle"><input type="checkbox" id="alwaysDarkChk"> Always Dark</label>
+      <label class="toggle"><input type="checkbox" id="offlineChk"> Offline / Stale</label>
+      <label class="toggle"><input type="checkbox" id="reduceMotionChk"> Reduce Motion</label>
+    </div>
+    <span style="font-size:11px; color:#7E8899;">Drag outer ring to scrub · ← / → switch variants</span>
+  </div>
+</div>
+
+<div id="variantBar" role="region" aria-label="Prototype Variant Switcher">
+  <button id="prevVariant" title="Previous variant (Left Arrow)">←</button>
+  <span id="variantLabel"><span id="variantBadge">PROTOTYPE</span><span id="variantName">A — Observatory Sky Dome</span></span>
+  <button id="nextVariant" title="Next variant (Right Arrow)">→</button>
+</div>
+
+<script>
+'use strict';
+
+/* ------------------------------------------------------------------ */
+/*  Clean-Dial Visual Prototype — Ticket 015                          */
+/*  3 structurally distinct variants, zero interior sub-dials/widgets */
+/* ------------------------------------------------------------------ */
+
+const VARIANTS = [
+  { key: 'A', name: 'Observatory Sky Dome' },
+  { key: 'B', name: 'Celestial Arc & Split Whisper' },
+  { key: 'C', name: 'Atmospheric Halo & Rehaut Almanac' },
+  { key: 'D', name: 'The Temperature Keeper' },
+];
+
+const WEATHER_MODES = [
+  { key: 'clear',        en: 'Clear',        hans: '晴',   hant: '晴',   motif: 'Solar Gold Disc' },
+  { key: 'partlyCloudy', en: 'Partly Cloudy',hans: '多云', hant: '多雲', motif: 'Brushed Silver Ring' },
+  { key: 'overcast',     en: 'Overcast',     hans: '阴',   hant: '陰',   motif: 'Muted Silver Ring' },
+  { key: 'fog',          en: 'Mist / Haze',  hans: '雾霾', hant: '霧霾', motif: 'Frosted Mist Tip' },
+  { key: 'rain',         en: 'Rain',         hans: '雨',   hant: '雨',   motif: 'Cobalt Droplet' },
+  { key: 'snow',         en: 'Snow / Ice',   hans: '雪',   hant: '雪',   motif: 'Silver Frost Crystal' },
+  { key: 'storm',        en: 'Storm',        hans: '雷暴', hant: '雷暴', motif: 'Vermilion Bolt' },
+];
+
+const params = new URLSearchParams(window.location.search);
+const initialVariant = ['A', 'B', 'C', 'D'].includes((params.get('variant') || '').toUpperCase())
+  ? params.get('variant').toUpperCase()
+  : 'A';
+
+const state = {
+  variant: initialVariant,
+  minutes: 610,          // 10:10 default classic watch photography pose
+  seconds: 37.25,
+  temp: 18,              // °C
+  weather: 'clear',
+  forecast: 'rainSoon',  // dry | rainSoon | snowSoon
+  locale: 'en',          // en | zh-Hans | zh-Hant
+  liveSweep: false,
+  leap: false,
+  entryDay: true,
+  alwaysDark: false,
+  offline: false,
+  reduceMotion: false,
+  animT: 0,
+};
+
+const canvas = document.getElementById('dial');
+const ctx = canvas.getContext('2d');
+const stageWrap = document.getElementById('stageWrap');
+const stateBar = document.getElementById('stateBar');
+
+let W = 0, H = 0, CX = 0, CY = 0, R = 0;
+
+function resize() {
+  const size = stageWrap.clientWidth || 560;
+  const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+  canvas.width = Math.round(size * dpr);
+  canvas.height = Math.round(size * dpr);
+  canvas.style.width = size + 'px';
+  canvas.style.height = size + 'px';
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  W = H = size;
+  CX = CY = size / 2;
+  R = size / 2;
+  render();
+}
+window.addEventListener('resize', resize);
+
+/* --------------------- Color & Math Helpers ----------------------- */
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, k) => a + (b - a) * k;
+const smoothstep = (e0, e1, x) => {
+  const t = clamp((x - e0) / (e1 - e0), 0, 1);
+  return t * t * (3 - 2 * t);
+};
+function hexToRgb(h) {
+  const n = parseInt(h.replace('#', ''), 16);
+  return [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+}
+function mixHex(a, b, k) {
+  const A = hexToRgb(a), B = hexToRgb(b);
+  const toHex = n => clamp(Math.round(n), 0, 255).toString(16).padStart(2, '0');
+  return `#${toHex(lerp(A[0], B[0], k))}${toHex(lerp(A[1], B[1], k))}${toHex(lerp(A[2], B[2], k))}`;
+}
+function rgba(hex, alpha) {
+  const [r, g, b] = hexToRgb(hex);
+  return `rgba(${r},${g},${b},${alpha})`;
+}
+function polar(r, degFrom12) {
+  const a = (degFrom12 - 90) * Math.PI / 180;
+  return [CX + r * Math.cos(a), CY + r * Math.sin(a)];
+}
+
+/* ------------------ Solar Altitude & 5-Band Theme ----------------- */
+function solarAltitude(mins) {
+  // Peak +60° at 12:30, trough -55° at 00:30, crossings near 06:30 and 18:30
+  const x = (mins - 12.5 * 60) / 1440;
+  return 2.5 + 57.5 * Math.cos(x * Math.PI * 2);
+}
+
+function isDawn(mins) {
+  return mins < 12.5 * 60;
+}
+
+function thermalSpineColor(tempC, offline, dark) {
+  if (offline) {
+    return {
+      color: dark ? '#C8D1DC' : '#4E6078',
+      tier: 'Neutral (Offline)',
+    };
+  }
+  if (tempC < 0)  return { color: '#DCEEFF', tier: 'Glacial Frost (<0°C)' };
+  if (tempC < 15) return { color: '#5D9CE6', tier: 'Cool Ice-Blue (0–15°C)' };
+  if (tempC < 25) return { color: '#D7C49E', tier: 'Mild Champagne (15–25°C)' };
+  if (tempC < 32) return { color: '#D48A45', tier: 'Warm Bronze (25–32°C)' };
+  return { color: '#D94B30', tier: 'Heated Vermilion (>32°C)' };
+}
+
+function getTheme(mins, weather, alwaysDark, offline) {
+  const rawAlt = solarAltitude(mins);
+  const alt = alwaysDark ? -28 : rawAlt;
+  const dawn = isDawn(mins);
+
+  let darkFactor = 0; // 0 = porcelain day, 1 = obsidian night
+  let topBg = '#F6F1E8';
+  let botBg = '#EAE3D5';
+  let ink = '#1F242D';
+  let inkMuted = '#5E6673';
+  let rehautOuter = '#DBD4C6';
+  let rehautInner = '#C4BCB0';
+  let surround = '#1A1C21';
+  let lume = 0;
+
+  if (alt >= 12) {
+    // Bright porcelain daylight
+    if (!offline && (weather === 'overcast' || weather === 'rain' || weather === 'storm' || weather === 'fog')) {
+      const cool = weather === 'storm' ? 0.30 : 0.18;
+      topBg = mixHex('#F6F1E8', '#CFD8E4', cool);
+      botBg = mixHex('#EAE3D5', '#BFC9D6', cool);
+    }
+  } else if (alt >= 0) {
+    // Golden hour (+12° -> 0°): dawn pale rose-gold vs dusk warm amber
+    const k = 1 - alt / 12;
+    const warmTop = dawn ? '#F0D5CE' : '#E7C59E';
+    const warmBot = dawn ? '#DCC8C4' : '#D3AF89';
+    topBg = mixHex('#F6F1E8', warmTop, k * 0.72);
+    botBg = mixHex('#EAE3D5', warmBot, k * 0.65);
+    surround = mixHex('#1A1C21', '#141318', k);
+  } else if (alt >= -6) {
+    // Civil twilight (0° -> -6°), brisk ink polarity flip around -2.4°..-3.4° so mid-twilight never looks muddy
+    const k = -alt / 6;
+    darkFactor = smoothstep(0.38, 0.62, k);
+    const inkFlip = smoothstep(0.36, 0.52, k);
+    lume = smoothstep(0.42, 0.80, k);
+    const startTop = dawn ? '#E8C5BE' : '#DFB98E';
+    const startBot = dawn ? '#D2B9B7' : '#C8A37D';
+    topBg = mixHex(startTop, '#24304B', smoothstep(0.08, 0.92, k));
+    botBg = mixHex(startBot, '#141C30', smoothstep(0.12, 0.95, k));
+    ink = mixHex('#1A2029', '#EDF2F9', inkFlip);
+    inkMuted = mixHex('#535C6A', '#AAB6C8', inkFlip);
+    rehautOuter = mixHex('#DBD4C6', '#283040', darkFactor);
+    rehautInner = mixHex('#C4BCB0', '#1A202D', darkFactor);
+    surround = mixHex('#141318', '#04060A', k);
+  } else if (alt >= -12) {
+    // Nautical twilight (-6° -> -12°)
+    const k = (-alt - 6) / 6;
+    darkFactor = 1;
+    lume = 1;
+    topBg = mixHex('#24304B', '#0E1526', k);
+    botBg = mixHex('#141C30', '#090D18', k);
+    ink = '#EAF0F8';
+    inkMuted = '#96A3B8';
+    rehautOuter = mixHex('#283040', '#1B212E', k);
+    rehautInner = mixHex('#1A202D', '#10141D', k);
+    surround = mixHex('#04060A', '#000000', k);
+  } else {
+    // Astronomical night / Always-Dark obsidian
+    darkFactor = 1;
+    lume = 1;
+    topBg = alwaysDark ? '#0B0F18' : '#0B101D';
+    botBg = alwaysDark ? '#05070B' : '#060911';
+    ink = '#EAF0F8';
+    inkMuted = '#8C99AE';
+    rehautOuter = '#191E29';
+    rehautInner = '#0E121A';
+    surround = '#000000';
+  }
+
+  return {
+    rawAlt,
+    alt,
+    dark: darkFactor > 0.5,
+    darkFactor,
+    lume,
+    topBg,
+    botBg,
+    ink,
+    inkMuted,
+    rehautOuter,
+    rehautInner,
+    surround,
+    gold: '#C4A15A',
+    vermilion: '#C84B31',
+    cobalt: '#4A8FE7',
+    frost: '#CFE6FF',
+    handEdgeA: darkFactor > 0.5 ? '#D4DDE8' : '#1E395B',
+    handEdgeB: darkFactor > 0.5 ? '#8E9CAE' : '#4E7299',
+    shadow: darkFactor > 0.5 ? 'rgba(0,0,0,0.48)' : 'rgba(22,30,45,0.20)',
+  };
+}
+
+/* ------------------ Calendar Strings (EN / CJK) ------------------- */
+function calendarStrings(locale, leap, entryDay) {
+  if (locale === 'zh-Hans') {
+    return {
+      greg: '周日 · 12月27日',
+      lunarMain: leap ? '六月初八' : '冬月十八',
+      leapPrefix: leap ? '闰' : '',
+      solarTerm: leap ? '大暑' : '冬至',
+      isCJK: true,
+    };
+  }
+  if (locale === 'zh-Hant') {
+    return {
+      greg: '週日 · 12月27日',
+      lunarMain: leap ? '六月初八' : '冬月十八',
+      leapPrefix: leap ? '閏' : '',
+      solarTerm: leap ? '大暑' : '冬至',
+      isCJK: true,
+    };
+  }
+  return {
+    greg: 'SUN · DEC 27',
+    lunarMain: leap ? '6th Mo · 8' : '11th Mo · 18',
+    leapPrefix: leap ? 'Leap ' : '',
+    solarTerm: leap ? 'Major Heat' : 'Winter Solstice',
+    isCJK: false,
+  };
+}
+
+/* --------------------- Ambient Weather Layer ---------------------- */
+// Strictly capped at <=15% visual prominence over solar base
+function drawAmbientWeather(th, weather, offline, t, alwaysDark, reduceMotion) {
+  if (offline) return;
+  const phase = reduceMotion ? 0 : t;
+  const alphaScale = alwaysDark ? 0.55 : 1.0;
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, R * 0.925, 0, Math.PI * 2);
+  ctx.clip();
+
+  if (weather === 'clear') {
+    // Subtle sunlit ceramic warmth near sun azimuth
+    const sunDeg = ((state.minutes / 60 - 12.5) / 24) * 360;
+    const [sx, sy] = polar(R * 0.45, sunDeg);
+    const rg = ctx.createRadialGradient(sx, sy, R * 0.04, sx, sy, R * 0.85);
+    rg.addColorStop(0, th.dark ? rgba('#6D86B8', 0.09 * alphaScale) : rgba('#F6D89A', 0.16 * alphaScale));
+    rg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = rg;
+    ctx.fillRect(0, 0, W, H);
+  } else if (weather === 'partlyCloudy' || weather === 'overcast') {
+    // Soft drifting cloud veil
+    const count = weather === 'overcast' ? 5 : 3;
+    const baseA = (weather === 'overcast' ? 0.11 : 0.075) * alphaScale;
+    for (let i = 0; i < count; i++) {
+      const drift = ((phase * (6 + i * 2) + i * 190) % (W * 1.4)) - W * 0.2;
+      const cy = CY - R * 0.42 + i * R * 0.17;
+      const cg = ctx.createRadialGradient(drift, cy, R * 0.05, drift, cy, R * 0.48);
+      const col = th.dark ? '#93A6C4' : '#738399';
+      cg.addColorStop(0, rgba(col, baseA));
+      cg.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = cg;
+      ctx.fillRect(0, 0, W, H);
+    }
+  } else if (weather === 'fog') {
+    // Soft horizontal matte haze bands
+    for (let i = 0; i < 4; i++) {
+      const y = CY - R * 0.35 + i * R * 0.26 + Math.sin(phase * 0.4 + i) * R * 0.02;
+      const fg = ctx.createLinearGradient(0, y - R * 0.16, 0, y + R * 0.16);
+      const col = th.dark ? '#A2B0C4' : '#8591A1';
+      fg.addColorStop(0, rgba(col, 0));
+      fg.addColorStop(0.5, rgba(col, 0.12 * alphaScale));
+      fg.addColorStop(1, rgba(col, 0));
+      ctx.fillStyle = fg;
+      ctx.fillRect(0, y - R * 0.16, W, R * 0.32);
+    }
+  } else if (weather === 'rain' || weather === 'storm') {
+    // Fine diagonal rain micro-streaks (subtle glass refraction feel)
+    const count = weather === 'storm' ? 42 : 28;
+    ctx.strokeStyle = th.dark
+      ? rgba('#9CC2F2', (weather === 'storm' ? 0.16 : 0.13) * alphaScale)
+      : rgba('#3A618E', (weather === 'storm' ? 0.15 : 0.11) * alphaScale);
+    ctx.lineWidth = Math.max(0.8, R * 0.0028);
+    ctx.lineCap = 'round';
+    for (let i = 0; i < count; i++) {
+      const seed = (i * 137.5) % 1000;
+      const x = ((seed * 1.9 + phase * (weather === 'storm' ? -28 : -16)) % W + W) % W;
+      const y = ((seed * 3.1 + phase * (weather === 'storm' ? 140 : 85)) % H + H) % H;
+      const len = R * (weather === 'storm' ? 0.095 : 0.068);
+      ctx.beginPath();
+      ctx.moveTo(x, y);
+      ctx.lineTo(x - len * 0.22, y + len);
+      ctx.stroke();
+    }
+    if (weather === 'storm') {
+      // Subtle slate atmospheric vignette
+      const vg = ctx.createRadialGradient(CX, CY, R * 0.2, CX, CY, R * 0.95);
+      vg.addColorStop(0, 'rgba(0,0,0,0)');
+      vg.addColorStop(1, rgba('#1B2335', 0.16 * alphaScale));
+      ctx.fillStyle = vg;
+      ctx.fillRect(0, 0, W, H);
+    }
+  } else if (weather === 'snow') {
+    // Sparse drifting frost/snow motes
+    const count = 34;
+    ctx.fillStyle = th.dark ? rgba('#DCEBFF', 0.18 * alphaScale) : rgba('#5C7A9E', 0.14 * alphaScale);
+    for (let i = 0; i < count; i++) {
+      const seed = (i * 97.3) % 1000;
+      const x = ((seed * 2.3 + Math.sin(phase * 0.8 + i) * 18) % W + W) % W;
+      const y = ((seed * 1.7 + phase * (16 + (i % 5) * 4)) % H + H) % H;
+      const rad = R * (0.004 + (i % 3) * 0.0022);
+      ctx.beginPath();
+      ctx.arc(x, y, rad, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+/* ------------------ Orbital Sun & True-Tilt Moon ------------------ */
+function drawCelestialBodies(th, mins, style) {
+  // 24h orbital angle: 06:30 rises East (left, -90° from 12h), 12:30 culminates top (0°), 18:30 sets West (right, +90°), 00:30 bottom (180°)
+  const sunDeg = ((mins / 60 - 12.5) / 24) * 360;
+  // Moon ~148° ahead (waxing gibbous, realistic separation)
+  const moonDeg = sunDeg + 148;
+
+  const orbitR = style === 'B' ? R * 0.56 : R * 0.58;
+  const [sx, sy] = polar(orbitR, sunDeg);
+  const [mx, my] = polar(orbitR, moonDeg);
+
+  if (style === 'A') {
+    // Whisper-thin 9h-to-3h hairline horizon + faint orbital guide
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(CX, CY, orbitR, 0, Math.PI * 2);
+    ctx.strokeStyle = rgba(th.dark ? '#9DB1CE' : '#4C5A70', 0.11);
+    ctx.lineWidth = R * 0.0025;
+    ctx.setLineDash([R * 0.012, R * 0.016]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Hairline 9h-to-3h horizon
+    ctx.beginPath();
+    ctx.moveTo(CX - R * 0.72, CY);
+    ctx.lineTo(CX + R * 0.72, CY);
+    ctx.strokeStyle = rgba(th.gold, th.dark ? 0.24 : 0.30);
+    ctx.lineWidth = R * 0.0026;
+    ctx.stroke();
+
+    // Subtle East / West horizon ticks
+    ctx.fillStyle = rgba(th.gold, 0.55);
+    ctx.font = `500 ${R * 0.022}px -apple-system, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('E', CX - R * 0.75, CY);
+    ctx.fillText('W', CX + R * 0.75, CY);
+    ctx.restore();
+  } else if (style === 'B') {
+    // Upper-hemisphere whisper arc only (no midline bar)
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(CX, CY, orbitR, Math.PI * 1.05, Math.PI * 1.95);
+    ctx.strokeStyle = rgba(th.gold, 0.22);
+    ctx.lineWidth = R * 0.0025;
+    ctx.stroke();
+    ctx.restore();
+  } else if (style === 'C') {
+    // Ethereal directional solar/lunar glow halo from active body above horizon
+    const activeAboveSun = sy <= CY;
+    const gx = activeAboveSun ? sx : mx;
+    const gy = activeAboveSun ? sy : my;
+    const hg = ctx.createRadialGradient(gx, gy, R * 0.02, gx, gy, R * 0.65);
+    hg.addColorStop(0, activeAboveSun
+      ? rgba('#F5CF82', th.dark ? 0.14 : 0.22)
+      : rgba('#B9D2F2', th.dark ? 0.16 : 0.12));
+    hg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(CX, CY, R * 0.925, 0, Math.PI * 2);
+    ctx.clip();
+    ctx.fillStyle = hg;
+    ctx.fillRect(0, 0, W, H);
+    ctx.restore();
+  }
+
+  // Draw Sun
+  const sunAbove = sy <= CY;
+  const sunR = style === 'C' ? R * 0.036 : R * 0.042;
+  ctx.save();
+  ctx.globalAlpha = sunAbove ? (style === 'C' ? 0.85 : 0.95) : 0.22;
+  // Soft corona
+  const corona = ctx.createRadialGradient(sx, sy, sunR * 0.3, sx, sy, sunR * 2.5);
+  corona.addColorStop(0, rgba('#F2CE7D', sunAbove ? 0.35 : 0.08));
+  corona.addColorStop(1, 'rgba(0,0,0,0)');
+  ctx.fillStyle = corona;
+  ctx.beginPath();
+  ctx.arc(sx, sy, sunR * 2.5, 0, Math.PI * 2);
+  ctx.fill();
+  // Sun body
+  const sg = ctx.createRadialGradient(sx - sunR * 0.3, sy - sunR * 0.3, sunR * 0.1, sx, sy, sunR);
+  sg.addColorStop(0, '#FCE7B2');
+  sg.addColorStop(1, '#C59A45');
+  ctx.beginPath();
+  ctx.arc(sx, sy, sunR, 0, Math.PI * 2);
+  ctx.fillStyle = sg;
+  ctx.fill();
+  ctx.restore();
+
+  // Draw Moon (true observer-local tilt + earthshine)
+  const moonAbove = my <= CY;
+  const moonR = style === 'C' ? R * 0.036 : R * 0.042;
+  ctx.save();
+  ctx.globalAlpha = moonAbove ? 0.95 : 0.24;
+  ctx.translate(mx, my);
+  // Subtle realistic parallactic tilt (-22° local bright-limb tilt)
+  ctx.rotate(-22 * Math.PI / 180);
+  // Earthshine base
+  ctx.beginPath();
+  ctx.arc(0, 0, moonR, 0, Math.PI * 2);
+  ctx.fillStyle = th.dark ? '#2E374B' : '#58647A';
+  ctx.fill();
+  // Lit gibbous limb (~74% illuminated)
+  ctx.beginPath();
+  ctx.arc(0, 0, moonR, -Math.PI / 2, Math.PI / 2);
+  ctx.ellipse(0, 0, moonR * 0.48, moonR, 0, Math.PI / 2, -Math.PI / 2, true);
+  ctx.closePath();
+  ctx.fillStyle = th.dark ? '#E4ECF7' : '#F3F6FA';
+  ctx.fill();
+  // Crisp rim
+  ctx.beginPath();
+  ctx.arc(0, 0, moonR, 0, Math.PI * 2);
+  ctx.strokeStyle = rgba('#D9E5F5', 0.35);
+  ctx.lineWidth = R * 0.0025;
+  ctx.stroke();
+  ctx.restore();
+}
+
+/* --------------- Chapter Ring + Clock-Native Forecast Ring -------- */
+function drawChapterAndForecast(th, mins, variant) {
+  // Rehaut angled metallic ring
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, R * 0.985, 0, Math.PI * 2);
+  ctx.arc(CX, CY, R * 0.928, 0, Math.PI * 2, true);
+  const rg = ctx.createLinearGradient(0, 0, W, H);
+  rg.addColorStop(0, th.rehautOuter);
+  rg.addColorStop(1, th.rehautInner);
+  ctx.fillStyle = rg;
+  ctx.fill('evenodd');
+
+  ctx.beginPath();
+  ctx.arc(CX, CY, R * 0.928, 0, Math.PI * 2);
+  ctx.strokeStyle = rgba(th.ink, 0.18);
+  ctx.lineWidth = R * 0.003;
+  ctx.stroke();
+
+  // Clock-native Forecast Ring (+11h clockwise from current hour hand)
+  if (!state.offline && state.forecast !== 'dry') {
+    const hourDeg = ((mins / 60) % 12) * 30;
+    const isSnow = state.forecast === 'snowSoon';
+    const startOff = isSnow ? 1 : 2;  // hours ahead
+    const endOff   = isSnow ? 4 : 5;
+    const a0 = ((hourDeg + startOff * 30) - 90) * Math.PI / 180;
+    const a1 = ((hourDeg + endOff * 30) - 90) * Math.PI / 180;
+    const arcR = variant === 'B' ? R * 0.954 : (variant === 'C' ? R * 0.858 : R * 0.908);
+    const arcW = variant === 'B' ? R * 0.022 : R * 0.024;
+    const col = isSnow ? th.frost : th.cobalt;
+
+    // Soft outer glow
+    ctx.beginPath();
+    ctx.arc(CX, CY, arcR, a0, a1);
+    ctx.strokeStyle = rgba(col, th.dark ? 0.28 : 0.22);
+    ctx.lineWidth = arcW * 1.9;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+
+    // Core precision arc
+    ctx.beginPath();
+    ctx.arc(CX, CY, arcR, a0, a1);
+    ctx.strokeStyle = rgba(col, th.dark ? 0.85 : 0.78);
+    ctx.lineWidth = arcW * 0.68;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+
+  // Railroad minute track (Variant A classic, B whisper minimal, C refined open)
+  if (variant === 'A') {
+    ctx.strokeStyle = rgba(th.ink, 0.55);
+    ctx.lineWidth = R * 0.0035;
+    ctx.beginPath(); ctx.arc(CX, CY, R * 0.922, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(CX, CY, R * 0.892, 0, Math.PI * 2); ctx.stroke();
+  } else if (variant === 'B') {
+    ctx.strokeStyle = rgba(th.ink, 0.28);
+    ctx.lineWidth = R * 0.0025;
+    ctx.beginPath(); ctx.arc(CX, CY, R * 0.916, 0, Math.PI * 2); ctx.stroke();
+  }
+
+  // 60 minute ticks
+  for (let m = 0; m < 60; m++) {
+    const is5 = m % 5 === 0;
+    const r0 = variant === 'C' ? R * 0.918 : R * 0.922;
+    const r1 = variant === 'C'
+      ? R * (is5 ? 0.882 : 0.900)
+      : R * (is5 ? 0.876 : 0.894);
+    const [x0, y0] = polar(r0, m * 6);
+    const [x1, y1] = polar(r1, m * 6);
+    ctx.beginPath();
+    ctx.moveTo(x0, y0);
+    ctx.lineTo(x1, y1);
+    ctx.strokeStyle = rgba(th.ink, is5 ? 0.85 : 0.38);
+    ctx.lineWidth = R * (is5 ? 0.0065 : 0.0028);
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+
+  // Applied metallic baton hour indices (double baton at 12)
+  for (let h = 0; h < 12; h++) {
+    const deg = h * 30;
+    const innerR = variant === 'B' ? R * 0.805 : R * 0.785;
+    const outerR = R * 0.872;
+    if (h === 0) {
+      // Double baton at 12
+      [-1.55, 1.55].forEach(off => drawBaton(deg + off, innerR, outerR, R * 0.0135, th));
+    } else {
+      drawBaton(deg, innerR, outerR, R * 0.0145, th);
+    }
+  }
+
+  // Discreet 5-minute tabular numerals (Variant A & B)
+  if (variant !== 'C') {
+    ctx.fillStyle = rgba(th.inkMuted, 0.85);
+    ctx.font = `500 ${R * 0.026}px -apple-system, "SF Pro Text", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    for (let h = 1; h <= 12; h++) {
+      if (variant === 'B' && (h % 3 !== 0)) continue;
+      const n = h * 5;
+      const [x, y] = polar(variant === 'B' ? R * 0.745 : R * 0.735, h * 30);
+      ctx.fillText(String(n).padStart(2, '0'), x, y);
+    }
+  }
+  ctx.restore();
+}
+
+function drawBaton(deg, rIn, rOut, w, th) {
+  const [x0, y0] = polar(rIn, deg);
+  const [x1, y1] = polar(rOut, deg);
+  ctx.save();
+  ctx.lineCap = 'butt';
+  // Shadow
+  ctx.beginPath();
+  ctx.moveTo(x0 + R * 0.004, y0 + R * 0.006);
+  ctx.lineTo(x1 + R * 0.004, y1 + R * 0.006);
+  ctx.strokeStyle = th.shadow;
+  ctx.lineWidth = w;
+  ctx.stroke();
+
+  // Metallic baton
+  const bg = ctx.createLinearGradient(x0, y0, x1, y1);
+  bg.addColorStop(0, th.dark ? '#B8C4D4' : '#3C4654');
+  bg.addColorStop(0.5, th.dark ? '#EDF4FC' : '#657285');
+  bg.addColorStop(1, th.dark ? '#8593A6' : '#262E3A');
+  ctx.beginPath();
+  ctx.moveTo(x0, y0);
+  ctx.lineTo(x1, y1);
+  ctx.strokeStyle = bg;
+  ctx.lineWidth = w;
+  ctx.stroke();
+
+  // Night BGW9 lume core
+  if (th.lume > 0.05) {
+    const [lx0, ly0] = polar(rIn + R * 0.014, deg);
+    const [lx1, ly1] = polar(rOut - R * 0.014, deg);
+    ctx.beginPath();
+    ctx.moveTo(lx0, ly0);
+    ctx.lineTo(lx1, ly1);
+    ctx.strokeStyle = rgba('#D5F3FF', th.lume * 0.9);
+    ctx.lineWidth = w * 0.34;
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/* ------------------ Frameless Dial Printing ----------------------- */
+function drawDialPrinting(th, variant) {
+  const cal = calendarStrings(state.locale, state.leap, state.entryDay);
+  const cjkFont = '"Songti SC", "STSong", "Noto Serif CJK SC", "PingFang SC", serif';
+  const enFont = 'Georgia, "Times New Roman", serif';
+  const sansFont = '-apple-system, "SF Pro Text", "PingFang SC", sans-serif';
+
+  ctx.save();
+  if (variant === 'A' || variant === 'D') {
+    // Centered frameless printing in the lower dial (around 6 o'clock)
+    const yGreg = CY + R * 0.39;
+    ctx.fillStyle = rgba(th.ink, 0.86);
+    ctx.font = `500 ${R * 0.036}px ${cal.isCJK ? sansFont : sansFont}`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(cal.greg, CX, yGreg);
+
+    // Whisper divider dot
+    ctx.beginPath();
+    ctx.arc(CX, CY + R * 0.445, R * 0.0045, 0, Math.PI * 2);
+    ctx.fillStyle = rgba(th.gold, 0.7);
+    ctx.fill();
+
+    if (cal.isCJK) {
+      drawColoredLunarLine(CX, CY + R * 0.505, R * 0.045, cjkFont, cal, th);
+    } else {
+      // Balanced 2-line Serif in English
+      drawColoredLunarLine(CX, CY + R * 0.495, R * 0.038, enFont, { ...cal, solarTerm: '' }, th);
+      ctx.fillStyle = state.entryDay ? th.gold : rgba(th.inkMuted, 0.92);
+      ctx.font = `italic 500 ${R * 0.035}px ${enFont}`;
+      ctx.textAlign = 'center';
+      ctx.fillText(cal.solarTerm, CX, CY + R * 0.555);
+    }
+  } else if (variant === 'B') {
+    // Split airy whispers flanking the lower quadrant (left Gregorian, right Chinese Lunar + Solar Term)
+    const yBase = CY + R * 0.34;
+    ctx.textBaseline = 'middle';
+
+    // Left whisper: Gregorian
+    ctx.textAlign = 'right';
+    ctx.fillStyle = rgba(th.ink, 0.84);
+    ctx.font = `500 ${R * 0.034}px ${sansFont}`;
+    ctx.fillText(cal.greg, CX - R * 0.08, yBase);
+
+    // Center tiny gold hairline vertical rule
+    ctx.beginPath();
+    ctx.moveTo(CX, yBase - R * 0.035);
+    ctx.lineTo(CX, yBase + R * 0.035);
+    ctx.strokeStyle = rgba(th.gold, 0.5);
+    ctx.lineWidth = R * 0.0028;
+    ctx.stroke();
+
+    // Right whisper: Chinese Lunar + Solar Term
+    ctx.textAlign = 'left';
+    if (cal.isCJK) {
+      drawColoredLunarLine(CX + R * 0.08, yBase, R * 0.040, cjkFont, cal, th, 'left');
+    } else {
+      drawColoredLunarLine(CX + R * 0.08, yBase - R * 0.022, R * 0.032, enFont, { ...cal, solarTerm: '' }, th, 'left');
+      ctx.fillStyle = state.entryDay ? th.gold : rgba(th.inkMuted, 0.9);
+      ctx.font = `italic 500 ${R * 0.030}px ${enFont}`;
+      ctx.fillText(cal.solarTerm, CX + R * 0.08, yBase + R * 0.026);
+    }
+  } else if (variant === 'C') {
+    // Curved perimeter Rehaut engraving: 100% open interior dial, with gold accent on leap & entry day
+    const arcR = R * 0.956;
+    const segments = [
+      { text: cal.greg, color: rgba(th.ink, 0.86) },
+      { text: '   ✦   ', color: rgba(th.gold, 0.80) },
+    ];
+    if (cal.leapPrefix) segments.push({ text: cal.leapPrefix, color: th.gold });
+    segments.push({ text: `${cal.lunarMain} · `, color: rgba(th.ink, 0.86) });
+    segments.push({ text: cal.solarTerm, color: state.entryDay ? th.gold : rgba(th.ink, 0.82) });
+    drawCurvedBottomSegments(segments, arcR, R * 0.030, cal.isCJK ? cjkFont : enFont);
+  }
+  ctx.restore();
+}
+
+function drawColoredLunarLine(x, y, px, fontFamily, cal, th, align = 'center') {
+  ctx.font = `500 ${px}px ${fontFamily}`;
+  const segments = [];
+  if (cal.leapPrefix) segments.push({ text: cal.leapPrefix, color: th.gold });
+  segments.push({ text: cal.lunarMain, color: rgba(th.ink, 0.88) });
+  if (cal.solarTerm) {
+    segments.push({ text: ' · ', color: rgba(th.inkMuted, 0.7) });
+    segments.push({ text: cal.solarTerm, color: state.entryDay ? th.gold : rgba(th.ink, 0.82) });
+  }
+  const widths = segments.map(s => ctx.measureText(s.text).width);
+  const total = widths.reduce((a, b) => a + b, 0);
+  let curX = align === 'left' ? x : x - total / 2;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  segments.forEach((s, i) => {
+    ctx.fillStyle = s.color;
+    ctx.fillText(s.text, curX, y);
+    curX += widths[i];
+  });
+}
+
+function drawCurvedBottomSegments(segments, radius, fontPx, fontFamily) {
+  ctx.save();
+  ctx.font = `500 ${fontPx}px ${fontFamily}`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  const glyphs = [];
+  segments.forEach(seg => {
+    for (const ch of [...seg.text]) {
+      glyphs.push({ ch, color: seg.color, w: ctx.measureText(ch).width + fontPx * 0.06 });
+    }
+  });
+  const totalAngle = glyphs.reduce((a, g) => a + g.w / radius, 0);
+  let angle = Math.PI / 2 + totalAngle / 2; // sweep left-to-right upright along lower Rehaut
+  glyphs.forEach(g => {
+    const step = g.w / radius;
+    const mid = angle - step / 2;
+    ctx.save();
+    ctx.translate(CX + radius * Math.cos(mid), CY + radius * Math.sin(mid));
+    ctx.rotate(mid - Math.PI / 2);
+    ctx.fillStyle = g.color;
+    ctx.fillText(g.ch, 0, 0);
+    ctx.restore();
+    angle -= step;
+  });
+  ctx.restore();
+}
+
+/* ---------- Expressive Main Hands (Thermal Spine + Weather Sec) --- */
+function drawMainHands(th, mins, secs, variant) {
+  const hDeg = ((mins / 60) % 12) * 30;
+  const mDeg = (mins % 60) * 6 + (secs / 60) * 6;
+  const sDeg = secs * 6;
+
+  const spine = thermalSpineColor(state.temp, state.offline, th.dark);
+
+  // Hour & Minute hands with chamfered metallic bevels + Thermal Spine inlay
+  if (variant === 'B') {
+    // Razor-slender elongated Lance hands
+    drawFacetedHand(hDeg, R * 0.50, R * 0.075, R * 0.025, th, spine.color, 'lance');
+    drawFacetedHand(mDeg, R * 0.74, R * 0.095, R * 0.019, th, spine.color, 'lance');
+  } else if (variant === 'C') {
+    // Bold Sword hands with luminous tip-ward Thermal Spine
+    drawFacetedHand(hDeg, R * 0.52, R * 0.085, R * 0.036, th, spine.color, 'sword');
+    drawFacetedHand(mDeg, R * 0.75, R * 0.105, R * 0.027, th, spine.color, 'sword');
+  } else {
+    // Variant A: Classic faceted Dauphine observatory hands
+    drawFacetedHand(hDeg, R * 0.50, R * 0.085, R * 0.038, th, spine.color, 'dauphine');
+    drawFacetedHand(mDeg, R * 0.73, R * 0.100, R * 0.028, th, spine.color, 'dauphine');
+  }
+
+  // Weather Second Hand (sculpted counterweight motif + tip accent)
+  drawWeatherSecondHand(sDeg, th);
+
+  // Variant D: the Temperature Keeper automaton rides the hour-hand tip
+  if (variant === 'D') {
+    const [kx, ky] = polar(R * 0.47, hDeg);
+    drawTemperatureKeeper(kx, ky, state.temp, th, state.offline);
+  }
+
+  // Center cap jewel
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, R * 0.030, 0, Math.PI * 2);
+  ctx.fillStyle = th.dark ? '#CBD4E0' : '#2E3A4D';
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(CX, CY, R * 0.012, 0, Math.PI * 2);
+  ctx.fillStyle = spine.color;
+  ctx.fill();
+  ctx.restore();
+}
+
+/* ---------------- Variant D: The Temperature Keeper --------------- */
+// A tiny horological host balancing at the tip of the minute hand whose
+// body, clothing, and micro-props physically transform with the outdoor
+// temperature (snowman frozen, sweaty straw-hat figure melting, etc.)
+function drawTemperatureKeeper(kx, ky, temp, th, offline) {
+  const size = R * 0.105;
+  ctx.save();
+  ctx.translate(kx, ky);
+  // Automaton stays upright under gravity at every hour; feet rest on the hand tip
+  ctx.translate(0, -size * 0.55);
+
+  // Soft contact shadow
+  ctx.beginPath();
+  ctx.ellipse(0, size * 0.58, size * 0.40, size * 0.14, 0, 0, Math.PI * 2);
+  ctx.fillStyle = th.shadow;
+  ctx.fill();
+
+  const bodyInk = offline ? (th.dark ? '#8C99AE' : '#5E6673') : null;
+  const prop = keeperProp(temp, offline);
+
+  if (!offline && temp <= 2) {
+    /* ------------------------------ SNOWMAN (Freezing) ------------------------------ */
+    const snowBody = th.dark ? '#F2F7FF' : '#FFFFFF';
+    const snowShade = th.dark ? '#C9D8EC' : '#DFE8F4';
+    // Lower snowball
+    ctx.beginPath();
+    ctx.arc(0, size * 0.24, size * 0.34, 0, Math.PI * 2);
+    const bg1 = ctx.createRadialGradient(-size * 0.1, size * 0.12, size * 0.08, 0, size * 0.24, size * 0.34);
+    bg1.addColorStop(0, snowBody); bg1.addColorStop(1, snowShade);
+    ctx.fillStyle = bg1; ctx.fill();
+    ctx.strokeStyle = th.dark ? '#AEBED6' : '#BCCAD8'; ctx.lineWidth = size * 0.03; ctx.stroke();
+    // Head snowball
+    ctx.beginPath();
+    ctx.arc(0, -size * 0.22, size * 0.24, 0, Math.PI * 2);
+    const bg2 = ctx.createRadialGradient(-size * 0.08, -size * 0.30, size * 0.06, 0, -size * 0.22, size * 0.24);
+    bg2.addColorStop(0, snowBody); bg2.addColorStop(1, snowShade);
+    ctx.fillStyle = bg2; ctx.fill();
+    ctx.stroke();
+    // Carrot nose
+    ctx.beginPath();
+    ctx.moveTo(0, -size * 0.24);
+    ctx.lineTo(size * 0.22, -size * 0.18);
+    ctx.lineTo(size * 0.01, -size * 0.15);
+    ctx.closePath();
+    ctx.fillStyle = '#D97A2B'; ctx.fill();
+    // Coal eyes & smile (wide eyes and an O mouth when startled)
+    if (prop.startled) {
+      drawWideEyes(size, -0.29, 0.09);
+      ctx.beginPath(); ctx.arc(0, -size * 0.15, size * 0.04, 0, Math.PI * 2);
+      ctx.fillStyle = '#141820'; ctx.fill();
+    } else {
+      ctx.fillStyle = '#141820';
+      ctx.beginPath(); ctx.arc(-size * 0.09, -size * 0.29, size * 0.025, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(size * 0.09, -size * 0.29, size * 0.025, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath();
+      ctx.arc(0, -size * 0.17, size * 0.09, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.strokeStyle = '#141820'; ctx.lineWidth = size * 0.022; ctx.lineCap = 'round'; ctx.stroke();
+    }
+    // Top hat
+    ctx.fillStyle = th.dark ? '#10141D' : '#1B212C';
+    ctx.fillRect(-size * 0.17, -size * 0.46, size * 0.34, size * 0.06);
+    ctx.fillRect(-size * 0.12, -size * 0.70, size * 0.24, size * 0.25);
+    ctx.fillStyle = '#C04A32';
+    ctx.fillRect(-size * 0.12, -size * 0.50, size * 0.24, size * 0.05);
+    // Wool scarf
+    ctx.fillStyle = '#4A8FE7';
+    ctx.fillRect(-size * 0.17, -size * 0.05, size * 0.34, size * 0.09);
+    ctx.fillRect(size * 0.10, -size * 0.03, size * 0.09, size * 0.28);
+    // Twig arms (holding the minute hand)
+    ctx.strokeStyle = th.dark ? '#8A6B4E' : '#6B4E35';
+    ctx.lineWidth = size * 0.035; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-size * 0.30, size * 0.12); ctx.lineTo(-size * 0.50, size * 0.42); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(size * 0.30, size * 0.12); ctx.lineTo(size * 0.46, size * 0.46); ctx.stroke();
+  } else if (!offline && temp >= 30) {
+    /* -------------------- MELTING STRAW-HAT KEEPER (Heatwave) -------------------- */
+    // Straw hat (tilted, wiping brow pose)
+    ctx.save();
+    ctx.rotate(-0.12);
+    ctx.fillStyle = '#E7C97A';
+    ctx.beginPath(); ctx.ellipse(0, -size * 0.40, size * 0.46, size * 0.16, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#D4B465';
+    ctx.beginPath(); ctx.arc(0, -size * 0.42, size * 0.24, Math.PI, 0); ctx.fill();
+    ctx.fillStyle = '#C04A32';
+    ctx.fillRect(-size * 0.23, -size * 0.45, size * 0.46, size * 0.05);
+    ctx.restore();
+    // Head (warm tan, slightly flushed)
+    ctx.beginPath();
+    ctx.arc(0, -size * 0.16, size * 0.25, 0, Math.PI * 2);
+    const hg = ctx.createRadialGradient(-size * 0.08, -size * 0.24, size * 0.05, 0, -size * 0.16, size * 0.25);
+    hg.addColorStop(0, '#F6D9B4'); hg.addColorStop(1, '#E8B98F');
+    ctx.fillStyle = hg; ctx.fill();
+    ctx.strokeStyle = th.dark ? '#C79B76' : '#B98A66'; ctx.lineWidth = size * 0.025; ctx.stroke();
+    // Flushed cheeks
+    ctx.fillStyle = rgba('#E8876A', 0.55);
+    ctx.beginPath(); ctx.arc(-size * 0.15, -size * 0.12, size * 0.06, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(size * 0.15, -size * 0.12, size * 0.06, 0, Math.PI * 2); ctx.fill();
+    // Tired heat-wave eyes (wide when startled)
+    if (prop.startled) {
+      drawWideEyes(size, -0.22, 0.10);
+    } else {
+      ctx.strokeStyle = '#141820'; ctx.lineWidth = size * 0.028; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(-size * 0.10, -size * 0.22, size * 0.05, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+      ctx.beginPath(); ctx.arc(size * 0.10, -size * 0.22, size * 0.05, Math.PI * 1.15, Math.PI * 1.85); ctx.stroke();
+    }
+    // Open panting mouth
+    ctx.beginPath();
+    ctx.arc(0, -size * 0.08, size * 0.045, 0, Math.PI * 2);
+    ctx.fillStyle = '#8A3B28'; ctx.fill();
+    // Sweat beads flying off
+    ctx.fillStyle = '#5D9CE6';
+    [[-0.30, -0.32], [0.30, -0.38], [0.34, -0.10]].forEach(([ox, oy], i) => {
+      ctx.beginPath();
+      ctx.moveTo(ox * size, oy * size - size * 0.05);
+      ctx.quadraticCurveTo(ox * size + size * 0.05, oy * size + size * 0.03, ox * size, oy * size + size * 0.08);
+      ctx.quadraticCurveTo(ox * size - size * 0.05, oy * size + size * 0.03, ox * size, oy * size - size * 0.05);
+      ctx.fill();
+    });
+    // Body: loose summer shirt
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.22, size * 0.10);
+    ctx.lineTo(-size * 0.18, size * 0.52);
+    ctx.lineTo(size * 0.18, size * 0.52);
+    ctx.lineTo(size * 0.22, size * 0.10);
+    ctx.closePath();
+    ctx.fillStyle = '#F2F0E4'; ctx.fill();
+    ctx.strokeStyle = th.dark ? '#C9CCB9' : '#B8BBA8'; ctx.lineWidth = size * 0.025; ctx.stroke();
+    // Left hand wiping brow (bent arm to forehead)
+    ctx.strokeStyle = '#E8B98F'; ctx.lineWidth = size * 0.08; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.22, size * 0.14);
+    ctx.quadraticCurveTo(-size * 0.42, -size * 0.05, -size * 0.20, -size * 0.30);
+    ctx.stroke();
+    // Right hand fanning with a tiny folding fan
+    ctx.strokeStyle = '#E8B98F';
+    ctx.beginPath(); ctx.moveTo(size * 0.22, size * 0.14); ctx.lineTo(size * 0.40, -size * 0.02); ctx.stroke();
+    // The fan gives way to the umbrella when it rains
+    if (!prop.umbrella) {
+      ctx.save();
+      ctx.translate(size * 0.44, -size * 0.06);
+      ctx.rotate(0.35);
+      ctx.fillStyle = '#E8A0A0';
+      ctx.beginPath(); ctx.arc(0, 0, size * 0.16, Math.PI * 1.15, Math.PI * 1.85); ctx.closePath(); ctx.fill();
+      ctx.strokeStyle = '#B86A6A'; ctx.lineWidth = size * 0.018;
+      for (let i = -2; i <= 2; i++) {
+        const a = Math.PI * 1.5 + i * 0.14;
+        ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(Math.cos(a) * size * 0.16, Math.sin(a) * size * 0.16); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    // Wavy heat shimmer rising off the hat
+    ctx.strokeStyle = rgba('#D48A45', 0.45); ctx.lineWidth = size * 0.022;
+    [[-0.28], [0.28]].forEach(([ox]) => {
+      ctx.beginPath();
+      ctx.moveTo(ox * size, -size * 0.62);
+      ctx.quadraticCurveTo(ox * size + size * 0.06, -size * 0.74, ox * size, -size * 0.86);
+      ctx.quadraticCurveTo(ox * size - size * 0.06, -size * 0.98, ox * size, -size * 1.10);
+      ctx.stroke();
+    });
+  } else {
+    /* ----------------- MILD / COOL KEEPER (Comfortable or Chilly) ----------------- */
+    const cold = !offline && temp <= 12;
+    const coat = offline
+      ? (th.dark ? '#8C99AE' : '#8A93A3')
+      : cold ? '#5D9CE6' : '#7FA98C';
+    const hatCol = offline ? coat : cold ? '#4A8FE7' : '#A8946A';
+    // Hat / beanie
+    if (cold) {
+      // Cozy knit beanie with pom-pom
+      ctx.fillStyle = hatCol;
+      ctx.beginPath(); ctx.arc(0, -size * 0.34, size * 0.23, Math.PI, 0); ctx.fill();
+      ctx.fillRect(-size * 0.23, -size * 0.36, size * 0.46, size * 0.07);
+      ctx.beginPath(); ctx.arc(0, -size * 0.60, size * 0.07, 0, Math.PI * 2);
+      ctx.fillStyle = th.dark ? '#DCEEFF' : '#FFFFFF'; ctx.fill();
+    } else {
+      // Flat linen cap
+      ctx.fillStyle = hatCol;
+      ctx.beginPath(); ctx.ellipse(0, -size * 0.40, size * 0.24, size * 0.11, 0, Math.PI, 0); ctx.fill();
+      ctx.fillRect(-size * 0.24, -size * 0.42, size * 0.48, size * 0.05);
+    }
+    // Head
+    ctx.beginPath();
+    ctx.arc(0, -size * 0.16, size * 0.25, 0, Math.PI * 2);
+    const hg = ctx.createRadialGradient(-size * 0.08, -size * 0.24, size * 0.05, 0, -size * 0.16, size * 0.25);
+    hg.addColorStop(0, '#F2D6B8'); hg.addColorStop(1, '#E0B28C');
+    ctx.fillStyle = hg; ctx.fill();
+    ctx.strokeStyle = th.dark ? '#C79B76' : '#B98A66'; ctx.lineWidth = size * 0.025; ctx.stroke();
+    if (prop.startled) {
+      // Wide eyes and an O mouth
+      drawWideEyes(size, -0.20, 0.10);
+      ctx.beginPath(); ctx.arc(0, -size * 0.08, size * 0.04, 0, Math.PI * 2);
+      ctx.fillStyle = '#8A3B28'; ctx.fill();
+    } else {
+      // Content eyes (happy arcs) and smile
+      ctx.strokeStyle = '#141820'; ctx.lineWidth = size * 0.026; ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.arc(-size * 0.10, -size * 0.20, size * 0.05, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      ctx.beginPath(); ctx.arc(size * 0.10, -size * 0.20, size * 0.05, Math.PI * 1.1, Math.PI * 1.9); ctx.stroke();
+      ctx.beginPath();
+      ctx.arc(0, -size * 0.12, size * 0.07, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.stroke();
+    }
+    // Coat / vest
+    ctx.beginPath();
+    ctx.moveTo(-size * 0.22, size * 0.06);
+    ctx.lineTo(-size * 0.19, size * 0.54);
+    ctx.lineTo(size * 0.19, size * 0.54);
+    ctx.lineTo(size * 0.22, size * 0.06);
+    ctx.closePath();
+    ctx.fillStyle = coat; ctx.fill();
+    ctx.strokeStyle = th.dark ? rgba('#FFFFFF', 0.15) : rgba('#000000', 0.12); ctx.lineWidth = size * 0.025; ctx.stroke();
+    // Buttons
+    ctx.fillStyle = th.dark ? '#1F242D' : '#3A4350';
+    [0.16, 0.30, 0.44].forEach(y => {
+      ctx.beginPath(); ctx.arc(0, size * y, size * 0.022, 0, Math.PI * 2); ctx.fill();
+    });
+    // Scarf when cold
+    if (cold) {
+      ctx.fillStyle = '#C04A32';
+      ctx.fillRect(-size * 0.18, -size * 0.01, size * 0.36, size * 0.09);
+      ctx.fillRect(size * 0.09, size * 0.01, size * 0.09, size * 0.26);
+    }
+    // Arms hugging the minute hand (holding on tight)
+    ctx.strokeStyle = '#E0B28C'; ctx.lineWidth = size * 0.08; ctx.lineCap = 'round';
+    ctx.beginPath(); ctx.moveTo(-size * 0.21, size * 0.16); ctx.quadraticCurveTo(-size * 0.42, size * 0.28, -size * 0.30, size * 0.56); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(size * 0.21, size * 0.16); ctx.quadraticCurveTo(size * 0.42, size * 0.28, size * 0.30, size * 0.56); ctx.stroke();
+  }
+
+  if (prop.name !== 'none') drawKeeperProp(size, prop, temp, th);
+
+  // Tiny temp engraving under the figure (horological micro-label)
+  ctx.save();
+  ctx.font = `600 ${size * 0.26}px -apple-system, "SF Pro Text", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = bodyInk || (th.dark ? '#AAB6C8' : '#5E6673');
+  const label = offline ? '--°' : `${Math.round(temp)}°`;
+  ctx.fillText(label, 0, size * 0.88);
+  ctx.restore();
+
+  ctx.restore();
+}
+
+/* ---------------- Keeper props (condition layer) ---------------- */
+const KEEPER_PROP_LABELS = {
+  none: 'no prop',
+  umbrella: 'umbrella',
+  umbrellaInsideOut: 'startled, umbrella blown inside-out',
+  snowDusting: 'snow on his hat',
+  sunglasses: 'sunglasses',
+};
+
+function keeperProp(temp, offline) {
+  if (offline) return { name: 'none', startled: false, umbrella: false };
+  const w = state.weather;
+  if (w === 'storm') return { name: 'umbrellaInsideOut', startled: true, umbrella: true };
+  if (w === 'rain') return { name: 'umbrella', startled: false, umbrella: true };
+  if (w === 'snow') return { name: 'snowDusting', startled: false, umbrella: false };
+  if (w === 'clear' && temp > 25) return { name: 'sunglasses', startled: false, umbrella: false };
+  return { name: 'none', startled: false, umbrella: false };
+}
+
+function keeperOutfit(temp, offline) {
+  if (offline) return 'Gray (offline)';
+  if (temp <= 2) return 'Snowman';
+  if (temp >= 30) return 'Melting';
+  if (temp <= 12) return 'Bundled';
+  return 'Content';
+}
+
+function drawWideEyes(s, y, dx) {
+  [-dx, dx].forEach(x => {
+    ctx.beginPath(); ctx.arc(x * s, y * s, s * 0.058, 0, Math.PI * 2);
+    ctx.fillStyle = '#FFFFFF'; ctx.fill();
+    ctx.strokeStyle = '#141820'; ctx.lineWidth = s * 0.018; ctx.stroke();
+    ctx.beginPath(); ctx.arc(x * s, y * s + s * 0.008, s * 0.026, 0, Math.PI * 2);
+    ctx.fillStyle = '#141820'; ctx.fill();
+  });
+}
+
+// Draws in the Keeper's local frame (origin at figure center, units of `s`)
+function drawKeeperProp(s, prop, temp, th) {
+  const hat = temp <= 2 ? { top: -0.70, rx: 0.14 }
+            : temp >= 30 ? { top: -0.66, rx: 0.20 }
+            : temp <= 12 ? { top: -0.57, rx: 0.19 }
+            : { top: -0.51, rx: 0.21 };
+  const eyeY = temp >= 30 ? -0.22 : -0.20;
+  ctx.save();
+  ctx.lineCap = 'round';
+
+  if (prop.name === 'sunglasses') {
+    ctx.fillStyle = '#10141C';
+    [-0.105, 0.105].forEach(x => {
+      ctx.beginPath(); ctx.ellipse(x * s, eyeY * s, s * 0.088, s * 0.062, 0, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.strokeStyle = '#10141C'; ctx.lineWidth = s * 0.024;
+    // Bridge and temples
+    ctx.beginPath();
+    ctx.moveTo(-0.02 * s, (eyeY - 0.01) * s);
+    ctx.quadraticCurveTo(0, (eyeY - 0.035) * s, 0.02 * s, (eyeY - 0.01) * s);
+    ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(-0.19 * s, (eyeY - 0.01) * s); ctx.lineTo(-0.245 * s, (eyeY + 0.01) * s); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0.19 * s, (eyeY - 0.01) * s); ctx.lineTo(0.245 * s, (eyeY + 0.01) * s); ctx.stroke();
+    // Lens glints
+    ctx.fillStyle = 'rgba(255,255,255,0.55)';
+    [-0.13, 0.08].forEach(x => {
+      ctx.beginPath(); ctx.ellipse(x * s, (eyeY - 0.025) * s, s * 0.022, s * 0.012, -0.5, 0, Math.PI * 2); ctx.fill();
+    });
+  } else if (prop.name === 'snowDusting') {
+    // Snow piled on the hat: outline first, then fill, so only the outer edge shows
+    ctx.strokeStyle = th.dark ? 'rgba(200,215,235,0.75)' : 'rgba(140,160,190,0.85)';
+    ctx.lineWidth = s * 0.03;
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    [-0.55, 0, 0.55].forEach((k, i) => {
+      const r = hat.rx * (i === 1 ? 0.55 : 0.42);
+      ctx.moveTo(k * hat.rx * s + r * s, hat.top * s);
+      ctx.arc(k * hat.rx * s, hat.top * s, r * s, 0, Math.PI * 2);
+    });
+    ctx.stroke(); ctx.fill();
+    // A few flakes drifting past
+    ctx.lineWidth = s * 0.012;
+    [[-0.44, -0.55], [0.42, -0.32], [-0.38, 0.02], [0.46, 0.14]].forEach(([x, y]) => {
+      ctx.beginPath(); ctx.arc(x * s, y * s, s * 0.032, 0, Math.PI * 2);
+      ctx.fill(); ctx.stroke();
+    });
+  } else if (prop.umbrella) {
+    const inside = prop.name === 'umbrellaInsideOut';
+    const cx = 0.18 * s, base = -0.80 * s, r = 0.62 * s;
+    const canopyA = '#3D6FB6', canopyB = '#6FA8EC';
+    const shaftCol = th.dark ? '#C8D1DC' : '#2A303B';
+    const gripCol = temp <= 2 ? '#4A8FE7' : '#E0B28C'; // mitten for the snowman
+
+    if (inside) {
+      // Storm gust: whole umbrella tilts, canopy flipped into a cup
+      ctx.translate(cx, base); ctx.rotate(0.28); ctx.translate(-cx, -base);
+    }
+
+    // Shaft with a J handle
+    ctx.strokeStyle = shaftCol; ctx.lineWidth = s * 0.035;
+    ctx.beginPath();
+    ctx.moveTo(cx, inside ? base : base - r * 0.98);
+    ctx.lineTo(cx, 0.16 * s);
+    ctx.arc(cx - 0.06 * s, 0.16 * s, 0.06 * s, 0, Math.PI, false);
+    ctx.stroke();
+
+    if (!inside) {
+      const canopyPath = () => {
+        ctx.beginPath();
+        ctx.moveTo(cx - r, base);
+        ctx.arc(cx, base, r, Math.PI, 0);
+        for (let i = 0; i < 4; i++) {
+          const xa = cx + r - (i / 4) * 2 * r, xb = cx + r - ((i + 1) / 4) * 2 * r;
+          ctx.quadraticCurveTo((xa + xb) / 2, base - r * 0.16, xb, base);
+        }
+        ctx.closePath();
+      };
+      canopyPath();
+      ctx.fillStyle = canopyA; ctx.fill();
+      ctx.save();
+      canopyPath(); ctx.clip();
+      for (let i = 1; i < 4; i += 2) {
+        ctx.beginPath(); ctx.moveTo(cx, base);
+        ctx.arc(cx, base, r * 1.05, Math.PI + (i / 4) * Math.PI, Math.PI + ((i + 1) / 4) * Math.PI);
+        ctx.closePath(); ctx.fillStyle = canopyB; ctx.fill();
+      }
+      ctx.restore();
+      canopyPath();
+      ctx.strokeStyle = th.dark ? 'rgba(220,235,255,0.55)' : 'rgba(30,45,70,0.55)';
+      ctx.lineWidth = s * 0.02; ctx.stroke();
+      // Finial
+      ctx.beginPath(); ctx.arc(cx, base - r, s * 0.035, 0, Math.PI * 2);
+      ctx.fillStyle = shaftCol; ctx.fill();
+    } else {
+      // Inside-out cup: lighter underside showing, ribs bent upward
+      ctx.beginPath();
+      ctx.moveTo(cx - r * 0.95, base - r * 0.75);
+      ctx.quadraticCurveTo(cx, base + r * 0.30, cx + r * 0.95, base - r * 0.75);
+      for (let i = 0; i < 4; i++) {
+        const xa = cx + r * 0.95 - (i / 4) * 1.9 * r, xb = cx + r * 0.95 - ((i + 1) / 4) * 1.9 * r;
+        ctx.quadraticCurveTo((xa + xb) / 2, base - r * 0.95, xb, base - r * 0.75);
+      }
+      ctx.closePath();
+      ctx.fillStyle = canopyB; ctx.fill();
+      ctx.strokeStyle = canopyA; ctx.lineWidth = s * 0.03; ctx.stroke();
+      ctx.strokeStyle = shaftCol; ctx.lineWidth = s * 0.015;
+      for (let i = 0; i <= 4; i++) {
+        const x = cx + r * 0.95 - (i / 4) * 1.9 * r;
+        ctx.beginPath(); ctx.moveTo(cx, base - r * 0.05); ctx.lineTo(x, base - r * 0.75); ctx.stroke();
+      }
+    }
+
+    // Grip: hand (or mitten) around the shaft
+    ctx.beginPath(); ctx.arc(cx, 0.08 * s, s * 0.06, 0, Math.PI * 2);
+    ctx.fillStyle = gripCol; ctx.fill();
+  }
+  ctx.restore();
+
+  if (prop.startled) {
+    // Shock lines above the head, away from the umbrella side
+    ctx.save();
+    ctx.strokeStyle = th.vermilion; ctx.lineWidth = s * 0.03; ctx.lineCap = 'round';
+    [[-0.52, -0.50, -0.66, -0.62], [-0.40, -0.62, -0.46, -0.80], [-0.58, -0.30, -0.76, -0.32]].forEach(([x0, y0, x1, y1]) => {
+      ctx.beginPath(); ctx.moveTo(x0 * s, y0 * s); ctx.lineTo(x1 * s, y1 * s); ctx.stroke();
+    });
+    ctx.restore();
+  }
+}
+
+function drawFacetedHand(deg, len, tail, halfW, th, spineCol, style) {
+  ctx.save();
+  ctx.translate(CX, CY);
+  ctx.rotate(deg * Math.PI / 180);
+
+  // Cast shadow (10:30 studio key light)
+  ctx.save();
+  ctx.translate(R * 0.008, R * 0.012);
+  buildHandPath(len, tail, halfW, style);
+  ctx.fillStyle = th.shadow;
+  ctx.fill();
+  ctx.restore();
+
+  // Left metallic facet
+  ctx.beginPath();
+  if (style === 'sword') {
+    ctx.moveTo(0, tail);
+    ctx.lineTo(-halfW * 0.7, 0);
+    ctx.lineTo(-halfW * 0.85, -len * 0.72);
+    ctx.lineTo(0, -len);
+  } else {
+    ctx.moveTo(0, tail);
+    ctx.lineTo(-halfW, 0);
+    ctx.lineTo(0, -len);
+  }
+  ctx.closePath();
+  ctx.fillStyle = th.handEdgeA;
+  ctx.fill();
+
+  // Right metallic facet
+  ctx.beginPath();
+  if (style === 'sword') {
+    ctx.moveTo(0, tail);
+    ctx.lineTo(halfW * 0.7, 0);
+    ctx.lineTo(halfW * 0.85, -len * 0.72);
+    ctx.lineTo(0, -len);
+  } else {
+    ctx.moveTo(0, tail);
+    ctx.lineTo(halfW, 0);
+    ctx.lineTo(0, -len);
+  }
+  ctx.closePath();
+  ctx.fillStyle = th.handEdgeB;
+  ctx.fill();
+
+  // Central Thermal Spine inlay (preserves crisp metallic bevels on both edges)
+  const spineStart = -len * 0.14;
+  const spineEnd = -len * 0.80;
+  ctx.beginPath();
+  ctx.moveTo(0, spineStart);
+  ctx.lineTo(0, spineEnd);
+  ctx.strokeStyle = spineCol;
+  ctx.lineWidth = Math.max(2, halfW * (style === 'lance' ? 0.56 : 0.44));
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Night BGW9 Lume micro-filament inside spine
+  if (th.lume > 0.1) {
+    ctx.beginPath();
+    ctx.moveTo(0, -len * 0.24);
+    ctx.lineTo(0, -len * 0.72);
+    ctx.strokeStyle = rgba('#D9F5FF', th.lume * 0.65);
+    ctx.lineWidth = Math.max(1, halfW * 0.15);
+    ctx.lineCap = 'round';
+    ctx.stroke();
+  }
+
+  ctx.restore();
+}
+
+function buildHandPath(len, tail, halfW, style) {
+  ctx.beginPath();
+  if (style === 'sword') {
+    ctx.moveTo(0, tail);
+    ctx.lineTo(-halfW * 0.7, 0);
+    ctx.lineTo(-halfW * 0.85, -len * 0.72);
+    ctx.lineTo(0, -len);
+    ctx.lineTo(halfW * 0.85, -len * 0.72);
+    ctx.lineTo(halfW * 0.7, 0);
+  } else {
+    ctx.moveTo(0, tail);
+    ctx.lineTo(-halfW, 0);
+    ctx.lineTo(0, -len);
+    ctx.lineTo(halfW, 0);
+  }
+  ctx.closePath();
+}
+
+function drawWeatherSecondHand(deg, th) {
+  const weather = state.offline ? 'offline' : state.weather;
+  let accent = th.dark ? '#B8C4D4' : '#4E5B6E';
+  if (weather === 'clear') accent = th.gold;
+  else if (weather === 'partlyCloudy' || weather === 'overcast') accent = th.dark ? '#BCC7D6' : '#6A7688';
+  else if (weather === 'fog') accent = th.dark ? '#A6B6C9' : '#7E8D9E';
+  else if (weather === 'rain') accent = th.cobalt;
+  else if (weather === 'snow') accent = th.dark ? '#DCEEFF' : '#5F8FBF';
+  else if (weather === 'storm') accent = th.vermilion;
+
+  const len = R * 0.80;
+  const tail = R * 0.21;
+
+  ctx.save();
+  ctx.translate(CX, CY);
+  ctx.rotate(deg * Math.PI / 180);
+
+  // Subtle shadow
+  ctx.save();
+  ctx.translate(R * 0.006, R * 0.010);
+  ctx.beginPath();
+  ctx.moveTo(0, tail);
+  ctx.lineTo(0, -len);
+  ctx.strokeStyle = th.shadow;
+  ctx.lineWidth = R * 0.0065;
+  ctx.stroke();
+  ctx.restore();
+
+  // Main needle shaft
+  ctx.beginPath();
+  ctx.moveTo(0, tail * 0.86);
+  ctx.lineTo(0, -len);
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = R * 0.0062;
+  ctx.lineCap = 'round';
+  ctx.stroke();
+
+  // Tip accent
+  if (weather === 'fog') {
+    // Frosted misted feather tip
+    const fg = ctx.createLinearGradient(0, -len * 0.65, 0, -len);
+    fg.addColorStop(0, accent);
+    fg.addColorStop(1, rgba(accent, 0.15));
+    ctx.beginPath();
+    ctx.moveTo(0, -len * 0.65);
+    ctx.lineTo(0, -len);
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = R * 0.012;
+    ctx.stroke();
+  } else if (weather === 'rain' || weather === 'storm') {
+    ctx.beginPath();
+    ctx.arc(0, -len * 0.89, R * 0.011, 0, Math.PI * 2);
+    ctx.fillStyle = accent;
+    ctx.fill();
+  }
+
+  // Sculpted horological counterweight motif at tail
+  const cy = tail * 0.92;
+  const cr = R * 0.028;
+  ctx.fillStyle = accent;
+  ctx.strokeStyle = accent;
+  ctx.lineWidth = R * 0.0065;
+
+  if (weather === 'clear') {
+    // Warm-gold open solar disc
+    ctx.beginPath();
+    ctx.arc(0, cy, cr, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(0, cy, cr * 0.45, 0, Math.PI * 2);
+    ctx.fillStyle = th.dark ? '#111622' : '#F4EFE6';
+    ctx.fill();
+  } else if (weather === 'partlyCloudy' || weather === 'overcast') {
+    // Soft brushed silver ring
+    ctx.beginPath();
+    ctx.arc(0, cy, cr * 0.92, 0, Math.PI * 2);
+    ctx.stroke();
+    if (weather === 'overcast') {
+      ctx.beginPath();
+      ctx.arc(0, cy, cr * 0.45, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  } else if (weather === 'fog') {
+    // Three fine horizontal mist bars
+    [-0.55, 0, 0.55].forEach(o => {
+      ctx.beginPath();
+      ctx.moveTo(-cr * 0.95, cy + o * cr * 0.8);
+      ctx.lineTo(cr * 0.95, cy + o * cr * 0.8);
+      ctx.stroke();
+    });
+  } else if (weather === 'rain') {
+    // Sculpted cobalt droplet
+    ctx.beginPath();
+    ctx.moveTo(0, cy - cr * 1.25);
+    ctx.bezierCurveTo(cr * 1.0, cy - cr * 0.1, cr * 1.05, cy + cr * 0.95, 0, cy + cr * 1.05);
+    ctx.bezierCurveTo(-cr * 1.05, cy + cr * 0.95, -cr * 1.0, cy - cr * 0.1, 0, cy - cr * 1.25);
+    ctx.closePath();
+    ctx.fill();
+  } else if (weather === 'snow') {
+    // 6-point silver frost crystal
+    for (let i = 0; i < 3; i++) {
+      const a = (i * Math.PI) / 3;
+      ctx.beginPath();
+      ctx.moveTo(Math.cos(a) * -cr * 1.15, cy + Math.sin(a) * -cr * 1.15);
+      ctx.lineTo(Math.cos(a) * cr * 1.15, cy + Math.sin(a) * cr * 1.15);
+      ctx.stroke();
+    }
+  } else if (weather === 'storm') {
+    // Observatory Vermilion split lightning bolt
+    ctx.beginPath();
+    ctx.moveTo(cr * 0.35, cy - cr * 1.25);
+    ctx.lineTo(-cr * 0.7, cy - cr * 0.05);
+    ctx.lineTo(cr * 0.15, cy - cr * 0.05);
+    ctx.lineTo(-cr * 0.45, cy + cr * 1.3);
+    ctx.lineTo(cr * 0.72, cy + cr * 0.1);
+    ctx.lineTo(-cr * 0.12, cy + cr * 0.1);
+    ctx.closePath();
+    ctx.fill();
+  } else {
+    // Neutral offline balance teardrop
+    ctx.beginPath();
+    ctx.arc(0, cy, cr * 0.65, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  ctx.restore();
+}
+
+/* ------------------------ Main Render ----------------------------- */
+function render() {
+  if (!W) return;
+  const th = getTheme(state.minutes, state.weather, state.alwaysDark, state.offline);
+  document.body.style.background = th.surround;
+  ctx.clearRect(0, 0, W, H);
+
+  ctx.save();
+  ctx.beginPath();
+  ctx.arc(CX, CY, R * 0.985, 0, Math.PI * 2);
+  ctx.clip();
+
+  // Full-dial Sky Dome gradient
+  const skyGrad = ctx.createLinearGradient(CX, CY - R, CX, CY + R);
+  skyGrad.addColorStop(0, th.topBg);
+  skyGrad.addColorStop(1, th.botBg);
+  ctx.fillStyle = skyGrad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Restrained <=15% ambient weather layer
+  drawAmbientWeather(th, state.weather, state.offline, state.animT, state.alwaysDark, state.reduceMotion);
+
+  // Open orbiting Sun & true-tilt Moon (no sub-dial frame!)
+  drawCelestialBodies(th, state.minutes, state.variant);
+
+  // Chapter Ring + clock-native Forecast Ring
+  drawChapterAndForecast(th, state.minutes, state.variant);
+
+  // Frameless Dial Printing (Gregorian + Chinese Lunar + Solar Term)
+  drawDialPrinting(th, state.variant);
+
+  // Expressive Main Hands (Thermal Spine + Weather Second Hand)
+  drawMainHands(th, state.minutes, state.seconds, state.variant);
+
+  ctx.restore();
+
+  updateStateReadout(th);
+}
+
+function updateStateReadout(th) {
+  const h = Math.floor(state.minutes / 60);
+  const m = Math.floor(state.minutes % 60);
+  const timeStr = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+  const spine = thermalSpineColor(state.temp, state.offline, th.dark);
+  const wm = WEATHER_MODES.find(w => w.key === state.weather);
+  const v = VARIANTS.find(x => x.key === state.variant);
+  const cal = calendarStrings(state.locale, state.leap, state.entryDay);
+  const forecastTxt = state.offline
+    ? 'Off (Offline)'
+    : (state.forecast === 'dry' ? 'Dry' : (state.forecast === 'rainSoon' ? 'Cobalt +2..5h' : 'Frost +1..4h'));
+
+  stateBar.innerHTML = [
+    `<span>Variant: <b>${v.key} (${v.name})</b></span>`,
+    `<span>Time: <b>${timeStr}</b> (Solar alt <b>${th.rawAlt.toFixed(1)}°</b>)</span>`,
+    `<span>Thermal Spine: <span class="pillDot" style="background:${spine.color}"></span><b>${state.temp}°C · ${spine.tier}</b></span>`,
+    `<span>Second Hand: <b>${state.offline ? 'Neutral (Offline)' : `${wm.en} (${wm.motif})`}</b></span>`,
+    state.variant === 'D'
+      ? `<span>Keeper: <b>${keeperOutfit(state.temp, state.offline)} · ${KEEPER_PROP_LABELS[keeperProp(state.temp, state.offline).name]}</b></span>`
+      : '',
+    `<span>Forecast Ring: <b>${forecastTxt}</b></span>`,
+    `<span>Calendar: <b>${cal.greg} · ${cal.leapPrefix}${cal.lunarMain} · ${cal.solarTerm}</b></span>`,
+  ].join('');
+}
+
+/* --------------------- Rehaut Drag Scrubbing ---------------------- */
+let dragging = false;
+let lastAngle = 0;
+
+function pointerAngle(e) {
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) - rect.width / 2;
+  const y = (e.clientY - rect.top) - rect.height / 2;
+  return Math.atan2(y, x);
+}
+canvas.addEventListener('pointerdown', e => {
+  const rect = canvas.getBoundingClientRect();
+  const x = (e.clientX - rect.left) - rect.width / 2;
+  const y = (e.clientY - rect.top) - rect.height / 2;
+  const dist = Math.hypot(x, y) / (rect.width / 2);
+  if (dist >= 0.45) {
+    dragging = true;
+    lastAngle = pointerAngle(e);
+    canvas.setPointerCapture(e.pointerId);
+  }
+});
+canvas.addEventListener('pointermove', e => {
+  if (!dragging) return;
+  const a = pointerAngle(e);
+  let da = a - lastAngle;
+  if (da > Math.PI) da -= Math.PI * 2;
+  if (da < -Math.PI) da += Math.PI * 2;
+  lastAngle = a;
+  // 1 full revolution = 12 hours (720 min)
+  state.minutes = ((state.minutes + (da / (Math.PI * 2)) * 720) % 1440 + 1440) % 1440;
+  document.getElementById('timeSlider').value = Math.round(state.minutes);
+  syncTimeLabel();
+  render();
+});
+canvas.addEventListener('pointerup', () => { dragging = false; });
+canvas.addEventListener('pointercancel', () => { dragging = false; });
+
+/* ----------------------- UI Controls & Switcher ------------------- */
+function setVariant(key) {
+  state.variant = key;
+  const v = VARIANTS.find(x => x.key === key) || VARIANTS[0];
+  document.getElementById('variantName').textContent = `${v.key} — ${v.name}`;
+  const url = new URL(window.location.href);
+  url.searchParams.set('variant', v.key);
+  try { history.replaceState(null, '', url.toString()); } catch (_) {}
+  render();
+}
+
+function cycleVariant(dir) {
+  const idx = VARIANTS.findIndex(v => v.key === state.variant);
+  const next = (idx + dir + VARIANTS.length) % VARIANTS.length;
+  setVariant(VARIANTS[next].key);
+}
+
+document.getElementById('prevVariant').onclick = () => cycleVariant(-1);
+document.getElementById('nextVariant').onclick = () => cycleVariant(1);
+window.addEventListener('keydown', e => {
+  const tag = (e.target && e.target.tagName) || '';
+  if (tag === 'INPUT' || tag === 'TEXTAREA' || e.target?.isContentEditable) return;
+  if (e.key === 'ArrowLeft')  { e.preventDefault(); cycleVariant(-1); }
+  if (e.key === 'ArrowRight') { e.preventDefault(); cycleVariant(1); }
+});
+
+function syncActive(container, val) {
+  [...container.children].forEach(b => b.classList.toggle('active', b.dataset.v === val));
+}
+
+const weatherSeg = document.getElementById('weatherSeg');
+WEATHER_MODES.forEach(w => {
+  const b = document.createElement('button');
+  b.textContent = w.en;
+  b.dataset.v = w.key;
+  if (w.key === state.weather) b.classList.add('active');
+  b.onclick = () => { state.weather = w.key; syncActive(weatherSeg, w.key); render(); };
+  weatherSeg.appendChild(b);
+});
+
+document.getElementById('forecastSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.forecast = b.dataset.v;
+  syncActive(document.getElementById('forecastSeg'), state.forecast);
+  render();
+});
+
+document.getElementById('localeSeg').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  state.locale = b.dataset.v;
+  syncActive(document.getElementById('localeSeg'), state.locale);
+  render();
+});
+
+function syncTimeLabel() {
+  const h = Math.floor(state.minutes / 60);
+  const m = Math.floor(state.minutes % 60);
+  document.getElementById('timeVal').textContent = `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+}
+
+document.getElementById('timeSlider').oninput = e => {
+  state.minutes = +e.target.value;
+  syncTimeLabel();
+  render();
+};
+document.getElementById('tempSlider').oninput = e => {
+  state.temp = +e.target.value;
+  document.getElementById('tempVal').textContent = `${state.temp}°C`;
+  render();
+};
+document.getElementById('liveChk').onchange = e => { state.liveSweep = e.target.checked; };
+document.getElementById('leapChk').onchange = e => { state.leap = e.target.checked; render(); };
+document.getElementById('entryDayChk').onchange = e => { state.entryDay = e.target.checked; render(); };
+document.getElementById('alwaysDarkChk').onchange = e => { state.alwaysDark = e.target.checked; render(); };
+document.getElementById('offlineChk').onchange = e => { state.offline = e.target.checked; render(); };
+document.getElementById('reduceMotionChk').onchange = e => { state.reduceMotion = e.target.checked; render(); };
+
+// Animation loop for ambient weather + optional 8Hz hi-beat sweep
+let lastNow = performance.now();
+function tick(now) {
+  const dt = Math.min(0.1, (now - lastNow) / 1000);
+  lastNow = now;
+  let dirty = false;
+  if (!state.reduceMotion && !state.offline && state.weather !== 'clear') {
+    state.animT += dt;
+    dirty = true;
+  }
+  if (state.liveSweep) {
+    // 8Hz hi-beat mechanical sweep (or 1Hz deadbeat under Reduce Motion)
+    const beat = state.reduceMotion ? 1 : 8;
+    const rawSec = (now / 1000) % 60;
+    const quantized = Math.floor(rawSec * beat) / beat;
+    if (quantized !== state.seconds) {
+      state.seconds = quantized;
+      dirty = true;
+    }
+  }
+  if (dirty) render();
+  requestAnimationFrame(tick);
+}
+
+setVariant(state.variant);
+syncTimeLabel();
+resize();
+requestAnimationFrame(tick);
+</script>
+</body>
+</html>
