@@ -331,15 +331,16 @@ public struct DialRenderer {
     func printingObstacles() -> [PrintingPlacement.Obstacle] {
         let angles = frame.handAngles(settled: true)
         let hourDeg = angles.hour, minuteDeg = angles.minute
+        let compact = frame.surface == .widgetCompact
         var obstacles: [PrintingPlacement.Obstacle] = [
-            .segment(from: C, to: polar(HandPainter.length(.hour), hourDeg),
+            .segment(from: C, to: polar(HandPainter.length(.hour, compact: compact), hourDeg),
                      halfWidth: R * HandPainter.width(.hour, style: frame.handStyle)),
-            .segment(from: C, to: polar(HandPainter.length(.minute), minuteDeg),
+            .segment(from: C, to: polar(HandPainter.length(.minute, compact: compact), minuteDeg),
                      halfWidth: R * HandPainter.width(.minute, style: frame.handStyle)),
         ]
         let (size, anchor) = keeperGeometry(hourDeg: hourDeg)
-        // The figure stands above the hand tip; its body is about 1.3 sizes tall.
-        obstacles.append(.disc(center: CGPoint(x: anchor.x, y: anchor.y - size * 0.45), radius: size * 0.75))
+        // Covers the Temperature Keeper, Keeper Carriage, and lower temperature plaque together.
+        obstacles.append(.disc(center: CGPoint(x: anchor.x, y: anchor.y - size * 0.25), radius: size * 0.85))
         return obstacles
     }
 
@@ -375,7 +376,7 @@ public struct DialRenderer {
         let r = R * (compact ? DialLayout.keeperAnchorCompact : DialLayout.keeperAnchor)
         let a = (hourDeg - 90) * .pi / 180
         let anchor = CGPoint(x: C.x + r * cos(a), y: C.y + r * sin(a))
-        return (CGPoint(x: anchor.x, y: anchor.y - keeperSize * 0.45), max(26, keeperSize * 0.85))
+        return (CGPoint(x: anchor.x, y: anchor.y - keeperSize * 0.32), max(26, keeperSize * 0.85))
     }
 
     // MARK: Hands (spec §2)
@@ -386,15 +387,42 @@ public struct DialRenderer {
         let spine = mono ? Color.black : frame.weather.band.color(dark: theme.isDark)
             .mix(with: ThermalBand.neutral.color(dark: theme.isDark), by: frame.weather.desaturation)
 
+        let compact = frame.surface == .widgetCompact
         let painter = HandPainter(style: frame.handStyle, theme: theme, R: R, mono: mono, spine: spine,
                                   category: frame.weather.freshness == .unavailable ? nil : frame.weather.category,
-                                  frost: look.frost, heat: look.heat, detailScale: thermalScale)
+                                  frost: look.frost, heat: look.heat, detailScale: thermalScale, compact: compact)
         let companions = Companions(R: R, C: C, theme: theme)
         let live = frame.motion == .live && !mono
+        let secondDeg = frame.isPreview ? 0 : frame.seconds * 6
+
+        // 1. TRUE PHYSICAL WATCH STACK — Hour Hand assembly (blade → Carriage rear → Keeper → Carriage front & plaque → over-lip sitSwing legs).
         painter.drawHand(&ctx, kind: .hour, deg: hourDeg, center: C)
-        decorateHand(&ctx, deg: hourDeg, length: HandPainter.length(.hour), halfWidth: painter.width(.hour), seed: 200, look)
+        decorateHand(&ctx, deg: hourDeg, length: painter.length(.hour), halfWidth: painter.width(.hour), seed: 200, look)
+
+        let (keeperSize, anchor) = keeperGeometry(hourDeg: hourDeg)
+        let pose = KeeperDirector.resolve(for: frame, hourDeg: hourDeg, minuteDeg: minuteDeg,
+                                          secondDeg: secondDeg, minuteNumber: angles.minuteNumber)
+        let swingRad = KeeperCarriage.pendulumAngle(for: frame, pose: pose, mono: mono)
+        let tapDip = KeeperCarriage.tapDip(pose: pose, mono: mono)
+        let carriage = KeeperCarriage(style: frame.handStyle, theme: theme, spine: spine,
+                                      mono: mono, compact: compact, frost: look.frost, heat: look.heat)
+        let keeper = KeeperRenderer(size: keeperSize,
+                                    outfit: frame.weather.outfit, prop: frame.weather.prop,
+                                    temperature: frame.weather.temperature, theme: theme, mono: mono,
+                                    simplified: false, showLabel: !compact,
+                                    desaturation: frame.weather.desaturation,
+                                    pose: pose, handStyle: frame.handStyle,
+                                    swingRad: swingRad, tapDip: tapDip, cradled: true)
+
+        carriage.drawRear(in: &ctx, anchor: anchor, size: keeperSize, hourDeg: hourDeg, swingRad: swingRad, hop: pose.hop)
+        keeper.draw(in: &ctx, standingOn: anchor)
+        carriage.drawFront(in: &ctx, anchor: anchor, size: keeperSize, swingRad: swingRad,
+                           temperature: frame.weather.temperature, showPlaque: !compact)
+        keeper.drawOverLipLegs(in: &ctx, standingOn: anchor)
+
+        // 2. Minute Hand sweeps solidly above the Hour Hand + Keeper Carriage assembly with its natural cast shadow.
         painter.drawHand(&ctx, kind: .minute, deg: minuteDeg, center: C)
-        decorateHand(&ctx, deg: minuteDeg, length: HandPainter.length(.minute), halfWidth: painter.width(.minute), seed: 210, look)
+        decorateHand(&ctx, deg: minuteDeg, length: painter.length(.minute), halfWidth: painter.width(.minute), seed: 210, look)
 
         // Minute-hand visitor lands at the top of each minute, knocking the hand forward.
         if live, frame.companionsEnabled, !frame.isPreview, frame.surface == .app,
@@ -402,8 +430,8 @@ public struct DialRenderer {
             drawBird(&ctx, companions, visit: visit, minuteDeg: minuteDeg)
         }
 
+        // 3. Weather Second Hand and active Second-Hand Actor / Rim Cameo.
         if frame.surface == .app {
-            let secondDeg = frame.isPreview ? 0 : frame.seconds * 6
             painter.drawSecond(&ctx, deg: secondDeg, center: C)
             if let cast = SecondHandCast.resolve(for: frame) {
                 let s = frame.secondsIntoMinute
@@ -429,19 +457,6 @@ public struct DialRenderer {
                 }
             }
         }
-
-        let compact = frame.surface == .widgetCompact
-        let (keeperSize, anchor) = keeperGeometry(hourDeg: hourDeg)
-        let secondDeg = frame.isPreview ? 0 : frame.seconds * 6
-        let pose = KeeperDirector.resolve(for: frame, hourDeg: hourDeg, minuteDeg: minuteDeg,
-                                          secondDeg: secondDeg, minuteNumber: angles.minuteNumber)
-        KeeperRenderer(size: keeperSize,
-                       outfit: frame.weather.outfit, prop: frame.weather.prop,
-                       temperature: frame.weather.temperature, theme: theme, mono: mono,
-                       simplified: false, showLabel: !compact,
-                       desaturation: frame.weather.desaturation,
-                       pose: pose)
-            .draw(in: &ctx, standingOn: anchor)
 
         let cap = R * 0.042
         ctx.fill(circle(C, cap), with: .color(mono ? .white : (theme.isDark ? Color(hex: 0xCBD4E0) : Color(hex: 0x2E3A4D))))

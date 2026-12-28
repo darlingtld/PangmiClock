@@ -20,9 +20,17 @@ struct KeeperRenderer {
     let desaturation: Double
     /// Breathing, blinking, waving, stepping; `.rest` draws him still.
     var pose: KeeperPose
+    /// Matches the active Hour Hand style for brushwork and contour assimilation (spec §2.2).
+    var handStyle: HandStyle = .observatory
+    /// Gravity-leveled Carriage pendulum angle (radians) and direct tap seat dip (Keeper units).
+    var swingRad: Double = 0
+    var tapDip: Double = 0
+    /// Seated inside a `KeeperCarriage` (clipped seat shadow, integrated plaque, over-lip `sitSwing` legs).
+    var cradled: Bool = true
 
     init(size: CGFloat, outfit: KeeperOutfit, prop: KeeperProp, temperature: Double?, theme: DialTheme, mono: Bool,
-         simplified: Bool = false, showLabel: Bool = true, desaturation: Double, pose: KeeperPose = .rest) {
+         simplified: Bool = false, showLabel: Bool = true, desaturation: Double, pose: KeeperPose = .rest,
+         handStyle: HandStyle = .observatory, swingRad: Double = 0, tapDip: Double = 0, cradled: Bool = true) {
         self.size = size
         self.outfit = outfit
         self.prop = prop
@@ -33,34 +41,49 @@ struct KeeperRenderer {
         self.showLabel = showLabel
         self.desaturation = desaturation
         self.pose = pose
+        self.handStyle = handStyle
+        self.swingRad = swingRad
+        self.tapDip = tapDip
+        self.cradled = cradled
     }
 
-    func draw(in ctx: inout GraphicsContext, standingOn anchor: CGPoint) {
-        // Angle-adaptive seated drop: deeper on horizontal 3h/9h hands, slightly tucked on vertical 12h/6h hands
-        // so swinging legs never collide with the fixed temperature label below the hand tip.
+    private func seatedContext(in ctx: GraphicsContext, anchor: CGPoint) -> (GraphicsContext, Double) {
         let sit = mono ? 0 : pose.sit
         let handSin = abs(sin(pose.hourDeg * .pi / 180))
-        let seatDrop = outfit == .snowman ? 0.08 * sit : (0.14 + 0.06 * handSin) * sit
+        // Cradled sitDrop lifts knees slightly so dangling over-lip shoes stay clear above the lower temperature plaque.
+        let seatDrop = cradled
+            ? (outfit == .snowman ? 0.06 * sit : 0.09 * sit)
+            : (outfit == .snowman ? 0.08 * sit : (0.14 + 0.06 * handSin) * sit)
+        let baseLift = simplified ? 0.10 : (cradled ? 0.46 : 0.55)
 
         var c = ctx
-        // Upright under gravity at every hour; feet/seat on the hand tip. Leans pivot about the anchor.
         c.translateBy(x: anchor.x, y: anchor.y)
-        c.rotate(by: .radians(pose.lean))
-        c.translateBy(x: size * pose.shiver, y: size * (pose.bob + seatDrop - (simplified ? 0.10 : 0.55)))
+        c.rotate(by: .radians(swingRad + pose.lean))
+        c.translateBy(x: size * pose.shiver, y: size * (pose.bob + seatDrop + tapDip - baseLift))
         if !mono && (sit > 0.01 || pose.stretch > 0.01) {
             let sx = 1 + (outfit == .snowman ? 0.14 * sit : 0) - 0.04 * pose.stretch
             let sy = 1 - (outfit == .snowman ? 0.13 * sit : 0) + 0.06 * pose.stretch
             c.scaleBy(x: sx, y: sy)
         }
+        return (c, seatDrop)
+    }
+
+    func draw(in ctx: inout GraphicsContext, standingOn anchor: CGPoint) {
+        let sit = mono ? 0 : pose.sit
+        let (c, seatDrop) = seatedContext(in: ctx, anchor: anchor)
         let pen = Pen(ctx: c, s: size, mono: mono,
-                      tint: outfit == .offline ? 0 : desaturation, dark: theme.isDark)
+                      tint: outfit == .offline ? 0 : desaturation, dark: theme.isDark, style: handStyle)
 
         if !simplified {
-            // Contact shadow stays anchored on the hand while he hops or sits.
-            let shadowW = 0.80 + 0.16 * sit
-            pen.fill(Path(ellipseIn: pen.rect(-shadowW / 2, 0.44 - pose.bob - seatDrop * 0.8, shadowW, 0.28)),
-                     mono ? .clear : theme.shadow, outline: false)
-            if outfit != .snowman { feet(pen) }
+            // Only uncradled fallback draws the legacy floating shadow oval; cradled shadow lives on the Carriage seat.
+            if !cradled {
+                let shadowW = 0.80 + 0.16 * sit
+                pen.fill(Path(ellipseIn: pen.rect(-shadowW / 2, 0.44 - pose.bob - seatDrop * 0.8, shadowW, 0.28)),
+                         mono ? .clear : theme.shadow, outline: false)
+            }
+            if outfit != .snowman && !(cradled && !mono && sit > 0.15) {
+                feet(pen)
+            }
         }
         switch outfit {
         case .snowman: snowman(pen)
@@ -70,14 +93,24 @@ struct KeeperRenderer {
         if prop != .none { drawProp(pen) }
         drawVignetteProps(pen)
 
-        // Air-temperature label stays strictly fixed below the hand anchor so seated legs & hops never jitter it.
-        if showLabel && !simplified {
+        // Uncradled fallback label; cradled dials render temperature inside the cast Carriage plaque.
+        if !cradled && showLabel && !simplified {
             var lc = ctx
             lc.translateBy(x: anchor.x, y: anchor.y - size * 0.55)
             let labelPen = Pen(ctx: lc, s: size, mono: mono,
-                               tint: outfit == .offline ? 0 : desaturation, dark: theme.isDark)
+                               tint: outfit == .offline ? 0 : desaturation, dark: theme.isDark, style: handStyle)
             label(labelPen)
         }
+    }
+
+    /// Foreground pass drawn IN FRONT of `KeeperCarriage.drawFront` when seated (`sitSwing`),
+    /// so both swinging shins and shoes dangle naturally outside the Carriage rim above the lower plaque.
+    func drawOverLipLegs(in ctx: inout GraphicsContext, standingOn anchor: CGPoint) {
+        guard cradled, !simplified, !mono, outfit != .snowman, pose.sit > 0.15 else { return }
+        let (c, _) = seatedContext(in: ctx, anchor: anchor)
+        let pen = Pen(ctx: c, s: size, mono: mono,
+                      tint: outfit == .offline ? 0 : desaturation, dark: theme.isDark, style: handStyle)
+        feet(pen)
     }
 
     // MARK: Outfits
@@ -495,11 +528,11 @@ struct KeeperRenderer {
         if !mono && pose.sit > 0.15 {
             let pants = outfit == .summer ? Color(hex: 0xC78A52) : (outfit == .offline ? Color(hex: 0x5F6670) : Color(hex: 0x2C384B))
             for (side, swing) in [(-1.0, pose.leftLegSwing), (1.0, pose.rightLegSwing)] {
-                let kneeX = side * 0.11 + swing * 0.08
-                let footX = kneeX + swing * 0.12
-                let footY = 0.58 - abs(swing) * 0.05
-                p.stroke(p.quad((side * 0.09, 0.40), (kneeX, 0.47), (footX, footY)), pants, 0.11)
-                p.fill(Path(ellipseIn: p.rect(footX - 0.07, footY - 0.02, 0.14, 0.075)), shoe)
+                let kneeX = side * 0.13 + swing * 0.07
+                let footX = kneeX + swing * 0.13
+                let footY = (cradled ? 0.55 : 0.58) - abs(swing) * 0.05
+                p.stroke(p.quad((side * 0.10, 0.41), (kneeX, 0.47), (footX, footY)), pants, 0.10)
+                p.fill(Path(ellipseIn: p.rect(footX - 0.074, footY - 0.022, 0.148, 0.076)), shoe)
             }
             return
         }
@@ -547,6 +580,8 @@ struct Pen {
     /// Pull toward neutral gray, 0...1 (aging weather).
     let tint: Double
     let dark: Bool
+    /// Active Hour Hand artistic style for brushwork and contour assimilation (spec §2.2).
+    var style: HandStyle = .observatory
 
     func pt(_ x: Double, _ y: Double) -> CGPoint { CGPoint(x: x * s, y: y * s) }
     func rect(_ x: Double, _ y: Double, _ w: Double, _ h: Double) -> CGRect {
@@ -583,10 +618,21 @@ struct Pen {
     }
 
     func color(_ c: Color) -> Color {
-        tint > 0 ? c.mix(with: Color(hex: 0x8C96A6), by: tint) : c
+        let base = style == .inkBrush ? c.mix(with: Color(hex: dark ? 0xD8D0C0 : 0x524B42), by: 0.10) : c
+        return tint > 0 ? base.mix(with: Color(hex: 0x8C96A6), by: tint) : base
     }
 
-    /// Full color: flat fill (optional edge). Monochrome: black fill with a white outline.
+    private var styleStroke: (color: Color, width: CGFloat)? {
+        switch style {
+        case .observatory: nil
+        case .inkBrush: (dark ? Color(hex: 0xEFE9DC).opacity(0.75) : Color(hex: 0x181412).opacity(0.80), s * 0.032)
+        case .oilPainting: (Color(hex: 0x2E1F16).opacity(0.72), s * 0.030)
+        case .artDeco: (Color(hex: 0xB99242).opacity(0.82), s * 0.026)
+        case .bauhaus: (dark ? Color.white.opacity(0.92) : Color(hex: 0x121212).opacity(0.92), s * 0.032)
+        }
+    }
+
+    /// Full color: style-assimilated fill (optional edge). Monochrome: black fill with a white outline.
     func fill(_ path: Path, _ c: Color, outline: Bool = true, edge: Color? = nil) {
         if mono {
             ctx.fill(path, with: .color(.black))
@@ -594,7 +640,12 @@ struct Pen {
             return
         }
         ctx.fill(path, with: .color(color(c)))
-        if let edge { ctx.stroke(path, with: .color(color(edge)), lineWidth: s * 0.025) }
+        if let edge {
+            let rim = styleStroke
+            ctx.stroke(path, with: .color(rim?.color ?? color(edge)), lineWidth: rim?.width ?? (s * 0.025))
+        } else if outline, let rim = styleStroke {
+            ctx.stroke(path, with: .color(rim.color), lineWidth: rim.width * 0.8)
+        }
     }
 
     func stroke(_ path: Path, _ c: Color, _ w: Double) {
@@ -606,9 +657,22 @@ struct Pen {
         let path = circle(center.0, center.1, radius)
         if mono { fill(path, .black); return }
         let c = pt(center.0, center.1)
-        ctx.fill(path, with: .radialGradient(Gradient(colors: [color(light), color(dark)]),
-                                              center: CGPoint(x: c.x - radius * s * 0.35, y: c.y - radius * s * 0.35),
-                                              startRadius: radius * s * 0.2, endRadius: radius * s))
-        ctx.stroke(path, with: .color(color(edge)), lineWidth: s * 0.025)
+        if style == .bauhaus {
+            // Bauhaus uses flat primary fills without spherical gradients.
+            ctx.fill(path, with: .color(color(dark)))
+        } else {
+            ctx.fill(path, with: .radialGradient(Gradient(colors: [color(light), color(dark)]),
+                                                  center: CGPoint(x: c.x - radius * s * 0.35, y: c.y - radius * s * 0.35),
+                                                  startRadius: radius * s * 0.2, endRadius: radius * s))
+        }
+        let rim = styleStroke
+        ctx.stroke(path, with: .color(rim?.color ?? color(edge)), lineWidth: rim?.width ?? (s * 0.025))
+        if style == .oilPainting {
+            // Painterly impasto highlight dab on the upper-left crown.
+            let rx = radius * s * 0.34, ry = radius * s * 0.18
+            ctx.fill(Path(ellipseIn: CGRect(x: c.x - radius * s * 0.28 - rx, y: c.y - radius * s * 0.28 - ry,
+                                            width: rx * 2, height: ry * 2)),
+                     with: .color(Color(hex: 0xFFF4E0).opacity(0.42)))
+        }
     }
 }

@@ -19,13 +19,17 @@ struct HandPainter {
     var heat: Double = 0
     /// Bolder rime on small dials (DialRenderer.thermalScale).
     var detailScale: CGFloat = 1
+    /// Compact widgets extend the hour tip to 0.60R so it stays unobstructed past the enlarged Carriage.
+    var compact: Bool = false
 
     enum Kind { case hour, minute }
 
     // MARK: Proportions (thicker than the original 0.038R / 0.028R Dauphine)
 
     /// Hand length and half-width as fractions of R; also used to keep the date clear of the hands.
-    static func length(_ k: Kind) -> CGFloat { k == .hour ? 0.52 : 0.76 }
+    static func length(_ k: Kind, compact: Bool = false) -> CGFloat {
+        k == .hour ? (compact ? DialLayout.hourHandLengthCompact : DialLayout.hourHandLength) : 0.76
+    }
     static func width(_ k: Kind, style: HandStyle) -> CGFloat {
         switch style {
         case .observatory: k == .hour ? 0.064 : 0.048
@@ -36,7 +40,7 @@ struct HandPainter {
         }
     }
 
-    func length(_ k: Kind) -> CGFloat { Self.length(k) }
+    func length(_ k: Kind) -> CGFloat { Self.length(k, compact: compact) }
     func width(_ k: Kind) -> CGFloat { Self.width(k, style: style) }
 
     func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: x * R, y: y * R) }
@@ -108,14 +112,10 @@ struct HandPainter {
             path.addCurve(to: p(w * 0.55, tail), control1: p(w * 0.5, -len * 0.55), control2: p(w * 1.2, -len * 0.3))
             path.addQuadCurve(to: p(-w * 0.55, tail), control: p(0, tail + w * 0.6))
         case .bauhaus:
-            // Plain rectangle with a square end; the hour hand ends in a disc.
-            let half = w * 0.5
-            path.addRect(CGRect(x: -half * R, y: -len * 0.84 * R, width: half * 2 * R, height: (len * 0.84 + tail) * R))
-            if kind == .hour {
-                path.addEllipse(in: CGRect(x: -w * 0.95 * R, y: -(len * 0.84 + w * 0.95) * R, width: w * 1.9 * R, height: w * 1.9 * R))
-            } else {
-                path.addRect(CGRect(x: -half * R, y: -len * R, width: half * 2 * R, height: len * 0.2 * R))
-            }
+            // Plain architectural bar; the hour hand's Thermal Spine disc lives in the Keeper Carriage at 0.38R
+            // while the clean square tip projects unobstructed to 0.56R (0.60R compact).
+            let half = w * 0.48
+            path.addRect(CGRect(x: -half * R, y: -len * R, width: half * 2 * R, height: (len + tail) * R))
         case .inkBrush:
             // Calligraphy stroke: heavy press near the pinion, lifting to a fine split tip.
             path.move(to: p(-w * 0.35, tail))
@@ -208,13 +208,9 @@ struct HandPainter {
         let base = theme.isDark ? Color(hex: 0xF2EEE4) : Color(hex: 0x161616)
         c.fill(outline, with: .color(base))
         let half = w * 0.5
-        // Hour ends in a disc of temperature color; minute ends in a block of it.
-        if kind == .hour {
-            c.fill(Path(ellipseIn: CGRect(x: -w * 0.78 * R, y: -(len * 0.84 + w * 0.78) * R, width: w * 1.56 * R, height: w * 1.56 * R)),
-                   with: .color(spine))
-        } else {
-            c.fill(Path(CGRect(x: -half * R, y: -len * R, width: half * 2 * R, height: len * 0.2 * R)), with: .color(spine))
-        }
+        // Exposed architectural tip cap carries the Thermal Spine color (hour disc sits inside KeeperCarriage).
+        let capFrac: CGFloat = kind == .hour ? 0.13 : 0.20
+        c.fill(Path(CGRect(x: -half * 0.96 * R, y: -len * R, width: half * 1.92 * R, height: len * capFrac * R)), with: .color(spine))
         c.fill(Path(CGRect(x: -half * 0.4 * R, y: -len * 0.62 * R, width: half * 0.8 * R, height: len * 0.4 * R)),
                with: .color(spine))
         c.stroke(outline, with: .color(theme.isDark ? .black : .white.opacity(0.5)), lineWidth: R * 0.004)

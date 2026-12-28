@@ -19,15 +19,17 @@ public enum DialLayout {
     public static let forecastRingWidth: CGFloat = 0.024
 
     // Hand proportions live in HandPainter, per style.
+    public static let hourHandLength: CGFloat = 0.56
+    public static let hourHandLengthCompact: CGFloat = 0.60
 
-    public static let keeperAnchor: CGFloat = 0.47
+    public static let keeperAnchor: CGFloat = 0.38
     public static let keeperSize: CGFloat = 0.105
     /// iPad full-screen: a 1000 pt dial leaves room for a Keeper you can see across a room.
     public static let keeperSizeLarge: CGFloat = 0.17
     /// Dial radius in points at which the large Keeper takes over.
     public static let largeDialRadius: CGFloat = 330
-    /// Small, Medium, and StandBy: about 3.2× the full-dial Keeper so he reads at widget size.
-    public static let keeperAnchorCompact: CGFloat = 0.40
+    /// Small, Medium, and StandBy: enlarged Keeper with tightened Carriage and extended pointer tip.
+    public static let keeperAnchorCompact: CGFloat = 0.34
     public static let keeperSizeCompact: CGFloat = 0.34
 
     public static let horizonHalfWidth: CGFloat = 0.72

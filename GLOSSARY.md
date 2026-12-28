@@ -79,3 +79,7 @@ _Avoid_: Pop-up event, random effect, Easter egg banner
 **Keeper Vignette**:
 A brief, context-aware idle routine or micro-prop scene performed by the Temperature Keeper on the hour hand — such as sitting to swing his legs, sipping a warm cup in the cold, peering through a tiny spyglass, or nodding off late at night — that gives the automaton living personality while preserving instant temperature legibility.
 _Avoid_: Idle emote, sticker animation, pet action
+
+**Keeper Carriage**:
+The sculpted, gravity-leveled mount built directly into the Hour Hand that cradles the Temperature Keeper with front-and-back depth and an integrated temperature plaque, unifying the automaton and the hand into one horological instrument across all five artistic styles.
+_Avoid_: Avatar stand, sticker badge, floating pedestal, character box

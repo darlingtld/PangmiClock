@@ -2,7 +2,7 @@
 
 An App Store-grade analog timepiece for iPhone and iPad. The Dial carries no sub-dials or boxed widgets. Weather lives in the Main Hands and the **Temperature Keeper** standing on the hour hand, sun and moon live in the full-dial **Sky Dome**, upcoming precipitation lives on the **Forecast Ring**, and the Gregorian plus Chinese lunisolar date is printed straight onto the plate. v1 ships the full-screen app, iPhone StandBy, and Home Screen widgets.
 
-Vocabulary: [`../GLOSSARY.md`](../GLOSSARY.md). Decision trails: [`../wayfinder/map.md`](../wayfinder/map.md), [`../wayfinder/map-003-second-hand-actors-and-rim-cameos.md`](../wayfinder/map-003-second-hand-actors-and-rim-cameos.md), [`../wayfinder/map-004-temperature-keeper-vignettes.md`](../wayfinder/map-004-temperature-keeper-vignettes.md). Each section cites the ticket that owns its decision. Reference prototypes: [`../prototypes/015-clean-dial-prototype.html?variant=D`](../prototypes/015-clean-dial-prototype.html) (clean dial), [`../prototypes/024-second-hand-actors/index.html?variant=A`](../prototypes/024-second-hand-actors/index.html?variant=A) (Second-Hand Actors and Rim Cameos), [`../prototypes/029-keeper-vignettes/index.html?variant=A`](../prototypes/029-keeper-vignettes/index.html?variant=A) (Temperature Keeper Vignettes), [`../prototypes/031-artistic-dial-rim/index.html?variant=A`](../prototypes/031-artistic-dial-rim/index.html?variant=A) (Astrolabe & 5-Style Artistic Rim).
+Vocabulary: [`../GLOSSARY.md`](../GLOSSARY.md). Decision trails: [`../wayfinder/map.md`](../wayfinder/map.md), [`../wayfinder/map-003-second-hand-actors-and-rim-cameos.md`](../wayfinder/map-003-second-hand-actors-and-rim-cameos.md), [`../wayfinder/map-004-temperature-keeper-vignettes.md`](../wayfinder/map-004-temperature-keeper-vignettes.md), [`../wayfinder/map-006-keeper-hour-hand-integration.md`](../wayfinder/map-006-keeper-hour-hand-integration.md). Each section cites the ticket that owns its decision. Reference prototypes: [`../prototypes/015-clean-dial-prototype.html?variant=D`](../prototypes/015-clean-dial-prototype.html) (clean dial), [`../prototypes/024-second-hand-actors/index.html?variant=A`](../prototypes/024-second-hand-actors/index.html?variant=A) (Second-Hand Actors and Rim Cameos), [`../prototypes/029-keeper-vignettes/index.html?variant=A`](../prototypes/029-keeper-vignettes/index.html?variant=A) (Temperature Keeper Vignettes), [`../prototypes/031-artistic-dial-rim/index.html?variant=A`](../prototypes/031-artistic-dial-rim/index.html?variant=A) (Astrolabe & 5-Style Artistic Rim), [`../prototypes/041-keeper-carriage/index.html?variant=A`](../prototypes/041-keeper-carriage/index.html?variant=A) (Keeper Carriage Hour-Hand Fusion).
 
 - **Deployment target**: iOS 18.0 / iPadOS 18.0, no iOS 17 fallback.
 - **Architecture**: Native Swift / SwiftUI. Pure SwiftUI `Canvas` is the single geometry source for app and widgets. SwiftUI `ShaderLibrary` effects are full-screen only. No custom backend.
@@ -38,7 +38,7 @@ Vocabulary: [`../GLOSSARY.md`](../GLOSSARY.md). Decision trails: [`../wayfinder/
 There is no fourth hand. Temperature and condition ride on the three Main Hands and the Keeper.
 
 ### 2.1 Hand styles and the Thermal Spine
-Hands are bold: hour `0.52R` long and `0.064..0.084R` half-width, minute `0.76R` and `0.048..0.064R`, depending on style. The user picks one of five styles in Settings, shared with widgets:
+Hands are bold: hour `0.56R` long (`0.60R` on compact widgets so the pointer tip stays unobstructed past the enlarged Carriage) and `0.064..0.084R` half-width, minute `0.76R` and `0.048..0.064R`, depending on style. The user picks one of five styles in Settings, shared with widgets:
 
 | Style | Look | Where the temperature color sits |
 |---|---|---|
@@ -60,8 +60,12 @@ Every style keeps the same information. The temperature band color is:
 
 At night a thin BGW9 lume filament runs inside the spine.
 
-### 2.2 Temperature Keeper (hour-hand tip)
-A small automaton figure stands on the hour-hand tip at `0.47R`, sized `0.105R`. He stays upright under gravity at every hour angle, with a small horizontal temperature label (`-6°`) under his feet.
+### 2.2 Temperature Keeper & Keeper Carriage (hour hand)
+A small automaton figure rides inside a style-native **Keeper Carriage** (**Variant A: Tourbillon Gimbal**) welded into the Hour Hand's load-bearing mid-section at `0.38R` (`0.34R` on compact widgets), leaving the sharpened Hour Hand tip cleanly exposed out to `0.56R` (`0.60R` compact).
+
+- **Two-pass depth & physical watch stack**: Rendered together on the Hour Hand layer (beneath the solid Minute Hand and Weather Second Hand so hourly crossings cast authentic physical depth): `Hour Hand blade → Carriage rear cradle & blade joinery → Temperature Keeper (with contact shadow strictly inside the Carriage seat) → Carriage front lip (overlapping bottom 15%..20% of shoes/hem) & integrated lower temperature plaque (at lipY + 0.31 * size) → over-lip sitSwing swinging legs`.
+- **5-style craft assimilation**: Each `HandStyle` builds its own Carriage geometry (Observatory tourbillon gimbal + BGW9 Lume pip, Ink Brush calligraphic bough/cloud + vermilion seal, Oil Painting impasto tray, Art Deco stepped brass/enamel alcove, Bauhaus geometric disc socket at `0.38R`) and adapts `KeeperRenderer.Pen` outlines/shading while preserving instant 7-outfit color legibility. Frost rime and heat aura wrap continuously across both blade and Carriage.
+- **Gravity self-leveling & integrated plaque**: Hangs upright under gravity (`0°` baseline) with calm ±0.8° live sway, ±14° damped pendulum tilt during bezel Time-Scrubbing (settling over 0.65 s), and a crisp 2–3% seat dip + ±4° damped rebound on direct Keeper taps (`0°` static on `.still`, `.snapshot`, and `mono`). Air temperature (`-6°` / `--°`) sits inside a horizontal micro-plaque cast beneath the front lip (`0.76 * size × 0.30 * size`, hidden on `.widgetCompact`). StandBy `mono` renders crisp white-on-black outlines only.
 
 **Outfit and figure, from feels-like temperature (体感).** People dress for how cold it feels, so wind chill and humidity decide the outfit. The label under his feet still shows the air temperature.
 
@@ -251,7 +255,7 @@ Leap months: `闰` / `閏` / `Leap ` prefix in gold (`闰六月初八 · 大暑`
 3. **Telemetry**: every launch opens dial-only. Tap anywhere to wake the top bar and use the **Details** (`详情` / `詳情`) button (or press `T` on an iPad keyboard) to show or hide extra information: full condition, numeric temperature and feels-like, barometer with 3h trend, wind, UV, humidity, sunrise/sunset/moonrise/moonset, Gan-Zhi pillars, Zodiac, next Solar Term, plus a single quiet localized footer line naming the active **Second-Hand Actor** (`On the second hand: …` / `此刻推针：…` / `此刻推針：…`) when live **Dial Companions** are enabled. On wide iPad layouts this toggles the **Telemetry Margin** (trailing column in landscape, bottom three-card row in wide portrait); on iPhone and narrow Split View or near-square Stage Manager windows it opens the **Telemetry Sheet**. Tapping the dial itself only reveals chrome.
 4. **iPad keyboard and trackpad**: two-finger scroll scrubs; `←`/`→` 15 minutes, `Shift+←/→` one day, `Esc`/`0` Return to Live, `T` Telemetry Margin, `C` cycle cities, `R` invite the next **Second-Hand Actor** while live.
 5. **Discreet live re-roll, direct Keeper tap & Settings toggle**: while live (`!isPreview`) with **Dial Companions** enabled:
-   - Single-tapping directly on the **Temperature Keeper** (hit circle centered above his `0.47R` anchor, radius `max(26pt, 0.85 * keeperSize)`) fires a light `.impact(weight: .light)` haptic, triggers an immediate `0.8 s` delighted hop, and advances to a fresh non-repeating **Keeper Vignette** (`1.5 s` debounce cooldown, without waking top chrome); tapping elsewhere on the Dial reveals chrome as usual.
+   - Single-tapping directly on the **Temperature Keeper** (hit circle centered on the `0.38R` **Keeper Carriage** anchor, radius `max(26pt, 0.85 * keeperSize)`) fires a light `.impact(weight: .light)` haptic, triggers an immediate `0.8 s` delighted hop with a subtle Carriage seat dip, and advances to a fresh non-repeating **Keeper Vignette** (`1.5 s` debounce cooldown, without waking top chrome); tapping elsewhere on the Dial reveals chrome as usual.
    - Double-tapping the Dial triggers a quiet `.selection` haptic and a 3-second relay handoff to the next **Second-Hand Actor** (3-second debounce cooldown, zero banners; double-tap during preview keeps `Return to Live`).
    - Settings exposes a single localized **Dial Companions** toggle under `Dial` (default On), with no character picker or skin menu.
 6. **Haptics and sound**: CoreHaptics detents every 15 minutes while scrubbing, firmer at sunrise, sunset, midnight, and Solar Term instants. Silent by default. Optional tick / hourly chime obeys Silent Mode and Sleep Focus.
@@ -326,12 +330,12 @@ One Swift package, **`ClockCore`**, shared by the app and the widget extension. 
 | Batons | `0.785R..0.872R`, width `0.0145R` (double at 12, `±1.55°`) |
 | 5-minute numerals | `0.735R`, `0.026R` |
 | Forecast Ring | radius `0.908R`, width `0.024R` |
-| Hour hand | length `0.52R`, half-width `0.064R`–`0.084R` by style, tail `0.10R` |
+| Hour hand | length `0.56R` (`0.60R` compact widgets), half-width `0.064R`–`0.084R` by style, tail `0.10R` |
 | Minute hand | length `0.76R`, half-width `0.048R`–`0.064R` by style, tail `0.10R` |
 | Thermal Spine | `16%..78%` of hand length |
 | Second hand | length `0.82R`, width `0.012R`–`0.016R` by style, tail `0.22R`, counterweight radius `0.04R` |
 | Center cap | `0.042R` |
-| Keeper | anchor `0.47R`, size `0.105R` (app, Large, Extra-Large); anchor `0.40R`, size `0.34R` (Small, Medium, StandBy) |
+| Keeper & Carriage | anchor `0.38R`, size `0.105R` (iPhone) / `0.17R` (iPad `R >= 330`, Large, Extra-Large); anchor `0.34R`, size `0.34R` (Small, Medium, StandBy) |
 | Horizon hairline | `CY`, `CX ± 0.72R` |
 | Sun / Moon orbit | radius `0.58R`, body radius `0.042R`, below-horizon alpha 22% |
 | Dial Printing | §5.1 |

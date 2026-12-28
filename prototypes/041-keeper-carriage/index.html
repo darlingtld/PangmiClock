@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE 041 · Keeper Carriage Hour-Hand Fusion</title>
+<!--
+  PROTOTYPE (041), throwaway. Never ship.
+  Question: Which Keeper Carriage structural treatment best fuses the Temperature Keeper and the Hour Hand
+  into one horological automaton across all 5 HandStyles, 360 degrees, minute crossings, and surfaces?
+  Three structurally distinct variants, switchable via ?variant=A|B|C:
+    A  Tourbillon Gimbal & Style-Native Ring   airy open carriage + sculpted front lip + lower plaque (recommended)
+    B  Recessed Horological Gallery            deeper semi-enclosed automaton niche with side bolsters
+    C  Flush Saddle & Minimal Clasp            ultra-slim saddle seated flush on the blade with minimal bar
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000000; color: #D9DEE6; font: 12px/1.45 -apple-system, "PingFang SC", sans-serif; padding: 14px 16px 76px; }
+  #layout { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; align-items: flex-start; }
+  #stage { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  canvas#dial { display: block; cursor: grab; touch-action: none; border-radius: 12px; }
+  canvas#dial:active { cursor: grabbing; }
+  .hint { color: #7C8696; font-size: 11px; text-align: center; max-width: 580px; }
+  #side { display: flex; flex-direction: column; gap: 12px; width: 356px; }
+  #loupeBox { background: rgba(18,21,28,.92); border: 1px solid rgba(255,255,255,.11); border-radius: 14px; padding: 10px 12px; display: flex; align-items: center; gap: 12px; }
+  canvas#loupe { display: block; border-radius: 50%; border: 1px solid rgba(196,161,90,.45); background: #090C12; flex: none; }
+  .loupeMeta { font-size: 11px; color: #9BA5B5; line-height: 1.5; }
+  .loupeMeta strong { color: #EDF1F7; display: block; margin-bottom: 3px; font-size: 12px; }
+  #panel { background: rgba(18,21,28,.92); border: 1px solid rgba(255,255,255,.10); border-radius: 14px; padding: 12px 14px; display: grid; gap: 7px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row label { width: 68px; color: #8E97A6; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; flex: none; }
+  .row select, .row input[type=range] { flex: 1; min-width: 0; }
+  select { background: #12151C; color: #E6EAF0; border: 1px solid #2A303B; border-radius: 6px; padding: 4px 6px; font-size: 12px; }
+  input[type=range] { accent-color: #C4A15A; }
+  .val { width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: #EDF1F7; }
+  .seg { display: inline-flex; border: 1px solid #2A303B; border-radius: 7px; overflow: hidden; flex-wrap: wrap; }
+  .seg button { background: #12151C; color: #AEB7C4; border: 0; padding: 4px 8px; font-size: 11px; cursor: pointer; }
+  .seg button.on { background: #C4A15A; color: #0B0D11; font-weight: 600; }
+  .btn { background: #1C2330; color: #E6EAF0; border: 1px solid #30394A; border-radius: 7px; padding: 4px 9px; font-size: 11px; cursor: pointer; }
+  .btn:hover { background: #263042; }
+  .btn.gold { background: rgba(196,161,90,.18); border-color: rgba(196,161,90,.55); color: #F2DB9D; }
+  #state { white-space: pre-wrap; font: 10.5px/1.48 ui-monospace, Menlo, monospace; color: #B9C2CF; background: #0C0F14; border-radius: 8px; padding: 8px 10px; min-height: 118px; }
+  #switcher { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+    background: #F4EFE6; color: #111; border-radius: 999px; padding: 6px 10px; box-shadow: 0 8px 30px rgba(0,0,0,.75); font-weight: 600; z-index: 9; }
+  #switcher button { border: 0; background: #111; color: #F4EFE6; width: 28px; height: 28px; border-radius: 50%; font-size: 16px; cursor: pointer; }
+  #vlabel { min-width: 260px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="layout">
+  <div id="stage">
+    <canvas id="dial"></canvas>
+    <div class="hint">Drag anywhere on the dial to rotate the Hour Hand with damped gravity pendulum · Click Keeper to test tap dip · ← / → switch variants</div>
+  </div>
+  <div id="side">
+    <div id="loupeBox">
+      <canvas id="loupe" width="150" height="150"></canvas>
+      <div class="loupeMeta">
+        <strong>2.8× Watchmaker Loupe</strong>
+        Inspects rear cradle, front-lip occlusion, over-lip <code>sitSwing</code> legs, brushwork assimilation, and integrated plaque at real anchor scale.
+      </div>
+    </div>
+    <aside id="panel">
+      <div class="row"><label>Compare</label>
+        <span class="seg" id="compare">
+          <button data-v="fused" class="on">Carriage Fusion</button>
+          <button data-v="legacy">Old Detached</button>
+        </span>
+      </div>
+      <div class="row"><label>Style</label><select id="style">
+        <option value="observatory" selected>Observatory · 天文台</option>
+        <option value="inkBrush">Ink Brush · 水墨</option>
+        <option value="oilPainting">Oil Painting · 油画</option>
+        <option value="artDeco">Art Deco · 装饰艺术</option>
+        <option value="bauhaus">Bauhaus · 包豪斯</option>
+      </select></div>
+      <div class="row"><label>Hour Deg</label><input id="hourDeg" type="range" min="0" max="360" step="0.5" value="305"><span class="val" id="hourDegV"></span></div>
+      <div class="row"><label>Motion</label>
+        <button class="btn" id="sweepBtn">Auto 360°</button>
+        <button class="btn gold" id="crossBtn">Minute Cross</button>
+        <button class="btn" id="tapBtn">Tap Keeper</button>
+      </div>
+      <div class="row"><label>Phase</label>
+        <span class="seg" id="phase">
+          <button data-alt="38">Day 昼</button>
+          <button data-alt="2">Dawn 晨</button>
+          <button data-alt="-15" class="on">Night 夜</button>
+        </span>
+      </div>
+      <div class="row"><label>Outfit</label><select id="outfit">
+        <option value="snowman">Snowman · -6° (Frost)</option>
+        <option value="parka">Parka · -1° (Frost)</option>
+        <option value="bundled">Bundled · 7°</option>
+        <option value="content" selected>Content · 18°</option>
+        <option value="summer">Summer · 27° (Heat)</option>
+        <option value="melting">Melting · 36° (Heat)</option>
+        <option value="offline">Offline · --°</option>
+      </select></div>
+      <div class="row"><label>Vignette</label>
+        <span class="seg" id="vignette">
+          <button data-v="stand" class="on">Stand</button>
+          <button data-v="sitSwing">sitSwing</button>
+          <button data-v="warmCup">warmCup</button>
+          <button data-v="doze">doze</button>
+        </span>
+      </div>
+      <div class="row"><label>Surface</label>
+        <span class="seg" id="surface">
+          <button data-v="app" class="on">App</button>
+          <button data-v="compact">Compact</button>
+          <button data-v="mono">StandBy</button>
+        </span>
+        <label style="width:auto;margin-left:6px"><input id="umbrella" type="checkbox"> ☂</label>
+      </div>
+      <div id="state"></div>
+    </aside>
+  </div>
+</div>
+<div id="switcher"><button id="prev" aria-label="Previous variant">‹</button><span id="vlabel"></span><button id="next" aria-label="Next variant">›</button></div>
+<script src="carriage.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

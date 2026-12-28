@@ -394,4 +394,52 @@ struct CompanionTests {
         #expect(clamped.bezelRotation == 45)
         #expect(clamped.scrubPulse == 1.0)
     }
+
+    @Test("Keeper Carriage anchors at 0.38R/0.34R with unobstructed Hour Hand tip and bounded gravity pendulum")
+    func keeperCarriageGeometryAndPendulum() {
+        // Exposed pointer tip extends well past the Carriage anchor on both full dials and compact widgets.
+        #expect(DialLayout.keeperAnchor == 0.38)
+        #expect(DialLayout.keeperAnchorCompact == 0.34)
+        #expect(HandPainter.length(.hour, compact: false) == 0.56)
+        #expect(HandPainter.length(.hour, compact: true) == 0.60)
+        #expect(HandPainter.length(.hour, compact: false) > DialLayout.keeperAnchor + 0.15)
+        #expect(HandPainter.length(.hour, compact: true) > DialLayout.keeperAnchorCompact + 0.20)
+
+        let base = Self.frame(at: 10)
+        let calmPose = KeeperPose.rest
+        let maxPendulum = 14.0 * .pi / 180.0 + 0.0001
+
+        // Live steady ticking stays within calm ±0.85° breathing sway.
+        let calmAngle = KeeperCarriage.pendulumAngle(for: base, pose: calmPose, mono: false)
+        #expect(abs(calmAngle) <= 0.85 * .pi / 180.0)
+
+        // Active bezel scrubbing stays bounded within ±14°.
+        for deg in stride(from: 0.0, through: 360.0, by: 15.0) {
+            let scrubbed = DialFrame(date: base.date, timeZone: base.timeZone, sky: base.sky,
+                                     weather: base.weather, printing: nil, seconds: 10,
+                                     surface: .app, ambientPhase: 4.2, motion: .live,
+                                     bezelRotation: deg, scrubPulse: 1.0)
+            let ang = KeeperCarriage.pendulumAngle(for: scrubbed, pose: calmPose, mono: false)
+            #expect(abs(ang) <= maxPendulum)
+        }
+
+        // .still, .snapshot, and StandBy mono lock pendulum strictly to 0.
+        let stillFrame = DialFrame(date: base.date, timeZone: base.timeZone, sky: base.sky,
+                                   weather: base.weather, printing: nil, seconds: 10,
+                                   surface: .app, ambientPhase: 4.2, motion: .still,
+                                   bezelRotation: 90, scrubPulse: 1.0)
+        let snapFrame = DialFrame(date: base.date, timeZone: base.timeZone, sky: base.sky,
+                                  weather: base.weather, printing: nil, seconds: 10,
+                                  surface: .widgetFull, ambientPhase: 4.2, motion: .snapshot,
+                                  bezelRotation: 90, scrubPulse: 1.0)
+        #expect(KeeperCarriage.pendulumAngle(for: stillFrame, pose: calmPose, mono: false) == 0)
+        #expect(KeeperCarriage.pendulumAngle(for: snapFrame, pose: calmPose, mono: false) == 0)
+        #expect(KeeperCarriage.pendulumAngle(for: base, pose: calmPose, mono: true) == 0)
+
+        // Tap dip responds smoothly and zeroes on mono.
+        var tapPose = KeeperPose.rest
+        tapPose.tapBounce = 0.25
+        #expect(KeeperCarriage.tapDip(pose: tapPose, mono: false) > 0)
+        #expect(KeeperCarriage.tapDip(pose: tapPose, mono: true) == 0)
+    }
 }
