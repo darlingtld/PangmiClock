@@ -46,11 +46,25 @@ public struct DialFrame: Sendable {
     public var isPreview: Bool
     public var handStyle: HandStyle
     public var motion: DialMotion
+    /// Deterministic seed minted on cold launch / >30s background return (spec §2.4).
+    public var castSeed: UInt64
+    /// Epoch minute when `castSeed` was minted; nil anchors at the start of the UTC day.
+    public var castAnchorMinute: Int?
+    /// Previous actor remembered across wake refreshes so consecutive looks never immediately repeat.
+    public var castExcludedFirst: SecondHandActor?
+    /// Settings toggle (`Dial Companions`, default on); hides actors, cameos, and minute-hand visitors when off.
+    public var companionsEnabled: Bool
+    /// Active 3-second relay triggered by live double-tap or iPad `R` shortcut.
+    public var manualRelay: SecondHandRelay?
+    /// Active direct-tap reaction and vignette advance on the Temperature Keeper (spec §6.5).
+    public var keeperTap: KeeperTapEvent?
 
     public init(date: Date, timeZone: TimeZone, sky: SkyState, weather: WeatherFace, printing: DialPrinting?,
                 seconds: Double, surface: DialSurface, ink: DialInk = .fullColor, alwaysDark: Bool = false,
                 ambientPhase: Double = 0, isPreview: Bool = false, handStyle: HandStyle = .observatory,
-                motion: DialMotion = .snapshot) {
+                motion: DialMotion = .snapshot, castSeed: UInt64 = 0, castAnchorMinute: Int? = nil,
+                castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
+                manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil) {
         self.date = date
         self.timeZone = timeZone
         self.sky = sky
@@ -64,6 +78,12 @@ public struct DialFrame: Sendable {
         self.isPreview = isPreview
         self.handStyle = handStyle
         self.motion = motion
+        self.castSeed = castSeed
+        self.castAnchorMinute = castAnchorMinute
+        self.castExcludedFirst = castExcludedFirst
+        self.companionsEnabled = companionsEnabled
+        self.manualRelay = manualRelay
+        self.keeperTap = keeperTap
     }
 
     /// Builds a frame from raw inputs; the one place sky, weather, and calendar meet.
@@ -75,7 +95,10 @@ public struct DialFrame: Sendable {
                             language: DialLanguage, surface: DialSurface, ink: DialInk = .fullColor,
                             alwaysDark: Bool = false, strictBeijingTime: Bool = false,
                             ambientPhase: Double = 0, isPreview: Bool = false, beat: Double = 8,
-                            handStyle: HandStyle = .observatory, motion: DialMotion = .snapshot) -> DialFrame {
+                            handStyle: HandStyle = .observatory, motion: DialMotion = .snapshot,
+                            castSeed: UInt64 = 0, castAnchorMinute: Int? = nil,
+                            castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
+                            manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil) -> DialFrame {
         let rawSeconds = Double(Calendar.current.component(.second, from: date))
             + date.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
         return DialFrame(
@@ -92,7 +115,13 @@ public struct DialFrame: Sendable {
             ambientPhase: ambientPhase,
             isPreview: isPreview,
             handStyle: handStyle,
-            motion: motion
+            motion: motion,
+            castSeed: castSeed,
+            castAnchorMinute: castAnchorMinute,
+            castExcludedFirst: castExcludedFirst,
+            companionsEnabled: companionsEnabled,
+            manualRelay: manualRelay,
+            keeperTap: keeperTap
         )
     }
 

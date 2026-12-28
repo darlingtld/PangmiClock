@@ -351,6 +351,24 @@ public struct DialRenderer {
         return (R * fraction, polar(compact ? DialLayout.keeperAnchorCompact : DialLayout.keeperAnchor, hourDeg))
     }
 
+    /// Single-source-of-truth hit circle for tapping the Temperature Keeper directly on the Dial (spec §6.5).
+    public static func keeperHitTarget(in size: CGSize, frame: DialFrame) -> (center: CGPoint, radius: CGFloat) {
+        keeperHitTarget(in: size, hourDeg: frame.handAngles(settled: true).hour, surface: frame.surface)
+    }
+
+    public static func keeperHitTarget(in size: CGSize, hourDeg: Double, surface: DialSurface) -> (center: CGPoint, radius: CGFloat) {
+        let R = min(size.width, size.height) * 0.49
+        let C = CGPoint(x: size.width / 2, y: size.height / 2)
+        let compact = surface == .widgetCompact
+        let large = surface == .widgetFull || R >= 330
+        let fraction = compact ? DialLayout.keeperSizeCompact : large ? DialLayout.keeperSizeLarge : DialLayout.keeperSize
+        let keeperSize = R * fraction
+        let r = R * (compact ? DialLayout.keeperAnchorCompact : DialLayout.keeperAnchor)
+        let a = (hourDeg - 90) * .pi / 180
+        let anchor = CGPoint(x: C.x + r * cos(a), y: C.y + r * sin(a))
+        return (CGPoint(x: anchor.x, y: anchor.y - keeperSize * 0.45), max(26, keeperSize * 0.85))
+    }
+
     // MARK: Hands (spec §2)
 
     func drawHands(_ ctx: inout GraphicsContext, _ look: ThermalLook) {
@@ -369,8 +387,8 @@ public struct DialRenderer {
         painter.drawHand(&ctx, kind: .minute, deg: minuteDeg, center: C)
         decorateHand(&ctx, deg: minuteDeg, length: HandPainter.length(.minute), halfWidth: painter.width(.minute), seed: 210, look)
 
-        // The bird lands on the minute hand at the top of each minute, knocking it forward.
-        if live, !frame.isPreview, frame.surface == .app,
+        // Minute-hand visitor lands at the top of each minute, knocking the hand forward.
+        if live, frame.companionsEnabled, !frame.isPreview, frame.surface == .app,
            let visit = BirdVisit.at(secondsIntoMinute: frame.secondsIntoMinute, minute: angles.minuteNumber) {
             drawBird(&ctx, companions, visit: visit, minuteDeg: minuteDeg)
         }
@@ -378,31 +396,42 @@ public struct DialRenderer {
         if frame.surface == .app {
             let secondDeg = frame.isPreview ? 0 : frame.seconds * 6
             painter.drawSecond(&ctx, deg: secondDeg, center: C)
-            if live && !frame.isPreview {
-                switch SecondDriver(weather: frame.weather) {
-                case .mouse:
-                    let s = frame.secondsIntoMinute
-                    let chase = CatChase.at(secondsIntoMinute: s, minute: angles.minuteNumber)
-                    if let chase {
-                        companions.drawCat(&ctx, atDeg: secondDeg - companions.mouseBehindDegrees - chase.gap,
-                                           stride: s * 1.5, leap: chase.leap, opacity: chase.opacity, night: frame.isNight)
+            if let cast = SecondHandCast.resolve(for: frame) {
+                let s = frame.secondsIntoMinute
+                let leaves = frame.weather.category != .snow && frame.weather.category != .rain
+                if let cameo = cast.cameo {
+                    companions.drawCameo(&ctx, active: cameo, actor: cast.actor, handDeg: secondDeg,
+                                         seconds: s, ambientPhase: frame.ambientPhase, night: frame.isNight)
+                }
+                if let outgoing = cast.outgoing, let p = cast.handoffProgress {
+                    if p < 0.5 {
+                        companions.drawActor(&ctx, actor: outgoing, handDeg: secondDeg, seconds: s,
+                                             ambientPhase: frame.ambientPhase, reaction: cast.reaction,
+                                             windStrength: cast.windStrength, leaves: leaves, opacity: 1 - p * 2)
+                    } else {
+                        companions.drawActor(&ctx, actor: cast.actor, handDeg: secondDeg, seconds: s,
+                                             ambientPhase: frame.ambientPhase, reaction: cast.reaction,
+                                             windStrength: cast.windStrength, leaves: leaves, opacity: (p - 0.5) * 2)
                     }
-                    companions.drawMouse(&ctx, handDeg: secondDeg, stride: s * 2, scared: (chase?.gap ?? .infinity) < 40)
-                case .wind(let strength):
-                    let leaves = frame.weather.category != .snow && frame.weather.category != .rain
-                    companions.drawWind(&ctx, handDeg: secondDeg, strength: strength, t: frame.ambientPhase, leaves: leaves)
+                } else {
+                    companions.drawActor(&ctx, actor: cast.actor, handDeg: secondDeg, seconds: s,
+                                         ambientPhase: frame.ambientPhase, reaction: cast.reaction,
+                                         windStrength: cast.windStrength, leaves: leaves)
                 }
             }
         }
 
         let compact = frame.surface == .widgetCompact
         let (keeperSize, anchor) = keeperGeometry(hourDeg: hourDeg)
+        let secondDeg = frame.isPreview ? 0 : frame.seconds * 6
+        let pose = KeeperDirector.resolve(for: frame, hourDeg: hourDeg, minuteDeg: minuteDeg,
+                                          secondDeg: secondDeg, minuteNumber: angles.minuteNumber)
         KeeperRenderer(size: keeperSize,
                        outfit: frame.weather.outfit, prop: frame.weather.prop,
                        temperature: frame.weather.temperature, theme: theme, mono: mono,
                        simplified: false, showLabel: !compact,
                        desaturation: frame.weather.desaturation,
-                       pose: mono ? .rest : frame.keeperPose(angles: angles))
+                       pose: pose)
             .draw(in: &ctx, standingOn: anchor)
 
         let cap = R * 0.042

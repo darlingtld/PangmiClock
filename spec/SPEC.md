@@ -2,7 +2,7 @@
 
 An App Store-grade analog timepiece for iPhone and iPad. The Dial carries no sub-dials or boxed widgets. Weather lives in the Main Hands and the **Temperature Keeper** standing on the hour hand, sun and moon live in the full-dial **Sky Dome**, upcoming precipitation lives on the **Forecast Ring**, and the Gregorian plus Chinese lunisolar date is printed straight onto the plate. v1 ships the full-screen app, iPhone StandBy, and Home Screen widgets.
 
-Vocabulary: [`../GLOSSARY.md`](../GLOSSARY.md). Decision trail: [`../wayfinder/map.md`](../wayfinder/map.md). Each section cites the ticket that owns its decision. Reference prototype: [`../prototypes/015-clean-dial-prototype.html?variant=D`](../prototypes/015-clean-dial-prototype.html).
+Vocabulary: [`../GLOSSARY.md`](../GLOSSARY.md). Decision trails: [`../wayfinder/map.md`](../wayfinder/map.md), [`../wayfinder/map-003-second-hand-actors-and-rim-cameos.md`](../wayfinder/map-003-second-hand-actors-and-rim-cameos.md), [`../wayfinder/map-004-temperature-keeper-vignettes.md`](../wayfinder/map-004-temperature-keeper-vignettes.md). Each section cites the ticket that owns its decision. Reference prototypes: [`../prototypes/015-clean-dial-prototype.html?variant=D`](../prototypes/015-clean-dial-prototype.html) (clean dial), [`../prototypes/024-second-hand-actors/index.html?variant=A`](../prototypes/024-second-hand-actors/index.html?variant=A) (Second-Hand Actors and Rim Cameos), [`../prototypes/029-keeper-vignettes/index.html?variant=A`](../prototypes/029-keeper-vignettes/index.html?variant=A) (Temperature Keeper Vignettes).
 
 - **Deployment target**: iOS 18.0 / iPadOS 18.0, no iOS 17 fallback.
 - **Architecture**: Native Swift / SwiftUI. Pure SwiftUI `Canvas` is the single geometry source for app and widgets. SwiftUI `ShaderLibrary` effects are full-screen only. No custom backend.
@@ -110,25 +110,70 @@ Slim second hand that sweeps smoothly while something pushes it (§2.4), and tic
 | Storm | `95, 96, 99` | vermilion split bolt, vermilion tip bead |
 | Offline | none | neutral round balance |
 
-### 2.4 Who moves the hands
-The hands never move on their own. In the full-screen app:
+### 2.4 Who moves the hands (**Dial Companions**)
+*Sources: [ticket 020](../wayfinder/tickets/020-second-hand-actor-roster-and-motion-archetypes.md), [ticket 021](../wayfinder/tickets/021-randomization-cadence-context-weighting-and-handoffs.md), [ticket 022](../wayfinder/tickets/022-controls-accessibility-and-zero-chrome-interaction.md), [ticket 023](../wayfinder/tickets/023-rim-cameo-playbook-and-actor-interactions.md), [ticket 024](../wayfinder/tickets/024-canvas-legibility-visual-prototype.md), [ticket 025](../wayfinder/tickets/025-reconcile-spec-and-dialkit-architecture-contract.md)*
+
+The hands never move on their own. In the full-screen app (when the **Dial Companions** toggle in Settings is enabled, default On):
 
 | Hand | Moved by |
 |---|---|
-| Second | **A field mouse** running round the inside of the rim, front paws on the hand, like a hamster in a wheel; its legs cycle twice per second. When the wind is 20 km/h or more, or in a storm, **the wind** takes over instead: a puffed-cheek cloud blowing dashed gusts onto the hand, with autumn leaves tumbling alongside (no leaves in rain or snow). |
-| Minute | Jumps once a minute instead of creeping. **A bird** flies in from the rim over the last 4 seconds and lands on the minute hand's tip; its landing knocks the hand to the next minute with a damped bounce (about 28% overshoot, settled in 0.9 s). It perches 3.5 s and flies off. A sparrow by day, an owl at night. |
+| Second | A rotating cast of **Second-Hand Actors** (10 resident + 3 rare) spanning 6 distinct motion archetypes: **Rim Runner**, **Hand Rider**, **Front Tower**, **Track Glider**, **Tiny Crew**, and **Elemental Force**. Every actor is rendered in pure SwiftUI `Canvas` procedural vectors (**Variant A: Illustrated**) strictly inside the `0.58R..0.89R` outer stage band, keeping clear of the **Temperature Keeper** (`0.47R`) and **Dial Printing**. |
+| Minute | Jumps once a minute instead of creeping. A minute-hand visitor flies or glides in from the rim over the last 4 seconds (`56s..60s`) and lands on the minute hand's tip; its landing knocks the hand to the next minute with a damped bounce (~28% overshoot, settled in `0.9 s`), perches `3.5 s`, and leaves over `3.0 s` (`0s..6.5s`). A sparrow by day; an owl and an acorn-holding flying squirrel alternating by minute at night. |
 | Hour | **The Keeper** walks it along: he takes a step (hop, lean, lifted shoe) each time the minute hand jumps. |
 
-Two characters join on schedules that never overlap the landing:
+#### Second-Hand Actor Roster
+- **10 Resident Actors**:
+  - **Field Mouse** (*Rim Runner*, rim-grounded): classic wheel-running mouse pushing the hand from behind.
+  - **Puffing Wind Cloud** (*Elemental Force*, gravity-upright): puffed-cheek cloud blowing dashed gusts and tumbling leaves (no leaves in rain or snow).
+  - **Lantern Firefly** (*Front Tower*, tangent-aligned, dusk/night affinity): flies ahead pulling the hand tip via a warm luminous thread.
+  - **Ant Relay Crew** (*Tiny Crew*, rim-grounded, daytime affinity): 3-4 tiny ants marching in sync along the inner rim hoisting the outer shaft.
+  - **Origami Paper Boat** (*Track Glider*, tangent-aligned, rain/overcast affinity): folded white paper boat sailing at the leading edge with subtle wake ripples.
+  - **Paper Airplane** (*Front Tower*, tangent-aligned, clear/breezy affinity): gently banking paper dart ahead of the tip towing a dashed slipstream.
+  - **Star-Rolling Scarab** (*Rim Runner*, rim-grounded, dusk/night affinity): indigo-black beetle walking backward to roll a glowing golden orb against the hand.
+  - **Tightrope Acrobat** (*Hand Rider*, gravity-upright, all-weather): top-hatted miniature automaton balancing atop the hand with a flexing pole.
+  - **Clockwork Mini Train** (*Track Glider*, rim-grounded, all-weather): brass-and-blued-steel micro locomotive plus one carriage puffing fading white smoke rings.
+  - **Pond Koi** (*Track Glider*, tangent-aligned, day and night): vermilion-and-ivory koi gliding along the outer ring with delicate water ripples.
+- **3 Rare Surprise Actors**:
+  - **Shy Little Ghost** (*Elemental Force*, gravity-upright, nocturnal rare): translucent milk-white ghost floating behind the hand, occasionally tilting its head or peeking shyly.
+  - **Mini Comet** (*Elemental Force*, tangent-aligned, nocturnal rare): warm-gold comet core leading the hand with a fine stardust arc and twinkling motes.
+  - **Jade Rabbit** (*Rim Runner*, rim-grounded, full moon / Mid-Autumn / nocturnal rare, ~2% daytime ultra-rare): white rabbit bounding along the inner rim, nudging the hand forward.
 
-- **The cat** chases the mouse every third minute, from 12 s to 42 s. It creeps in round the rim, stalks closer, pounces at about 28 s (airborne, eyes wide), lands short of the mouse's tail, falls back, and gives up. It never catches it. The mouse's eye goes wide with a bead of sweat while the cat is close. A ginger tabby by day and a black cat with glowing yellow eyes at night. Only while the mouse is pushing; the wind blows cats away.
-- **The flying squirrel** comes out at night, taking turns with the owl by minute. It glides in with its membrane spread, lands on the minute hand, and sits up holding an acorn.
+#### Visual Contrast, Orientation, and Three-Zone Minute Timeline
+- **Dual-polarity edge contrast**: pale plates (`darkness < 0.5`) apply a subtle dark ink hairline edge (`rgba(31, 36, 45, 0.42)`) so light figures never melt into warm-ivory porcelain; obsidian night plates (`isDark`) apply a light rim stroke (`rgba(218, 228, 244, 0.68)`) or warm self-glow. Compact iPhone dials (`R < 330`) retain the optical scale boost (`u = 0.095R` vs `0.075R`).
+- **Orientation rules**: Rim-grounded actors plant feet toward the inner rim (inverting across 12 o'clock); tangent-aligned flyers/swimmers face clockwise travel; gravity-upright figures remain vertically upright like the Keeper.
+- **Disjoint three-zone timeline**:
+  - `56s..6.5s`: minute-hand visitor exclusive (`BirdVisit`).
+  - `8s..11s` *(shift-change minutes only)*: 3-second **Second-Hand Actor** relay handoff (1.5s outgoing fade/exit, 1.5s incoming smooth entry; second hand never pauses).
+  - `12s..50s`: **Rim Cameo** exclusive window.
 
-Night means the Sun is more than 3° below the horizon, so night animals keep their hours even with Always Dark on.
+#### Randomization, Weighting, and Rim Cameos
+- **Freshness & determinism**: `DialFrame.castSeed: UInt64` keeps `DialRenderer` 100% deterministic for any frame. `ClockModel` mints a fresh seed on cold launch and whenever returning from background after `> 30 s`, remembering the prior actor so consecutive looks never immediately repeat.
+- **Desk cadence & weighting**: each shift lasts a seeded `2...4` whole minutes with a **minimum 4-shift cooldown** per resident actor. Eligible residents start at `1.0x` weight; context matches (solar phase, weather, feels-like, moon, 24 Solar Terms, lunar holidays) boost to `2.5x–3.0x`. Wind `>= 20 km/h` or storm boosts **Puffing Wind Cloud** to **~50% draw share** rather than 100% takeover. Offline / unavailable weather drops weather weights cleanly and draws from the full pool using offline astronomy and lunisolar signals. Nocturnal rare pool holds **10%–12%** per shift; full moon (`moonIllumination >= 0.95`) or Mid-Autumn boosts **Jade Rabbit** to **~25%**.
+- **8 Rim Cameo vignettes** (`12s..50s`, duration `10s..28s`, seeded **~40% per minute**, guarded to **max 2 consecutive cameo minutes** and **max 4 consecutive quiet minutes**, strictly **<= 1 active cameo** and **<= 4 multi-piece elements**):
+  1. **Stalking Cat** (day ginger tabby / night glowing-eye black cat): chases **Field Mouse** (pounce, miss, retreat) or crouches along the rim swatting once at **Pond Koi** ripples and shaking its wet paw.
+  2. **Dragonfly / Butterfly Escort** (daytime): glides in from the rim, paces the actor, dips near the hand, and arcs away.
+  3. **Rim Shooting Star / Companion Fireflies** (nighttime): hairline warm-gold shooting star or up to 3-4 drifting fireflies.
+  4. **Seasonal Drift** (offline 24 Solar Terms): up to 4 spring blossoms, summer dandelion puffs, autumn maple/ginkgo leaves, or winter frost stars.
+  5. **Origami Crane Companion**: tiny white paper crane briefly pacing origami/miniature actors.
+  6. **Baton Hitchhiker**: miniature ladybug or snail resting on an upcoming hour baton as rim-grounded actors hop, puff smoke, or step past.
+  7. **Raindrop Ripple**: 1-2 concentric water ripples ahead of the sweeping hand during rain or with aquatic actors.
+  8. **Festival Sky Lantern** (offline lunar calendar: Lunar New Year, Lantern Festival, Mid-Autumn, Winter Solstice): single warm miniature sky lantern drifting gently along the outer rim.
+- **Actor reactions & coupling**: actors display compact micro-reactions (scared wide eye + sweat drop, double smoke puff, brief pole wobble, swift tail flick, shy peek) while staying strictly anchored to the true civil second-hand angle. Loose coupling to glass weather layers: only a brief `0.3 s` startled flinch during a `GlassLightning` thunderstorm flash.
 
-The Keeper also comes alive between steps: he breathes and blinks, and every 15 seconds does something that fits the weather. The snowman waves a twig arm and hops, the Keeper in the parka stamps his feet and shivers hard, the bundled Keeper shivers, the content and summer Keepers wave, and the melting Keeper fans himself constantly. The umbrella rocks in rain and thrashes in a storm.
+Night means the Sun is more than 3° below the horizon, so nocturnal actors and visitors keep real solar hours even with Always Dark on.
 
-Widgets show the Keeper in a different moment per timeline entry (waving, hopping, umbrella tilted) but run no mouse, wind, or bird. Reduce Motion and the throttled clock stop all characters; the hands still keep correct time. The date placement uses the settled hand angles, so it never hops during a bounce.
+#### Temperature Keeper Vignettes
+*Sources: [ticket 026](../wayfinder/tickets/026-keeper-vignette-repertoire-and-micro-props.md), [ticket 027](../wayfinder/tickets/027-keeper-pacing-randomization-and-event-priority.md), [ticket 028](../wayfinder/tickets/028-keeper-tap-interaction-widgets-and-suppression.md), [ticket 029](../wayfinder/tickets/029-keeper-vignettes-interactive-prototype.md), [ticket 030](../wayfinder/tickets/030-reconcile-keeper-spec-and-dialkit-contract.md)*
+
+Between minute-hand steps, the **Temperature Keeper** breathes, blinks naturally, and performs a randomized repertoire of 12 context-aware **Keeper Vignettes** (**Variant A: Expressive Automaton**) strictly inside the `0.75 * keeperSize` PrintingPlacement clearance circle without ever obscuring his feels-like outfit or air-temperature number:
+
+- **Posture transformations (universal)**: **Sit & Swing Legs** (sits directly on the hour hand with angle-adaptive drop `size * (0.14 + 0.06 * |sin(hourDeg)|) * sit` so 3h/9h sits deeply while 12h/6h stays clear of the temperature number), **Big Stretch & Yawn**, **Cheerful Sway Dance**, and **Lean & Peer**.
+- **Outfit- and weather-aware micro-props** (dual-polarity hairline strokes matching pale porcelain day and dark obsidian night): **Warm Cup Sip** (`.parka`, `.bundled`, chilly mornings; terracotta mug + 2 steam wisps), **Snowball Juggle** (`.snowman`, snowy weather), **Brass Spyglass** (`.content`, `.bundled`, `.offline`, clear day/night), **Popsicle & Mop Brow** (`.summer`, `.melting`), and **Umbrella Rain Play** (rain `.umbrella` held on the right `cx = +0.18`, tilting right while extending the free left hand to catch 2 bouncing droplets).
+- **Circadian & top-of-hour rituals**: **Late-Night Doze** (`sunAltitude < -3°`; drowsy nods + 2 faint floating `z`s + startled wake), **Stargaze** (clear night), and **Top-of-Hour Hat Tip** (`:00`, `2.5 s` celebratory hop and hat tip; hatless outfits wave both arms).
+- **Snowman substitutions & prop coexistence**: Snowman replaces leg postures with a cozy downward squish (`0.08 * size * sit`) + gentle side rock & hat tilt, upper-snowball twist-hop dance, and hat-sliding-over-eye doze. Rain `.umbrella` filters out two-handed props (Warm Cup, Brass Spyglass); `.storm` stays dedicated to bracing the inside-out umbrella plus lightning startle; `.melting` tucks its folding fan away for the duration of Popsicle / Mop Brow; `.offline` retains all 8 non-weather vignettes.
+- **Pacing, randomization, cross-hand glances & 6-level preemption**: Driven deterministically by `DialFrame.castSeed` with `8–16 s` quiet intervals (`~1.5 s` first-glance opener on cold launch or `>30 s` background return), `5–7 s` vignette envelopes (`0.7 s` smoothstep ease-in/out), 3-cycle anti-repeat cooldown, and `1.0x` / `2.5x` context affinity weighting. Subtle glances follow landing minute-hand birds (`0s..1.2s`) and ~35% of passing **Second-Hand Actors** (`< 18°`). Preemption priority: (1) storm `GlassLightning` `0.3 s` startle > (2) direct Keeper tap hop & vignette advance > (3) `:00` Hat Tip > (4) every-minute step (`0s..0.9s`, with `59.4s..60.0s` smooth stand-up before stepping) > (5) scheduled **Keeper Vignette** > (6) ambient breathing/blinking.
+
+Full-color Home Screen widgets (`.snapshot`) deterministically sample context-eligible static **Keeper Vignettes** per timeline entry (no Second-Hand Actors, Rim Cameos, or minute-hand visitors); StandBy Night Mode (`.monochrome`) and tinted `.vibrant` / `.accented` widgets render a clean standing outline only. Toggling **Dial Companions** off in Settings hides all second-hand actors, cameos, and minute-hand visitors while returning the Temperature Keeper to a calm standing pose. Reduce Motion, Low Power, thermal throttling, unplugged 1 Hz battery throttle (`.still`), and Time-Scrubbing preview (`isPreview`) similarly keep the Keeper standing calmly while the hands keep exact time. Always Dark never alters real solar night hours (`sunAltitude < -3°`). The date placement uses the settled hand angles, so it never hops during a bounce.
 
 ### 2.5 Motion
 - Weather changes cross-fade the Keeper outfit and prop over ~0.6s. Spine color tweens over the same window.
@@ -197,11 +242,15 @@ Leap months: `闰` / `閏` / `Leap ` prefix in gold (`闰六月初八 · 大暑`
    - **Almanac Scrub**: day steps up to ±1 year. Past the forecast window the dial dresses for **recorded weather** at the same date and hour: that day's own record for past dates, last year's for future ones (two years back as a fallback). Keeper, Spine, plate, markers, hands, and ambient weather all follow it, slightly muted (15%). The Forecast Ring is hidden, since a record has no chance of rain. Telemetry labels it 实测天气 / 往年同期 · 2026 and drops UV and chance of rain. Without the record (first launch offline, no Pass) the Keeper goes gray as before.
    - Forecast age is judged at the real time, not the scrubbed time, so scrubbing 70 hours ahead through a fresh forecast stays in full color.
    - **Preview guardrails**: second hand parks at 12, a vermilion pill (`+6h 30m · Return to Live`) appears outside the Rehaut, and the Dial springs back on pill tap, double-tap, or 15s idle.
-3. **Telemetry**: tap the Keeper, the Sky Dome, or the printing, or swipe up, to open the **Telemetry Sheet** (iPhone): full condition, numeric temperature and feels-like, barometer with 3h trend, wind, UV, humidity, sunrise/sunset/moonrise/moonset, Gan-Zhi pillars, Zodiac, next Solar Term. iPad landscape and wide Stage Manager show a toggleable **Telemetry Margin** instead, collapsing in narrow Split View.
-4. **iPad keyboard and trackpad**: two-finger scroll scrubs; `←`/`→` 15 minutes, `Shift+←/→` one day, `Esc`/`0` Return to Live, `T` Telemetry Margin, `C` cycle cities.
-5. **Haptics and sound**: CoreHaptics detents every 15 minutes while scrubbing, firmer at sunrise, sunset, midnight, and Solar Term instants. Silent by default. Optional tick / hourly chime obeys Silent Mode and Sleep Focus.
-6. **Bedside and desk**: a **Keep Screen On** setting with three choices: Off, While charging (default), and Always. Always keeps an iPad on a desk lit even on battery; while unplugged it drops the clock to a 1 Hz tick and lets the screen sleep below 15% charge. Also 1-2pt periodic pixel shift and Always Dark.
-7. **Cities**: current GPS plus up to 6 saved cities, all Dial state recomputed per city.
+3. **Telemetry**: every launch opens dial-only. Tap anywhere to wake the top bar and use the **Details** (`详情` / `詳情`) button (or press `T` on an iPad keyboard) to show or hide extra information: full condition, numeric temperature and feels-like, barometer with 3h trend, wind, UV, humidity, sunrise/sunset/moonrise/moonset, Gan-Zhi pillars, Zodiac, next Solar Term, plus a single quiet localized footer line naming the active **Second-Hand Actor** (`On the second hand: …` / `此刻推针：…` / `此刻推針：…`) when live **Dial Companions** are enabled. On wide iPad layouts this toggles the **Telemetry Margin** (trailing column in landscape, bottom three-card row in wide portrait); on iPhone and narrow Split View or near-square Stage Manager windows it opens the **Telemetry Sheet**. Tapping the dial itself only reveals chrome.
+4. **iPad keyboard and trackpad**: two-finger scroll scrubs; `←`/`→` 15 minutes, `Shift+←/→` one day, `Esc`/`0` Return to Live, `T` Telemetry Margin, `C` cycle cities, `R` invite the next **Second-Hand Actor** while live.
+5. **Discreet live re-roll, direct Keeper tap & Settings toggle**: while live (`!isPreview`) with **Dial Companions** enabled:
+   - Single-tapping directly on the **Temperature Keeper** (hit circle centered above his `0.47R` anchor, radius `max(26pt, 0.85 * keeperSize)`) fires a light `.impact(weight: .light)` haptic, triggers an immediate `0.8 s` delighted hop, and advances to a fresh non-repeating **Keeper Vignette** (`1.5 s` debounce cooldown, without waking top chrome); tapping elsewhere on the Dial reveals chrome as usual.
+   - Double-tapping the Dial triggers a quiet `.selection` haptic and a 3-second relay handoff to the next **Second-Hand Actor** (3-second debounce cooldown, zero banners; double-tap during preview keeps `Return to Live`).
+   - Settings exposes a single localized **Dial Companions** toggle under `Dial` (default On), with no character picker or skin menu.
+6. **Haptics and sound**: CoreHaptics detents every 15 minutes while scrubbing, firmer at sunrise, sunset, midnight, and Solar Term instants. Silent by default. Optional tick / hourly chime obeys Silent Mode and Sleep Focus.
+7. **Bedside and desk**: a **Keep Screen On** setting with three choices: Off, While charging (default), and Always. Always keeps an iPad on a desk lit even on battery; while unplugged it drops the clock to a 1 Hz tick and lets the screen sleep below 15% charge. Also 1-2pt periodic pixel shift and Always Dark.
+8. **Cities**: current GPS plus up to 6 saved cities, all Dial state recomputed per city.
 
 ---
 
@@ -328,7 +377,7 @@ The `TimelineProvider` builds every entry from the same `ClockCore` modules (eph
 ## 10. Monetization and Weather Quota
 *Sources: [ticket 013](../wayfinder/tickets/013-monetization-and-weatherkit-quota-economics.md), [ticket 016](../wayfinder/tickets/016-reconcile-widgets-and-spec-for-clean-dial.md)*
 
-1. **Free tier, zero weather calls**: ad-free offline timepiece with the Dial, hands, Sky Dome, Day/Night, and Dial Printing. The Keeper appears in his gray offline state with an "Observatory Pass" tap target in Telemetry.
+1. **Free tier, zero weather calls**: ad-free offline timepiece with the Dial, hands, Sky Dome, Day/Night, Dial Printing, and the full cast of **Second-Hand Actors** and **Rim Cameos** (using offline solar, lunar, Solar Term, and calendar signals when weather is unavailable). The Keeper appears in his gray offline state with an "Observatory Pass" tap target in Telemetry.
 2. **Observatory Pass** (~$6.99/yr, $0.99/mo with a 7-day trial, ~$24.99 lifetime): live weather (Spine, Keeper, second-hand motif, Forecast Ring, ambient weather), Hourly Weather Scrub, Almanac Scrub, all widgets and StandBy, 6 saved cities, Telemetry, optional acoustics. Marketed as the instrument suite, never as "weather data".
 3. **Open-Meteo Commercial plan** (from ~$29/mo) funds the paid tier. Only Pass holders make calls. Guardrails:
    - Shared App Group cap of **36 calls/day per device** across app and widgets.

@@ -18,7 +18,10 @@ struct PangmiClockApp: App {
                         model.places.select(p)
                     }
                 }
-                .onChange(of: scenePhase) { updatePower() }
+                .onChange(of: scenePhase) {
+                    model.handleScenePhase(scenePhase)
+                    updatePower()
+                }
                 .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in
                     updatePower()
                 }

@@ -7,16 +7,25 @@ import Testing
 struct CompanionTests {
     static let utc = TimeZone(identifier: "UTC")!
 
-    static func frame(at seconds: Double, motion: DialMotion, wind: Double? = nil, category: WeatherCategory? = .clear,
-                      preview: Bool = false) -> DialFrame {
-        // 2026-12-28 09:29:00 UTC plus `seconds`.
-        let date = Date(timeIntervalSince1970: 1_798_450_140 + seconds)
+    static let baseEpoch: TimeInterval = 1_798_450_140 // 2026-12-28 09:29:00 UTC
+    static let baseMinute = Int(baseEpoch / 60)
+
+    static func frame(at seconds: Double, motion: DialMotion = .live, wind: Double? = nil,
+                      category: WeatherCategory? = .clear, freshness: Freshness = .fresh,
+                      sunAltitude: Double = 20, moonIllumination: Double = 0.5,
+                      preview: Bool = false, surface: DialSurface = .app, ink: DialInk = .fullColor,
+                      seed: UInt64 = 42, anchorMinute: Int? = baseMinute,
+                      excludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
+                      ambientPhase: Double = 0) -> DialFrame {
+        let date = Date(timeIntervalSince1970: baseEpoch + seconds)
         let weather = WeatherFace(outfit: .content, prop: .none, band: .mild, category: category, temperature: 18,
-                                  freshness: .fresh, forecast: [], windSpeed: wind)
-        let sky = SkyState(sunAltitude: 20, sunRising: true, sunHourAngle: 0, moonHourAngle: 6, moonAltitude: 10,
-                           moonIllumination: 0.5, moonPhaseAngle: 90, moonBrightLimbZenithAngle: 0)
+                                  freshness: freshness, forecast: [], windSpeed: wind)
+        let sky = SkyState(sunAltitude: sunAltitude, sunRising: true, sunHourAngle: 0, moonHourAngle: 6, moonAltitude: 10,
+                           moonIllumination: moonIllumination, moonPhaseAngle: 90, moonBrightLimbZenithAngle: 0)
         return DialFrame(date: date, timeZone: utc, sky: sky, weather: weather, printing: nil, seconds: 0,
-                         surface: .app, isPreview: preview, motion: motion)
+                         surface: surface, ink: ink, ambientPhase: ambientPhase, isPreview: preview,
+                         motion: motion, castSeed: seed, castAnchorMinute: anchorMinute,
+                         castExcludedFirst: excludedFirst, companionsEnabled: companionsEnabled)
     }
 
     @Test("The minute hand jumps once a minute and lands exactly on the minute")
@@ -64,49 +73,164 @@ struct CompanionTests {
         #expect(BirdVisit.at(secondsIntoMinute: 57, minute: 59)?.minute == 0)
     }
 
-    @Test("Calm weather sends the mouse; strong wind or a storm sends the wind", arguments: [
-        (nil as Double?, WeatherCategory.clear, false),
-        (12, .clear, false),
-        (19.9, .rain, false),
-        (20, .clear, true),
-        (45, .overcast, true),
-        (5, .storm, true),
-    ])
-    func driver(_ wind: Double?, _ category: WeatherCategory, _ windy: Bool) {
-        let face = WeatherFace(outfit: .content, prop: .none, band: .mild, category: category, temperature: 15,
-                               freshness: .fresh, forecast: [], windSpeed: wind)
-        if case .wind = SecondDriver(weather: face) { #expect(windy) } else { #expect(!windy) }
-        #expect(SecondDriver(weather: .offline) == .mouse)
-    }
+    @Test("Same seed and frame resolve deterministically; wake exclusion never immediately repeats")
+    func deterministicAndNoRepeat() {
+        let f1 = Self.frame(at: 20, seed: 12345)
+        let f2 = Self.frame(at: 20, seed: 12345)
+        let c1 = SecondHandCast.resolve(for: f1)!
+        let c2 = SecondHandCast.resolve(for: f2)!
+        #expect(c1 == c2)
+        #expect((2...4).contains(c1.shiftLengthMinutes))
 
-    @Test("The cat chases every third minute, from 12 s to 42 s, clear of the bird")
-    func catSchedule() {
-        #expect(CatChase.at(secondsIntoMinute: 20, minute: 1) == nil)
-        #expect(CatChase.at(secondsIntoMinute: 11.9, minute: 3) == nil)
-        #expect(CatChase.at(secondsIntoMinute: 12, minute: 3) != nil)
-        #expect(CatChase.at(secondsIntoMinute: 41.9, minute: 57) != nil)
-        #expect(CatChase.at(secondsIntoMinute: 42, minute: 57) == nil)
-        // The bird is around from 56 s to 6.5 s; the chase never overlaps it.
-        for s in stride(from: 0.0, to: 60, by: 0.25) where CatChase.at(secondsIntoMinute: s, minute: 0) != nil {
-            #expect(BirdVisit.at(secondsIntoMinute: s, minute: 0) == nil)
+        for seed: UInt64 in 1...40 {
+            let excluded = SecondHandActor.residents[Int(seed) % SecondHandActor.residents.count]
+            let cast = SecondHandCast.resolve(for: Self.frame(at: 20, seed: seed, excludedFirst: excluded))!
+            #expect(cast.actor != excluded)
         }
     }
 
-    @Test("The cat never catches the mouse and never jumps around the rim")
+    @Test("Resident actors respect the 4-shift cooldown and shifts hand off cleanly at 8s..11s")
+    func shiftCooldownAndRelay() {
+        var seenShifts: [(index: Int, actor: SecondHandActor)] = []
+        var sawHandoff = false
+        for minOffset in 0..<60 {
+            let castAtRelay = SecondHandCast.resolve(for: Self.frame(at: Double(minOffset * 60) + 9.5, seed: 9001))!
+            if seenShifts.last?.index != castAtRelay.shiftIndex {
+                seenShifts.append((castAtRelay.shiftIndex, castAtRelay.actor))
+                if castAtRelay.shiftIndex > 0 {
+                    #expect(castAtRelay.outgoing != nil)
+                    #expect(castAtRelay.handoffProgress != nil)
+                    #expect(castAtRelay.cameo == nil)
+                    sawHandoff = true
+                }
+            }
+        }
+        #expect(sawHandoff)
+        #expect(seenShifts.count >= 15)
+        // Verify no resident repeats within its last 4 resident appearances.
+        var recentResidents: [SecondHandActor] = []
+        for (_, actor) in seenShifts where !actor.isRare {
+            #expect(!recentResidents.suffix(4).contains(actor))
+            recentResidents.append(actor)
+        }
+    }
+
+    @Test("High wind or storm boosts Wind Cloud to ~50% share; offline falls back to full pool")
+    func contextWeightingAndOffline() {
+        var windHits = 0
+        var otherHits = 0
+        for seed: UInt64 in 1...400 {
+            let f = Self.frame(at: 20, wind: 35, category: .storm, seed: seed)
+            let actor = SecondHandCast.resolve(for: f)!.actor
+            if actor == .wind { windHits += 1 } else { otherHits += 1 }
+        }
+        #expect(windHits > 140 && windHits < 260, "expected ~50% wind share, got \(windHits)/400")
+        #expect(otherHits > 140)
+
+        var offlineDayActors: Set<SecondHandActor> = []
+        var offlineNightActors: Set<SecondHandActor> = []
+        for seed: UInt64 in 1...500 {
+            offlineDayActors.insert(SecondHandCast.resolve(for: Self.frame(at: 20, freshness: .unavailable, sunAltitude: 25, seed: seed))!.actor)
+            offlineNightActors.insert(SecondHandCast.resolve(for: Self.frame(at: 20, freshness: .unavailable, sunAltitude: -15, seed: seed))!.actor)
+        }
+        #expect(Set(SecondHandActor.residents).isSubset(of: offlineDayActors))
+        #expect(Set(SecondHandActor.allCases).isSubset(of: offlineNightActors))
+    }
+
+    @Test("Nocturnal rare tier holds ~10-12%, full moon boosts Jade Rabbit ~25%, day excludes Ghost/Comet")
+    func rarityTiers() {
+        var nightRares = 0
+        var fullMoonRabbits = 0
+        var dayGhostOrComet = 0
+        for seed: UInt64 in 1...1000 {
+            let nightActor = SecondHandCast.resolve(for: Self.frame(at: 20, sunAltitude: -15, moonIllumination: 0.4, seed: seed))!.actor
+            if nightActor.isRare { nightRares += 1 }
+            let fullActor = SecondHandCast.resolve(for: Self.frame(at: 20, sunAltitude: -15, moonIllumination: 0.98, seed: seed))!.actor
+            if fullActor == .jadeRabbit { fullMoonRabbits += 1 }
+            let dayActor = SecondHandCast.resolve(for: Self.frame(at: 20, sunAltitude: 30, seed: seed))!.actor
+            if dayActor == .ghost || dayActor == .comet { dayGhostOrComet += 1 }
+        }
+        #expect(nightRares >= 75 && nightRares <= 155, "night rare count \(nightRares)/1000")
+        #expect(fullMoonRabbits >= 190 && fullMoonRabbits <= 310, "full moon rabbit count \(fullMoonRabbits)/1000")
+        #expect(dayGhostOrComet == 0)
+    }
+
+    @Test("Rim Cameos live strictly inside 12s..50s, respect spacing bounds, and never overlap bird or relay")
+    func cameoBoundsAndSpacing() {
+        var consec = 0
+        var quiet = 0
+        var firedCount = 0
+        for m in 0..<120 {
+            let fired = SecondHandCast.cameoFires(seed: 777, anchorMinute: Self.baseMinute, epochMinute: Self.baseMinute + m)
+            if fired {
+                firedCount += 1
+                consec += 1
+                quiet = 0
+                #expect(consec <= 2)
+            } else {
+                quiet += 1
+                consec = 0
+                #expect(quiet <= 4)
+            }
+        }
+        #expect(firedCount >= 25 && firedCount <= 75)
+
+        // Never overlaps BirdVisit (56s..6.5s) or shift relay (8s..11s).
+        for s in stride(from: 0.0, to: 60.0, by: 0.5) {
+            if let ev = SecondHandCast.evaluateCameo(.cat, seconds: s, actor: .mouse, season: .winter, festival: nil, flinch: 0) {
+                #expect(s >= 12.0 && s < 50.0)
+                #expect(BirdVisit.at(secondsIntoMinute: s, minute: 0) == nil)
+                #expect(ev.opacity >= 0 && ev.opacity <= 1)
+            }
+        }
+    }
+
+    @Test("Stalking Cat never catches the mouse and moves smoothly around the rim")
     func catNeverCatches() {
         var last: Double?
         var minGap = Double.infinity
-        for s in stride(from: 12.0, to: 42, by: 0.02) {
-            let chase = CatChase.at(secondsIntoMinute: s, minute: 0)!
-            minGap = min(minGap, chase.gap)
-            if let last { #expect(abs(chase.gap - last) < 0.5, "gap jumped at \(s) s") }
-            last = chase.gap
-            #expect(chase.opacity >= 0 && chase.opacity <= 1)
+        for s in stride(from: 12.0, to: 40.0, by: 0.05) {
+            let ev = SecondHandCast.evaluateCameo(.cat, seconds: s, actor: .mouse, season: .spring, festival: nil, flinch: 0)!
+            let gap = ev.catGap!
+            minGap = min(minGap, gap)
+            if let last { #expect(abs(gap - last) < 0.8, "gap jumped at \(s) s") }
+            last = gap
+            #expect(ev.opacity >= 0 && ev.opacity <= 1)
         }
-        #expect(abs(minGap - CatChase.closest) < 0.05)
-        // It leaps only around the pounce.
-        #expect(CatChase.at(secondsIntoMinute: 12 + 0.52 * 30, minute: 0)!.leap > 0.9)
-        #expect(CatChase.at(secondsIntoMinute: 20, minute: 0)!.leap == 0)
+        #expect(abs(minGap - SecondHandCast.catClosestGap) < 0.1)
+        let midPounce = SecondHandCast.evaluateCameo(.cat, seconds: 12 + 0.52 * 28, actor: .mouse, season: .spring, festival: nil, flinch: 0)!
+        #expect(midPounce.catLeap > 0.9)
+    }
+
+    @Test("Suppression contract, storm lightning 0.3s flinch, localization, and legacy settings decode")
+    func suppressionFlinchAndSettings() throws {
+        #expect(SecondHandCast.resolve(for: Self.frame(at: 20, companionsEnabled: false)) == nil)
+        #expect(SecondHandCast.resolve(for: Self.frame(at: 20, motion: .still)) == nil)
+        #expect(SecondHandCast.resolve(for: Self.frame(at: 20, motion: .snapshot)) == nil)
+        #expect(SecondHandCast.resolve(for: Self.frame(at: 20, preview: true)) == nil)
+        #expect(SecondHandCast.resolve(for: Self.frame(at: 20, ink: .monochrome)) == nil)
+        #expect(SecondHandCast.resolve(for: Self.frame(at: 20, surface: .widgetFull)) == nil)
+        #expect(SecondHandCast.resolve(for: Self.frame(at: 20, surface: .widgetCompact)) == nil)
+
+        // Lightning 0.3 s flinch fires only in .storm right after strike.
+        let hit = SecondHandCast.resolve(for: Self.frame(at: 20, category: .storm, ambientPhase: 4.15))!
+        #expect(hit.reaction.flinch > 0.8)
+        let calm = SecondHandCast.resolve(for: Self.frame(at: 20, category: .storm, ambientPhase: 5.0))!
+        #expect(calm.reaction.flinch == 0)
+        let clear = SecondHandCast.resolve(for: Self.frame(at: 20, category: .clear, ambientPhase: 4.15))!
+        #expect(clear.reaction.flinch == 0)
+
+        // All 13 actors localized across EN, zh-Hans, zh-Hant.
+        for actor in SecondHandActor.allCases {
+            for lang in [DialLanguage.english, .simplifiedChinese, .traditionalChinese] {
+                #expect(!actor.name(lang).isEmpty)
+            }
+        }
+
+        // Legacy Settings JSON lacking companionsEnabled defaults to true.
+        let legacyJSON = #"{"language":"en","alwaysDark":false,"strictBeijingTime":false,"lichunYearBoundary":false}"#
+        let decoded = try JSONDecoder().decode(SharedPlaces.Settings.self, from: Data(legacyJSON.utf8))
+        #expect(decoded.companionsEnabled == true)
     }
 
     @Test("Night brings the owl and the flying squirrel by turns; day brings the sparrow")
@@ -129,11 +253,125 @@ struct CompanionTests {
     @Test("The Keeper rests when still and steps while the minute hand lands")
     func keeperPose() {
         let still = Self.frame(at: 0.3, motion: .still)
-        #expect(still.keeperPose(angles: still.handAngles()) == .rest)
+        let stillA = still.handAngles()
+        let stillPose = KeeperDirector.resolve(for: still, hourDeg: stillA.hour, minuteDeg: stillA.minute,
+                                               secondDeg: 1.8, minuteNumber: stillA.minuteNumber)
+        #expect(stillPose.vignette == nil && stillPose.hop == 0 && stillPose.liftedFoot == nil)
         let live = Self.frame(at: 0.3, motion: .live)
-        let pose = live.keeperPose(angles: live.handAngles())
+        let liveA = live.handAngles()
+        let pose = KeeperDirector.resolve(for: live, hourDeg: liveA.hour, minuteDeg: liveA.minute,
+                                          secondDeg: 1.8, minuteNumber: liveA.minuteNumber)
         #expect(pose.liftedFoot != nil && pose.bob < -0.05)
-        let later = Self.frame(at: 30, motion: .live)
-        #expect(later.keeperPose(angles: later.handAngles()).liftedFoot == nil)
+    }
+
+    // MARK: Keeper Vignettes (spec §2.4, §6.5)
+
+    @Test("KeeperDirector plays first-glance vignette within 2.5 s, stays deterministic, and enforces 3-cycle cooldown")
+    func keeperPacingAndCooldown() {
+        let fA = Self.frame(at: 2.5, seed: 2026)
+        let fB = Self.frame(at: 2.5, seed: 2026)
+        let pA = KeeperDirector.resolve(for: fA, hourDeg: 90, minuteDeg: 180, secondDeg: 15, minuteNumber: 29)
+        let pB = KeeperDirector.resolve(for: fB, hourDeg: 90, minuteDeg: 180, secondDeg: 15, minuteNumber: 29)
+        #expect(pA == pB)
+        #expect(pA.vignette != nil)
+        #expect(pA.envelope > 0.5)
+
+        // Walk 300 seconds and verify consecutive vignettes obey the 3-cycle anti-repeat cooldown.
+        var sequence: [KeeperVignette] = []
+        var lastCycle: Int?
+        for sec in stride(from: 1.8, to: 300.0, by: 0.5) {
+            let f = Self.frame(at: sec, seed: 2026)
+            let sched = KeeperDirector.resolveScheduledVignette(for: f)
+            if let v = sched.vignette, sched.cycleIndex != lastCycle {
+                #expect(!sequence.suffix(3).contains(v), "vignette \(v) repeated within 3 cycles")
+                sequence.append(v)
+                lastCycle = sched.cycleIndex
+            }
+        }
+        #expect(sequence.count >= 12)
+    }
+
+    @Test("Keeper prop coexistence: umbrella blocks two-handed props, storm blocks leisure, offline keeps 8 vignettes")
+    func keeperPropCoexistenceAndOffline() {
+        let rainDate = Date(timeIntervalSince1970: Self.baseEpoch + 10)
+        let skyDay = SkyState(sunAltitude: 25, sunRising: true, sunHourAngle: 0, moonHourAngle: 6, moonAltitude: 0,
+                              moonIllumination: 0.5, moonPhaseAngle: 90, moonBrightLimbZenithAngle: 0)
+        let skyNight = SkyState(sunAltitude: -15, sunRising: false, sunHourAngle: 0, moonHourAngle: 6, moonAltitude: 20,
+                                moonIllumination: 0.5, moonPhaseAngle: 90, moonBrightLimbZenithAngle: 0)
+
+        let rainWeather = WeatherFace(outfit: .bundled, prop: .umbrella, band: .cool, category: .rain, temperature: 10,
+                                      freshness: .fresh, forecast: [], windSpeed: 10)
+        let rainFrame = DialFrame(date: rainDate, timeZone: Self.utc, sky: skyDay, weather: rainWeather, printing: nil,
+                                  seconds: 10, surface: .app, motion: .live, castSeed: 7, castAnchorMinute: Self.baseMinute)
+        let rainPool = Set(KeeperDirector.eligibleVignettes(for: rainFrame).map(\.0))
+        #expect(rainPool.contains(.rainPlay))
+        #expect(!rainPool.contains(.warmCup))
+        #expect(!rainPool.contains(.spyglass))
+
+        let stormWeather = WeatherFace(outfit: .bundled, prop: .umbrellaInsideOut, band: .cool, category: .storm,
+                                       temperature: 10, freshness: .fresh, forecast: [], windSpeed: 40)
+        let stormFrame = DialFrame(date: rainDate, timeZone: Self.utc, sky: skyDay, weather: stormWeather, printing: nil,
+                                   seconds: 10, surface: .app, motion: .live, castSeed: 7, castAnchorMinute: Self.baseMinute)
+        #expect(KeeperDirector.eligibleVignettes(for: stormFrame).isEmpty)
+
+        // Offline gray vest keeps all 8 non-weather vignettes across day & night (+ :00 hatTip).
+        let offNight = DialFrame(date: rainDate, timeZone: Self.utc, sky: skyNight, weather: .offline, printing: nil,
+                                 seconds: 10, surface: .app, motion: .live, castSeed: 7, castAnchorMinute: Self.baseMinute)
+        let offPool = Set(KeeperDirector.eligibleVignettes(for: offNight).map(\.0))
+        #expect(offPool == Set<KeeperVignette>([.sitSwing, .stretch, .dance, .peer, .spyglass, .doze, .stargaze]))
+    }
+
+    @Test("Keeper 6-level preemption: lightning > direct tap > :00 hat tip > step > vignette")
+    func keeperPreemptionStack() {
+        // Priority 3: Top-of-hour :00 Hat Tip (minuteNumber == 0, s < 2.5)
+        let topFrame = Self.frame(at: 1.0, seed: 42)
+        let topPose = KeeperDirector.resolve(for: topFrame, hourDeg: 90, minuteDeg: 0, secondDeg: 6, minuteNumber: 0)
+        #expect(topPose.vignette == .hatTip)
+        #expect(topPose.envelope > 0.5)
+
+        // Priority 2: Direct tap overrides :00 Hat Tip and plays bounce + requested vignette
+        var tapFrame = topFrame
+        tapFrame.keeperTap = KeeperTapEvent(vignette: .sitSwing, bounce: 0.5, elapsed: 0.4)
+        let tapPose = KeeperDirector.resolve(for: tapFrame, hourDeg: 90, minuteDeg: 0, secondDeg: 6, minuteNumber: 0)
+        #expect(tapPose.vignette == .sitSwing)
+        #expect(tapPose.tapBounce == 0.5)
+        #expect(tapPose.hop >= 0.15)
+
+        // Priority 4: Every-minute step (0s..0.9s on non-zero minute)
+        let stepFrame = Self.frame(at: 0.4, seed: 42)
+        let stepPose = KeeperDirector.resolve(for: stepFrame, hourDeg: 90, minuteDeg: 174, secondDeg: 2.4, minuteNumber: 29)
+        #expect(stepPose.vignette == nil)
+        #expect(stepPose.liftedFoot == 1)
+        #expect(stepPose.hop > 0.05)
+
+        // Priority 1: Thunderstorm lightning 0.3 s startle overlays flinch
+        let stormFrame = Self.frame(at: 15.0, category: .storm, ambientPhase: 4.15)
+        let stormPose = KeeperDirector.resolve(for: stormFrame, hourDeg: 90, minuteDeg: 174, secondDeg: 90, minuteNumber: 29)
+        #expect(stormPose.flinch > 0.8)
+    }
+
+    @Test("Widget snapshots vary across entries; StandBy mono, disabled companions, .still, and preview stay calm")
+    func keeperWidgetsAndSuppression() {
+        var snapshotVignettes: Set<KeeperVignette> = []
+        for entry in 0..<24 {
+            let f = Self.frame(at: 20, motion: .snapshot, surface: .widgetFull, seed: 99, ambientPhase: Double(entry))
+            let pose = KeeperDirector.resolve(for: f, hourDeg: 90, minuteDeg: 180, secondDeg: 0, minuteNumber: 29)
+            if let v = pose.vignette { snapshotVignettes.insert(v) }
+            #expect(pose.vignette != .hatTip)
+        }
+        #expect(snapshotVignettes.count >= 3)
+
+        let suppressedFrames = [
+            Self.frame(at: 2.5, companionsEnabled: false),
+            Self.frame(at: 2.5, motion: .still),
+            Self.frame(at: 2.5, preview: true),
+            Self.frame(at: 2.5, ink: .monochrome),
+        ]
+        for f in suppressedFrames {
+            let p = KeeperDirector.resolve(for: f, hourDeg: 90, minuteDeg: 180, secondDeg: 15, minuteNumber: 29)
+            #expect(p.vignette == nil)
+            #expect(p.sit == 0)
+            #expect(p.envelope == 0)
+        }
     }
 }

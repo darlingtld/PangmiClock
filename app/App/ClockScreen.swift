@@ -111,6 +111,10 @@ struct ClockScreen: View {
         .onKeyPress("0") { model.returnToLive(); return .handled }
         .onKeyPress("t") { toggleTelemetry(); return .handled }
         .onKeyPress("c") { model.places.cycle(); return .handled }
+        .onKeyPress("r") {
+            model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+            return .handled
+        }
     }
 
     /// How the screen is split (spec §6.3). Every launch starts dial-only; wide iPad layouts toggle a margin, others a sheet.
@@ -155,7 +159,9 @@ struct ClockScreen: View {
                               boundary: model.settings.zodiacBoundary,
                               snapshot: model.pass.isActive ? model.snapshot : nil,
                               archive: model.pass.isActive ? model.archive : nil,
-                              passActive: model.pass.isActive, layout: layout)
+                              passActive: model.pass.isActive,
+                              activeActor: SecondHandCast.resolve(for: frame)?.actor,
+                              layout: layout)
             .equatable()
     }
 
@@ -168,10 +174,27 @@ struct ClockScreen: View {
             .frame(width: size.width, height: size.height)
             .contentShape(Circle().inset(by: (min(size.width, size.height) - side) / 2))
             .gesture(rehautDrag(center: CGPoint(x: size.width / 2, y: size.height / 2), radius: side / 2))
-            .onTapGesture(count: 2) { model.returnToLive() }
+            .onTapGesture(count: 2) {
+                if model.isPreview {
+                    model.returnToLive()
+                } else {
+                    model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+                }
+            }
+            .onTapGesture(coordinateSpace: .local) { location in
+                if !model.isPreview, model.settings.companionsEnabled, clock.motion == .live {
+                    let hit = DialRenderer.keeperHitTarget(in: CGSize(width: side, height: side), frame: frame)
+                    if hypot(location.x - hit.center.x, location.y - hit.center.y) <= hit.radius {
+                        model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+                        return
+                    }
+                }
+                revealChrome()
             }
             .onScrollGesture { model.scrub(by: $0 * 60) }
             .sensoryFeedback(.selection, trigger: Int(model.scrubOffset / 900))
+            .sensoryFeedback(.selection, trigger: model.rerollCount)
+            .sensoryFeedback(.impact(weight: .light), trigger: model.keeperTapCount)
             .sensoryFeedback(.impact(weight: .medium), trigger: crossedSunEvent(frame))
     }
 

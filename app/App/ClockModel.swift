@@ -1,6 +1,7 @@
 import ClockCore
 import DialKit
 import Foundation
+import SwiftUI
 import WidgetKit
 
 /// App state: place, weather, settings, and the Time-Scrubbing offset.
@@ -29,6 +30,18 @@ final class ClockModel {
     private(set) var scrubOffset: TimeInterval = 0
     private var lastScrubTouch = Date.distantPast
     static let scrubRange: ClosedRange<TimeInterval> = -24 * 3600 ... 72 * 3600
+
+    /// Deterministic cast seed minted on cold launch, >30s background return, or manual re-roll (spec §2.4).
+    private(set) var castSeed: UInt64 = UInt64.random(in: 1...UInt64.max)
+    private(set) var castAnchorMinute: Int = Int(floor(Date().timeIntervalSince1970 / 60))
+    private(set) var castExcludedFirst: SecondHandActor?
+    private var backgroundedAt: Date?
+    private var manualRelayState: (from: SecondHandActor, to: SecondHandActor, startedAt: Date)?
+    /// Incremented on every accepted live re-roll to drive `.selection` haptic feedback.
+    private(set) var rerollCount = 0
+    private var keeperTapState: (vignette: KeeperVignette, startedAt: Date)?
+    /// Incremented on every accepted direct Keeper tap to drive `.impact(.light)` haptic feedback.
+    private(set) var keeperTapCount = 0
 
     init() {
         #if DEBUG
@@ -102,6 +115,74 @@ final class ClockModel {
         if isPreview && now.timeIntervalSince(lastScrubTouch) > 15 { returnToLive() }
     }
 
+    // MARK: Second-Hand Actor Lifecycle & Live Re-Roll (spec §2.4, §6.5)
+
+    /// Tracks background duration and mints a fresh cast seed when returning after >30 s.
+    func handleScenePhase(_ phase: ScenePhase, now: Date = Date()) {
+        switch phase {
+        case .background:
+            if backgroundedAt == nil { backgroundedAt = now }
+        case .active:
+            if let bg = backgroundedAt, now.timeIntervalSince(bg) > 30 {
+                let probe = frame(now: now, ambientPhase: 0, beat: 60, motion: .live)
+                castExcludedFirst = SecondHandCast.resolve(for: probe)?.actor ?? castExcludedFirst
+                castSeed = UInt64.random(in: 1...UInt64.max)
+                castAnchorMinute = Int(floor(displayDate(now: now).timeIntervalSince1970 / 60))
+                manualRelayState = nil
+                keeperTapState = nil
+            }
+            backgroundedAt = nil
+        default:
+            break
+        }
+    }
+
+    /// Invites the next Second-Hand Actor via a 3-second relay (3 s debounce cooldown).
+    func rerollSecondHandActor(now: Date, ambientPhase: Double, beat: Double, motion: DialMotion) {
+        guard !isPreview, settings.companionsEnabled, motion == .live else { return }
+        if let active = manualRelayState, now.timeIntervalSince(active.startedAt) < 3 { return }
+        let currentFrame = frame(now: now, ambientPhase: ambientPhase, beat: beat, motion: motion)
+        guard let current = SecondHandCast.resolve(for: currentFrame)?.actor else { return }
+
+        castExcludedFirst = current
+        castSeed = UInt64.random(in: 1...UInt64.max)
+        castAnchorMinute = Int(floor(displayDate(now: now).timeIntervalSince1970 / 60))
+        manualRelayState = nil
+
+        let nextFrame = frame(now: now, ambientPhase: ambientPhase, beat: beat, motion: motion)
+        let next = SecondHandCast.resolve(for: nextFrame)?.actor ?? SecondHandCast.nextManualActor(
+            from: current, seed: castSeed, step: rerollCount + 1, frame: nextFrame)
+        manualRelayState = (from: current, to: next, startedAt: now)
+        rerollCount += 1
+    }
+
+    private func activeManualRelay(at now: Date) -> SecondHandRelay? {
+        guard let r = manualRelayState else { return nil }
+        let elapsed = now.timeIntervalSince(r.startedAt)
+        guard elapsed >= 0, elapsed < SecondHandCast.relayDuration else { return nil }
+        return SecondHandRelay(from: r.from, to: r.to, progress: elapsed / SecondHandCast.relayDuration)
+    }
+
+    /// Directly pokes the Temperature Keeper while live: 0.8 s delighted hop + fresh vignette (1.5 s cooldown).
+    func pokeKeeper(now: Date, ambientPhase: Double, beat: Double, motion: DialMotion) {
+        guard !isPreview, settings.companionsEnabled, motion == .live else { return }
+        if let active = keeperTapState, now.timeIntervalSince(active.startedAt) < 1.5 { return }
+        let probe = frame(now: now, ambientPhase: ambientPhase, beat: beat, motion: motion)
+        let current = KeeperDirector.activeVignette(for: probe)
+        let next = KeeperDirector.nextTapVignette(excluding: current, seed: castSeed,
+                                                  step: keeperTapCount + 1, frame: probe)
+        keeperTapState = (vignette: next, startedAt: now)
+        keeperTapCount += 1
+    }
+
+    private func activeKeeperTap(at now: Date) -> KeeperTapEvent? {
+        guard let tap = keeperTapState else { return nil }
+        let elapsed = now.timeIntervalSince(tap.startedAt)
+        guard elapsed >= 0, elapsed < KeeperTapEvent.vignetteDuration else { return nil }
+        let bounce = elapsed < KeeperTapEvent.bounceDuration ? elapsed / KeeperTapEvent.bounceDuration : 0
+        return KeeperTapEvent(vignette: tap.vignette, bounce: bounce, elapsed: elapsed)
+    }
+
     // MARK: Frame
 
     func frame(now: Date, ambientPhase: Double, beat: Double, motion: DialMotion) -> DialFrame {
@@ -112,7 +193,12 @@ final class ClockModel {
             language: settings.language, surface: .app,
             alwaysDark: settings.alwaysDark, strictBeijingTime: settings.strictBeijingTime,
             ambientPhase: ambientPhase, isPreview: isPreview, beat: beat,
-            handStyle: settings.handStyle, motion: motion
+            handStyle: settings.handStyle, motion: motion,
+            castSeed: castSeed, castAnchorMinute: castAnchorMinute,
+            castExcludedFirst: castExcludedFirst,
+            companionsEnabled: settings.companionsEnabled,
+            manualRelay: activeManualRelay(at: now),
+            keeperTap: activeKeeperTap(at: now)
         )
     }
 

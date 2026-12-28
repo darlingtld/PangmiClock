@@ -50,6 +50,7 @@ struct SettingsView: View {
                         }
                     }
                     Toggle("Always Dark", isOn: $model.settings.alwaysDark)
+                    Toggle(companionsLabel(model.settings.language), isOn: $model.settings.companionsEnabled)
                 }
                 Section {
                     Picker("Keep screen on", selection: $model.settings.keepAwake) {
@@ -80,6 +81,14 @@ struct SettingsView: View {
             }
             .navigationTitle("Settings")
             .toolbar { Button("Done") { dismiss() } }
+        }
+    }
+
+    private func companionsLabel(_ language: DialLanguage) -> String {
+        switch language {
+        case .english: "Dial Companions"
+        case .simplifiedChinese: "表盘旅伴"
+        case .traditionalChinese: "錶盤旅伴"
         }
     }
 }

@@ -63,3 +63,19 @@ _Avoid_: Outer track, tick ring, hour border
 **Almanac Scrub**:
 Day-step offline Time-Scrubbing across +/- 1 year to preview future or past solar/lunar positions, twilight, and Chinese lunisolar dates with weather hints faded back to neutral horological finish.
 _Avoid_: Date picker preview, calendar jump
+
+**Dial Companions**:
+The miniature living creatures and poetic forces that animate the hands on the full-screen Dial, encompassing Second-Hand Actors, Rim Cameos, and minute-hand visitors.
+_Avoid_: Mascot, pet, sticker, cartoon overlay
+
+**Second-Hand Actor**:
+The active creature, miniature vehicle, or natural force currently driving, riding, or orchestrating the sweep of the Weather Second Hand during a rotation.
+_Avoid_: Second-hand skin, runner sprite, animation theme
+
+**Rim Cameo**:
+An occasional mid-minute micro-event that enters near the inner rim or along the sweep path to interact with the active Second-Hand Actor before exiting, such as the stalking cat.
+_Avoid_: Pop-up event, random effect, Easter egg banner
+
+**Keeper Vignette**:
+A brief, context-aware idle routine or micro-prop scene performed by the Temperature Keeper on the hour hand — such as sitting to swing his legs, sipping a warm cup in the cold, peering through a tiny spyglass, or nodding off late at night — that gives the automaton living personality while preserving instant temperature legibility.
+_Avoid_: Idle emote, sticker animation, pet action

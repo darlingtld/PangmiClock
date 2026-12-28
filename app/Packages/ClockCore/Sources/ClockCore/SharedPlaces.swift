@@ -27,20 +27,22 @@ public enum SharedPlaces {
         public var lichunYearBoundary: Bool
         public var keepAwake: KeepAwake
         public var handStyle: HandStyle
+        public var companionsEnabled: Bool
 
         public init(language: DialLanguage = .preferred(), alwaysDark: Bool = false, strictBeijingTime: Bool = false,
                     lichunYearBoundary: Bool = false, keepAwake: KeepAwake = .whileCharging,
-                    handStyle: HandStyle = .observatory) {
+                    handStyle: HandStyle = .observatory, companionsEnabled: Bool = true) {
             self.language = language
             self.alwaysDark = alwaysDark
             self.strictBeijingTime = strictBeijingTime
             self.lichunYearBoundary = lichunYearBoundary
             self.keepAwake = keepAwake
             self.handStyle = handStyle
+            self.companionsEnabled = companionsEnabled
         }
 
         enum CodingKeys: String, CodingKey {
-            case language, alwaysDark, strictBeijingTime, lichunYearBoundary, keepAwake, handStyle
+            case language, alwaysDark, strictBeijingTime, lichunYearBoundary, keepAwake, handStyle, companionsEnabled
             /// Earlier builds stored a Bool; read once to migrate, never written.
             case keepAwakeWhileCharging
         }
@@ -53,6 +55,7 @@ public enum SharedPlaces {
             try c.encode(lichunYearBoundary, forKey: .lichunYearBoundary)
             try c.encode(keepAwake, forKey: .keepAwake)
             try c.encode(handStyle, forKey: .handStyle)
+            try c.encode(companionsEnabled, forKey: .companionsEnabled)
         }
 
         /// Missing keys fall back to defaults, so settings saved by older builds still load.
@@ -71,6 +74,7 @@ public enum SharedPlaces {
                 keepAwake = d.keepAwake
             }
             handStyle = try c.decodeIfPresent(HandStyle.self, forKey: .handStyle) ?? d.handStyle
+            companionsEnabled = try c.decodeIfPresent(Bool.self, forKey: .companionsEnabled) ?? d.companionsEnabled
         }
 
         public var zodiacBoundary: ZodiacYearBoundary { lichunYearBoundary ? .lichun : .lunarNewYear }

@@ -164,7 +164,7 @@ public enum EphemerisEngine {
     }
 
     /// Apparent solar ecliptic longitude in degrees at `date`.
-    static func sunLongitude(at date: Date) -> Double {
+    public static func sunLongitude(at date: Date) -> Double {
         Astronomy_SunPosition(astroTime(date)).elon
     }
 }

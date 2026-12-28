@@ -36,17 +36,30 @@ struct KeeperRenderer {
     }
 
     func draw(in ctx: inout GraphicsContext, standingOn anchor: CGPoint) {
+        // Angle-adaptive seated drop: deeper on horizontal 3h/9h hands, slightly tucked on vertical 12h/6h hands
+        // so swinging legs never collide with the fixed temperature label below the hand tip.
+        let sit = mono ? 0 : pose.sit
+        let handSin = abs(sin(pose.hourDeg * .pi / 180))
+        let seatDrop = outfit == .snowman ? 0.08 * sit : (0.14 + 0.06 * handSin) * sit
+
         var c = ctx
-        // Upright under gravity at every hour; feet on the hand tip. Leans pivot about the feet.
+        // Upright under gravity at every hour; feet/seat on the hand tip. Leans pivot about the anchor.
         c.translateBy(x: anchor.x, y: anchor.y)
         c.rotate(by: .radians(pose.lean))
-        c.translateBy(x: size * pose.shiver, y: size * (pose.bob - (simplified ? 0.10 : 0.55)))
+        c.translateBy(x: size * pose.shiver, y: size * (pose.bob + seatDrop - (simplified ? 0.10 : 0.55)))
+        if !mono && (sit > 0.01 || pose.stretch > 0.01) {
+            let sx = 1 + (outfit == .snowman ? 0.14 * sit : 0) - 0.04 * pose.stretch
+            let sy = 1 - (outfit == .snowman ? 0.13 * sit : 0) + 0.06 * pose.stretch
+            c.scaleBy(x: sx, y: sy)
+        }
         let pen = Pen(ctx: c, s: size, mono: mono,
                       tint: outfit == .offline ? 0 : desaturation, dark: theme.isDark)
 
         if !simplified {
-            // The shadow stays on the hand while he hops.
-            pen.fill(Path(ellipseIn: pen.rect(-0.40, 0.44 - pose.bob, 0.80, 0.28)), mono ? .clear : theme.shadow, outline: false)
+            // Contact shadow stays anchored on the hand while he hops or sits.
+            let shadowW = 0.80 + 0.16 * sit
+            pen.fill(Path(ellipseIn: pen.rect(-shadowW / 2, 0.44 - pose.bob - seatDrop * 0.8, shadowW, 0.28)),
+                     mono ? .clear : theme.shadow, outline: false)
             if outfit != .snowman { feet(pen) }
         }
         switch outfit {
@@ -55,7 +68,16 @@ struct KeeperRenderer {
         case .parka, .bundled, .content, .summer, .offline: keeper(pen)
         }
         if prop != .none { drawProp(pen) }
-        if showLabel && !simplified { label(pen) }
+        drawVignetteProps(pen)
+
+        // Air-temperature label stays strictly fixed below the hand anchor so seated legs & hops never jitter it.
+        if showLabel && !simplified {
+            var lc = ctx
+            lc.translateBy(x: anchor.x, y: anchor.y - size * 0.55)
+            let labelPen = Pen(ctx: lc, s: size, mono: mono,
+                               tint: outfit == .offline ? 0 : desaturation, dark: theme.isDark)
+            label(labelPen)
+        }
     }
 
     // MARK: Outfits
@@ -67,38 +89,54 @@ struct KeeperRenderer {
         let twig = Color(hex: theme.isDark ? 0x8A6B4E : 0x6B4E35)
         if !simplified {
             p.ball(center: (0, 0.24), radius: 0.34, light: snow, dark: shade, edge: edge)
-            p.line([(-0.30, 0.12), (-0.50, 0.42)], twig, 0.035)
+            // Left twig arm responds to pose.leftArm (stretch, dance, rainPlay, tapBounce).
+            let la = 115 * .pi / 180 + pose.leftArm * 0.72
+            let lEnd = (-0.30 + 0.38 * cos(la), 0.12 + 0.38 * sin(la))
+            p.line([(-0.30, 0.12), lEnd], twig, 0.035)
             if !prop.holdsUmbrella {
-                // Twig arm swings from hanging down (65° below level) up over his head to wave.
-                let a = (65 - 115 * pose.wave) * .pi / 180 + pose.waveSwing
+                // Right twig arm responds to pose.rightArm and legacy pose.wave.
+                let lift = max(pose.wave, min(1, abs(pose.rightArm) / 2.0))
+                let a = (65 - 115 * lift) * .pi / 180 + pose.waveSwing + pose.rightArm * 0.2
                 let end = (0.30 + 0.38 * cos(a), 0.12 + 0.38 * sin(a))
                 p.line([(0.30, 0.12), end], twig, 0.035)
-                if pose.wave > 0.3 {
-                    // Little twig fingers.
+                if lift > 0.3 {
                     p.line([end, (end.0 + 0.08 * cos(a - 0.6), end.1 + 0.08 * sin(a - 0.6))], twig, 0.025)
                     p.line([end, (end.0 + 0.08 * cos(a + 0.6), end.1 + 0.08 * sin(a + 0.6))], twig, 0.025)
                 }
             }
         }
-        p.ball(center: (0, -0.22), radius: 0.24, light: snow, dark: shade, edge: edge)
-        p.fill(p.poly([(0, -0.24), (0.22, -0.18), (0.01, -0.15)]), Color(hex: 0xD97A2B))
-        if prop.isStartled {
-            wideEyes(p, y: -0.29, dx: 0.09)
-            p.fill(p.circle(0, -0.15, 0.04), Color(hex: 0x141820))
+        var head = p
+        head.ctx.translateBy(x: pose.glanceX * 0.03 * size, y: (-0.22 + pose.headNod * 0.05) * size)
+        head.ctx.rotate(by: .radians(pose.headTilt))
+        head.ctx.translateBy(x: 0, y: 0.22 * size)
+        head.ball(center: (0, -0.22), radius: 0.24, light: snow, dark: shade, edge: edge)
+        head.fill(head.poly([(0, -0.24), (0.22, -0.18), (0.01, -0.15)]), Color(hex: 0xD97A2B))
+        let startled = prop.isStartled || pose.flinch > 0.2 || pose.tapBounce > 0.25
+        let drowsy = pose.vignette == .doze && pose.envelope > 0.25
+        if startled {
+            wideEyes(head, y: -0.29, dx: 0.09)
+            head.fill(head.circle(0, -0.15, 0.04), Color(hex: 0x141820))
         } else {
-            if pose.blink {
-                p.stroke(p.line((-0.12, -0.29), (-0.06, -0.29)), Color(hex: 0x141820), 0.02)
-                p.stroke(p.line((0.06, -0.29), (0.12, -0.29)), Color(hex: 0x141820), 0.02)
+            if pose.blink || drowsy {
+                head.stroke(head.line((-0.12, -0.29), (-0.06, -0.29)), Color(hex: 0x141820), 0.02)
+                head.stroke(head.line((0.06, -0.29), (0.12, -0.29)), Color(hex: 0x141820), 0.02)
             } else {
-                p.fill(p.circle(-0.09, -0.29, 0.025), Color(hex: 0x141820))
-                p.fill(p.circle(0.09, -0.29, 0.025), Color(hex: 0x141820))
+                head.fill(head.circle(-0.09 + pose.glanceX * 0.02, -0.29, 0.025), Color(hex: 0x141820))
+                head.fill(head.circle(0.09 + pose.glanceX * 0.02, -0.29, 0.025), Color(hex: 0x141820))
             }
-            p.stroke(p.arc(0, -0.17, 0.09, 0.15 * .pi, 0.85 * .pi), Color(hex: 0x141820), 0.022)
+            head.stroke(head.arc(0, -0.17, 0.09, 0.15 * .pi, 0.85 * .pi), Color(hex: 0x141820), 0.022)
         }
+        // Top hat slides slightly over one eye when dozing and lifts joyfully on :00 Hat Tip.
+        var hatPen = head
+        let hatDrop = drowsy ? 0.07 * pose.envelope : (pose.vignette == .hatTip ? -0.12 * pose.envelope : 0)
+        let hatRot = pose.hatTilt + (drowsy ? 0.22 * pose.envelope : 0)
+        hatPen.ctx.translateBy(x: 0, y: (-0.44 + hatDrop) * size)
+        hatPen.ctx.rotate(by: .radians(hatRot))
+        hatPen.ctx.translateBy(x: 0, y: 0.44 * size)
         let hat = Color(hex: theme.isDark ? 0x10141D : 0x1B212C)
-        p.fill(Path(p.rect(-0.17, -0.46, 0.34, 0.06)), hat)
-        p.fill(Path(p.rect(-0.12, -0.70, 0.24, 0.25)), hat)
-        p.fill(Path(p.rect(-0.12, -0.50, 0.24, 0.05)), DialTheme.vermilion)
+        hatPen.fill(Path(hatPen.rect(-0.17, -0.46, 0.34, 0.06)), hat)
+        hatPen.fill(Path(hatPen.rect(-0.12, -0.70, 0.24, 0.25)), hat)
+        hatPen.fill(Path(hatPen.rect(-0.12, -0.50, 0.24, 0.05)), DialTheme.vermilion)
         if !simplified {
             p.fill(Path(p.rect(-0.17, -0.05, 0.34, 0.09)), DialTheme.cobalt)
             p.fill(Path(p.rect(0.10, -0.03, 0.09, 0.28)), DialTheme.cobalt)
@@ -110,10 +148,13 @@ struct KeeperRenderer {
         if !simplified {
             p.fill(p.poly([(-0.22, 0.10), (-0.18, 0.52), (0.18, 0.52), (0.22, 0.10)]), Color(hex: 0xF2F0E4),
                    edge: Color(hex: theme.isDark ? 0xC9CCB9 : 0xB8BBA8))
-            // Left hand wipes the brow.
-            p.stroke(p.quad((-0.22, 0.14), (-0.42, -0.05), (-0.20, -0.30)), skin, 0.08)
+            // Left hand wipes the brow (or stretches up during Stretch).
+            let lLift = min(1, max(0, pose.leftArm / 2.2))
+            p.stroke(p.quad((-0.22, 0.14), (-0.42, -0.05 - 0.18 * lLift), (-0.20 - 0.12 * lLift, -0.30 - 0.22 * lLift)), skin, 0.08)
             p.stroke(p.line((0.22, 0.14), (0.40, -0.02)), skin, 0.08)
-            if !prop.holdsUmbrella { fan(p) }
+            // Folding fan tucks away cleanly while enjoying a popsicle (spec §2.4).
+            let hideFan = pose.vignette == .popsicle && pose.envelope > 0.2
+            if !prop.holdsUmbrella && !hideFan { fan(p) }
         }
         p.ball(center: (0, -0.16), radius: 0.25, light: Color(hex: 0xF6D9B4), dark: skin,
                edge: Color(hex: theme.isDark ? 0xC79B76 : 0xB98A66))
@@ -209,11 +250,19 @@ struct KeeperRenderer {
                     }
                 }
             }
-            arm((-shoulderX, 0.16), (-shoulderX - 0.21, 0.28), (-0.30, 0.56))
+            // Left arm responds dynamically to stretch, dance, peer, warmCup, rainPlay, and tapBounce.
+            if abs(pose.leftArm) > 0.05 {
+                let la = (110 + pose.leftArm * 55) * .pi / 180
+                let end = (-shoulderX + 0.38 * cos(la), 0.16 + 0.38 * sin(la))
+                arm((-shoulderX, 0.16), (-shoulderX + 0.22 * cos(la - 0.3), 0.16 + 0.22 * sin(la - 0.3)), end)
+                if sleeve == nil { p.fill(p.circle(end.0, end.1, 0.055), skin, outline: false) }
+            } else {
+                arm((-shoulderX, 0.16), (-shoulderX - 0.21, 0.28), (-0.30, 0.56))
+            }
             if !prop.holdsUmbrella {
-                if pose.wave > 0.05 {
-                    // Right arm raised, hand waving above his shoulder.
-                    let a = (70 - 135 * pose.wave) * .pi / 180 + pose.waveSwing
+                let rRaise = max(pose.wave, min(1, abs(pose.rightArm) / 2.0))
+                if rRaise > 0.05 {
+                    let a = (70 - 135 * rRaise) * .pi / 180 + pose.waveSwing + (pose.rightArm > 0 ? 0.45 : 0)
                     let end = (shoulderX + 0.40 * cos(a), 0.16 + 0.40 * sin(a))
                     arm((shoulderX, 0.16), (shoulderX + 0.24 * cos(a + 0.35), 0.16 + 0.24 * sin(a + 0.35)), end)
                     if sleeve == nil { p.fill(p.circle(end.0, end.1, 0.055), skin, outline: false) }
@@ -222,20 +271,39 @@ struct KeeperRenderer {
                 }
             }
         }
-        p.ball(center: (0, -0.16), radius: 0.25, light: Color(hex: 0xF2D6B8), dark: skin,
-               edge: Color(hex: theme.isDark ? 0xC79B76 : 0xB98A66))
-        if prop.isStartled {
-            wideEyes(p, y: -0.20, dx: 0.10)
-            p.fill(p.circle(0, -0.08, 0.04), Color(hex: 0x8A3B28))
+        var head = p
+        head.ctx.translateBy(x: pose.glanceX * 0.03 * size, y: (-0.16 + pose.headNod * 0.06) * size)
+        head.ctx.rotate(by: .radians(pose.headTilt))
+        head.ctx.translateBy(x: 0, y: 0.16 * size)
+        head.ball(center: (0, -0.16), radius: 0.25, light: Color(hex: 0xF2D6B8), dark: skin,
+                  edge: Color(hex: theme.isDark ? 0xC79B76 : 0xB98A66))
+        let startled = prop.isStartled || pose.flinch > 0.2 || pose.tapBounce > 0.25
+        let drowsy = pose.vignette == .doze && pose.envelope > 0.25
+        let yawning = pose.vignette == .stretch && pose.envelope > 0.35
+        if startled {
+            wideEyes(head, y: -0.20, dx: 0.10)
+            head.fill(head.circle(0, -0.08, 0.04), Color(hex: 0x8A3B28))
         } else {
             let ink = Color(hex: 0x141820)
-            p.stroke(p.arc(-0.10, -0.20, 0.05, 1.1 * .pi, 1.9 * .pi), ink, 0.026)
-            p.stroke(p.arc(0.10, -0.20, 0.05, 1.1 * .pi, 1.9 * .pi), ink, 0.026)
-            if parka {
-                // Teeth-gritting frown instead of a smile.
-                p.stroke(p.arc(0, -0.03, 0.06, 1.15 * .pi, 1.85 * .pi), ink, 0.026)
+            let gx = pose.glanceX * 0.025
+            if drowsy {
+                // Sleepy downward-curved eyelids.
+                head.stroke(head.arc(-0.10 + gx, -0.20, 0.048, 0.1 * .pi, 0.9 * .pi), ink, 0.026)
+                head.stroke(head.arc(0.10 + gx, -0.20, 0.048, 0.1 * .pi, 0.9 * .pi), ink, 0.026)
+            } else if pose.blink {
+                head.stroke(head.line((-0.14 + gx, -0.20), (-0.06 + gx, -0.20)), ink, 0.024)
+                head.stroke(head.line((0.06 + gx, -0.20), (0.14 + gx, -0.20)), ink, 0.024)
             } else {
-                p.stroke(p.arc(0, -0.12, 0.07, 0.15 * .pi, 0.85 * .pi), ink, 0.026)
+                head.stroke(head.arc(-0.10 + gx, -0.20, 0.05, 1.1 * .pi, 1.9 * .pi), ink, 0.026)
+                head.stroke(head.arc(0.10 + gx, -0.20, 0.05, 1.1 * .pi, 1.9 * .pi), ink, 0.026)
+            }
+            if yawning {
+                head.fill(Path(ellipseIn: head.rect(-0.045, -0.11, 0.09, 0.10)), Color(hex: 0x8A3B28))
+            } else if parka && pose.vignette != .warmCup && pose.vignette != .sitSwing {
+                // Teeth-gritting frown instead of a smile when shivering cold (warms into a smile while sipping cocoa or relaxing).
+                head.stroke(head.arc(0, -0.03, 0.06, 1.15 * .pi, 1.85 * .pi), ink, 0.026)
+            } else {
+                head.stroke(head.arc(0, -0.12, 0.07, 0.15 * .pi, 0.85 * .pi), ink, 0.026)
             }
         }
         if cold && !mono {
@@ -248,38 +316,43 @@ struct KeeperRenderer {
             // A bead of sweat on his temple.
             p.fill(drop(p, 0.20, -0.26), Color(hex: 0x7EC3F0))
         }
+        var hat = head
+        let tipLift = pose.vignette == .hatTip ? -0.10 * pose.envelope : 0
+        hat.ctx.translateBy(x: 0, y: (-0.36 + tipLift) * size)
+        hat.ctx.rotate(by: .radians(pose.hatTilt))
+        hat.ctx.translateBy(x: 0, y: 0.36 * size)
         if parka {
             // Trapper hat: fur brim and ear flaps.
             let fur = Color(hex: 0xE8DCC6)
-            p.fill(p.arc(0, -0.33, 0.25, .pi, 2 * .pi, close: true), Color(hex: 0x6B4A33))
-            for x in [-0.23, 0.23] { p.fill(Path(ellipseIn: p.rect(x - 0.07, -0.34, 0.14, 0.24)), fur) }
-            p.fill(Path(roundedRect: p.rect(-0.27, -0.40, 0.54, 0.09), cornerSize: CGSize(width: size * 0.04, height: size * 0.04)), fur)
+            hat.fill(hat.arc(0, -0.33, 0.25, .pi, 2 * .pi, close: true), Color(hex: 0x6B4A33))
+            for x in [-0.23, 0.23] { hat.fill(Path(ellipseIn: hat.rect(x - 0.07, -0.34, 0.14, 0.24)), fur) }
+            hat.fill(Path(roundedRect: hat.rect(-0.27, -0.40, 0.54, 0.09), cornerSize: CGSize(width: size * 0.04, height: size * 0.04)), fur)
             // Breath fogging in the air.
             if !mono && !simplified {
-                let puff = 0.5 + 0.5 * sin(pose.bob * 120)
+                let puff = 0.5 + 0.5 * sin(pose.t * 2.4)
                 for (i, r) in [0.04, 0.055, 0.07].enumerated() {
-                    p.fill(p.circle(-0.30 - Double(i) * 0.09, -0.10 - Double(i) * 0.04, r * (0.8 + 0.3 * puff)),
-                           Color.white.opacity(0.55 - 0.13 * Double(i)), outline: false)
+                    head.fill(head.circle(-0.30 - Double(i) * 0.09, -0.10 - Double(i) * 0.04, r * (0.8 + 0.3 * puff)),
+                              Color.white.opacity(0.55 - 0.13 * Double(i)), outline: false)
                 }
             }
         } else if cold {
-            p.fill(p.arc(0, -0.34, 0.23, .pi, 2 * .pi, close: true), DialTheme.cobalt)
-            p.fill(Path(p.rect(-0.23, -0.36, 0.46, 0.07)), DialTheme.cobalt)
-            p.fill(p.circle(0, -0.60, 0.07), theme.isDark ? Color(hex: 0xDCEEFF) : .white)
+            hat.fill(hat.arc(0, -0.34, 0.23, .pi, 2 * .pi, close: true), DialTheme.cobalt)
+            hat.fill(Path(hat.rect(-0.23, -0.36, 0.46, 0.07)), DialTheme.cobalt)
+            hat.fill(hat.circle(0, -0.60, 0.07), theme.isDark ? Color(hex: 0xDCEEFF) : .white)
         } else if summer {
             // Sun cap with a long bill.
             let cap = Color(hex: 0xE8553E)
-            p.fill(p.arc(0, -0.36, 0.22, .pi, 2 * .pi, close: true), cap)
-            p.fill(Path(ellipseIn: p.rect(-0.02, -0.40, 0.36, 0.08)), cap)
+            hat.fill(hat.arc(0, -0.36, 0.22, .pi, 2 * .pi, close: true), cap)
+            hat.fill(Path(ellipseIn: hat.rect(-0.02, -0.40, 0.36, 0.08)), cap)
         } else {
             let cap = offline ? gray : Color(hex: 0xA8946A)
             var top = Path()
-            top.addArc(center: p.pt(0, -0.40), radius: size * 0.24, startAngle: .radians(.pi), endAngle: .radians(2 * .pi),
+            top.addArc(center: hat.pt(0, -0.40), radius: size * 0.24, startAngle: .radians(.pi), endAngle: .radians(2 * .pi),
                        clockwise: false, transform: CGAffineTransform(translationX: 0, y: -0.40 * size)
                            .scaledBy(x: 1, y: 0.11 / 0.24).translatedBy(x: 0, y: 0.40 * size))
             top.closeSubpath()
-            p.fill(top, cap)
-            p.fill(Path(p.rect(-0.24, -0.42, 0.48, 0.05)), cap)
+            hat.fill(top, cap)
+            hat.fill(Path(hat.rect(-0.24, -0.42, 0.48, 0.05)), cap)
         }
     }
 
@@ -416,9 +489,20 @@ struct KeeperRenderer {
         }
     }
 
-    /// Two small shoes; the stepping foot lifts while the minute hand is knocked forward.
+    /// Two small shoes (standing/stepping) or alternating bent swinging legs when seated (`pose.sit > 0.15`).
     func feet(_ p: Pen) {
         let shoe = theme.isDark ? Color(hex: 0x2A2F3A) : Color(hex: 0x3A3F4A)
+        if !mono && pose.sit > 0.15 {
+            let pants = outfit == .summer ? Color(hex: 0xC78A52) : (outfit == .offline ? Color(hex: 0x5F6670) : Color(hex: 0x2C384B))
+            for (side, swing) in [(-1.0, pose.leftLegSwing), (1.0, pose.rightLegSwing)] {
+                let kneeX = side * 0.11 + swing * 0.08
+                let footX = kneeX + swing * 0.12
+                let footY = 0.58 - abs(swing) * 0.05
+                p.stroke(p.quad((side * 0.09, 0.40), (kneeX, 0.47), (footX, footY)), pants, 0.11)
+                p.fill(Path(ellipseIn: p.rect(footX - 0.07, footY - 0.02, 0.14, 0.075)), shoe)
+            }
+            return
+        }
         for (i, x) in [-0.09, 0.09].enumerated() {
             let lifted = pose.liftedFoot == i
             p.fill(Path(ellipseIn: p.rect(x - 0.075 + (lifted ? 0.04 : 0), 0.52 - (lifted ? 0.08 : 0), 0.15, 0.07)), shoe)

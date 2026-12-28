@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE 024 · Second-Hand Actors &amp; Rim Cameos</title>
+<!--
+  PROTOTYPE (ticket 024), throwaway. Never ship.
+  Question: what should the Second-Hand Actors and Rim Cameos look like on the Observatory Dial?
+  Three rendering treatments of the same cast, switchable via ?variant=A|B|C:
+    A  Illustrated   full-color vector figures with a light rim stroke on dark plates
+    B  Engraved      monoline engraving in dial ink, one accent color per figure
+    C  Lume          flat single-tone silhouettes: blued steel by day, BGW9 lume by night
+  Cast, weights, timeline, and caps follow tickets 020-023. Open index.html directly; no build.
+-->
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0B0D11; color: #D9DEE6; font: 12px/1.45 -apple-system, "PingFang SC", sans-serif; padding: 16px 16px 72px; }
+  #layout { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; align-items: flex-start; }
+  #stage { display: flex; align-items: center; justify-content: center; min-width: 380px; min-height: 380px; }
+  canvas#dial { display: block; border-radius: 50%; box-shadow: 0 24px 80px rgba(0,0,0,.7); cursor: pointer; }
+  #panel { width: 360px; background: rgba(22,25,32,.92); border: 1px solid rgba(255,255,255,.09); border-radius: 14px; padding: 12px 14px; display: grid; gap: 7px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row label { width: 64px; color: #8E97A6; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; flex: none; }
+  .row select, .row input[type=range] { flex: 1; min-width: 0; }
+  :root { color-scheme: dark; }
+  select { background: #14171E; color: #E6EAF0; border: 1px solid #2A303B; border-radius: 6px; padding: 4px 6px; font-size: 12px; -webkit-appearance: none; appearance: none; }
+  input[type=range] { accent-color: #C84B31; }
+  .val { width: 58px; text-align: right; font-variant-numeric: tabular-nums; color: #EDF1F7; }
+  .seg { display: inline-flex; border: 1px solid #2A303B; border-radius: 7px; overflow: hidden; }
+  .seg button { background: #14171E; color: #AEB7C4; border: 0; padding: 4px 10px; font-size: 11.5px; cursor: pointer; }
+  .seg button.on { background: #C84B31; color: #fff; }
+  .btn { background: #232834; color: #E6EAF0; border: 1px solid #3A4150; border-radius: 7px; padding: 5px 10px; font-size: 11.5px; cursor: pointer; }
+  #state { white-space: pre-wrap; font: 11px/1.5 ui-monospace, Menlo, monospace; color: #B9C2CF; background: #101319; border-radius: 8px; padding: 8px 10px; min-height: 230px; }
+  #state .warn { color: #FF8A6B; }
+  #switcher { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+    background: #F4EFE6; color: #111; border-radius: 999px; padding: 6px 10px; box-shadow: 0 8px 30px rgba(0,0,0,.6); font-weight: 600; z-index: 9; }
+  #switcher button { border: 0; background: #111; color: #F4EFE6; width: 28px; height: 28px; border-radius: 50%; font-size: 16px; cursor: pointer; }
+  #vlabel { min-width: 190px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="layout">
+  <div id="stage"><canvas id="dial"></canvas></div>
+  <aside id="panel">
+    <div class="row"><label>Dial</label>
+      <span class="seg" id="size"><button data-v="compact" class="on">iPhone R=170</button><button data-v="large">iPad R=380</button></span></div>
+    <div class="row"><label>Actor</label><select id="actor"></select></div>
+    <div class="row"><label>Cameo</label><select id="cameo"></select></div>
+    <div class="row"><label>Sun alt</label><input id="alt" type="range" min="-20" max="60" step="0.5" value="35"><span class="val" id="altV"></span></div>
+    <div class="row"><label>Side</label><span class="seg" id="rising"><button data-v="1">Dawn</button><button data-v="0" class="on">Dusk</button></span></div>
+    <div class="row"><label>Weather</label><select id="wx">
+      <option value="clear">Clear 晴</option><option value="partlyCloudy">Partly cloudy 多云</option><option value="overcast">Overcast 阴</option>
+      <option value="mist">Mist 雾</option><option value="rain">Rain 雨</option><option value="snow">Snow 雪</option>
+      <option value="storm">Storm 雷暴</option><option value="offline">Offline 无天气</option></select></div>
+    <div class="row"><label>Wind</label><input id="wind" type="range" min="0" max="60" step="1" value="8"><span class="val" id="windV"></span></div>
+    <div class="row"><label>Moon</label><input id="moon" type="range" min="0" max="1" step="0.01" value="0.4"><span class="val" id="moonV"></span></div>
+    <div class="row"><label>Season</label><select id="season">
+      <option value="spring">Spring 立春-谷雨</option><option value="summer">Summer 立夏-处暑</option>
+      <option value="autumn">Autumn 白露-立冬</option><option value="winter" selected>Winter 小雪-大寒</option></select></div>
+    <div class="row"><label>Festival</label><select id="fest">
+      <option value="">None</option><option value="newyear">春节 Lunar New Year</option><option value="lantern">元宵 Lantern</option>
+      <option value="midautumn">中秋 Mid-Autumn</option><option value="solstice">冬至 Winter Solstice</option></select></div>
+    <div class="row"><label>Hands</label><select id="style">
+      <option value="observatory">Observatory</option><option value="oilPainting">Oil Painting</option><option value="bauhaus">Bauhaus</option>
+      <option value="inkBrush">Ink Brush</option><option value="artDeco">Art Deco</option></select></div>
+    <div class="row"><label>Time</label><input id="hm" type="range" min="0" max="719" step="1" value="130"><span class="val" id="hmV"></span></div>
+    <div class="row"><label>Speed</label><span class="seg" id="speed"><button data-v="1" class="on">1×</button><button data-v="3">3×</button><button data-v="10">10×</button></span>
+      <label style="width:auto;margin-left:8px"><input id="guides" type="checkbox" checked> guides</label></div>
+    <div class="row"><button class="btn" id="reroll">Double-tap re-roll</button><button class="btn" id="wake">Cold launch (new seed)</button></div>
+    <div id="state"></div>
+  </aside>
+</div>
+<div id="switcher"><button id="prev" aria-label="Previous variant">‹</button><span id="vlabel"></span><button id="next" aria-label="Next variant">›</button></div>
+<script src="dial.js"></script>
+<script src="actors.js"></script>
+<script src="cameos.js"></script>
+<script src="engine.js"></script>
+</body>
+</html>

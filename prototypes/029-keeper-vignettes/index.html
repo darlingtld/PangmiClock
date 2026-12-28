@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE 029 · Temperature Keeper Vignettes</title>
+<!--
+  PROTOTYPE (ticket 029), throwaway. Never ship.
+  Question: how expressive should Temperature Keeper postures & micro-props feel across all 6 outfits + offline,
+  all 12 hour-hand angles, day/twilight/night plates, and widget/StandBy surfaces?
+  Three structurally different animation/prop treatments, switchable via ?variant=A|B|C:
+    A  Expressive Automaton  clear seated leg-swing, warm micro-props with dual-polarity edge contrast
+    B  Horological Restraint tighter half-amplitude clockwork motion and subdued enamel props
+    C  Theatrical Vignette   exaggerated squash-and-stretch hops, oversized props, playful comic cues
+  Click directly on the Keeper to test direct tap reaction + vignette advance!
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #0B0D11; color: #D9DEE6; font: 12px/1.45 -apple-system, "PingFang SC", sans-serif; padding: 16px 16px 76px; }
+  #layout { display: flex; flex-wrap: wrap; gap: 18px; justify-content: center; align-items: flex-start; }
+  #stage { display: flex; flex-direction: column; align-items: center; gap: 10px; min-width: 380px; }
+  canvas#dial { display: block; border-radius: 50%; box-shadow: 0 24px 80px rgba(0,0,0,.72); cursor: pointer; }
+  .hint { color: #8E97A6; font-size: 11px; }
+  #panel { width: 372px; background: rgba(22,25,32,.92); border: 1px solid rgba(255,255,255,.09); border-radius: 14px; padding: 12px 14px; display: grid; gap: 7px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row label { width: 68px; color: #8E97A6; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; flex: none; }
+  .row select, .row input[type=range] { flex: 1; min-width: 0; }
+  select { background: #14171E; color: #E6EAF0; border: 1px solid #2A303B; border-radius: 6px; padding: 4px 6px; font-size: 12px; -webkit-appearance: none; appearance: none; }
+  input[type=range] { accent-color: #C84B31; }
+  .val { width: 58px; text-align: right; font-variant-numeric: tabular-nums; color: #EDF1F7; }
+  .seg { display: inline-flex; border: 1px solid #2A303B; border-radius: 7px; overflow: hidden; flex-wrap: wrap; }
+  .seg button { background: #14171E; color: #AEB7C4; border: 0; padding: 4px 8px; font-size: 11px; cursor: pointer; }
+  .seg button.on { background: #C84B31; color: #fff; }
+  .btn { background: #232834; color: #E6EAF0; border: 1px solid #3A4150; border-radius: 7px; padding: 5px 9px; font-size: 11.5px; cursor: pointer; }
+  #state { white-space: pre-wrap; font: 11px/1.5 ui-monospace, Menlo, monospace; color: #B9C2CF; background: #101319; border-radius: 8px; padding: 8px 10px; min-height: 215px; }
+  #state .ok { color: #8CD49B; }
+  #state .warn { color: #FF8A6B; }
+  #switcher { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+    background: #F4EFE6; color: #111; border-radius: 999px; padding: 6px 10px; box-shadow: 0 8px 30px rgba(0,0,0,.6); font-weight: 600; z-index: 9; }
+  #switcher button { border: 0; background: #111; color: #F4EFE6; width: 28px; height: 28px; border-radius: 50%; font-size: 16px; cursor: pointer; }
+  #vlabel { min-width: 220px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="layout">
+  <div id="stage">
+    <canvas id="dial"></canvas>
+    <div class="hint">Click the Keeper on the hour hand to poke him · Click empty dial to simulate chrome wake · ← / → switch variants</div>
+  </div>
+  <aside id="panel">
+    <div class="row"><label>Surface</label>
+      <span class="seg" id="surface">
+        <button data-v="iphone" class="on">iPhone</button>
+        <button data-v="ipad">iPad</button>
+        <button data-v="widget">Widget</button>
+        <button data-v="standby">StandBy</button>
+      </span></div>
+    <div class="row"><label>Outfit</label><select id="outfit">
+      <option value="snowman">Snowman 雪人 (&lt;0°)</option>
+      <option value="parka">Parka 羽绒服 (0–7°)</option>
+      <option value="bundled">Bundled 厚外套 (7–14°)</option>
+      <option value="content" selected>Content 休闲背心 (14–22°)</option>
+      <option value="summer">Summer 短袖短裤 (22–30°)</option>
+      <option value="melting">Melting 融化草帽 (&gt;30°)</option>
+      <option value="offline">Offline 离线灰背心</option>
+    </select></div>
+    <div class="row"><label>Prop</label><select id="prop">
+      <option value="none" selected>None 无</option>
+      <option value="umbrella">Umbrella 雨伞 (Rain)</option>
+      <option value="storm">Storm 反折雷暴伞</option>
+      <option value="snow">Snow Dusting 落雪</option>
+      <option value="sunglasses">Sunglasses 墨镜</option>
+    </select></div>
+    <div class="row"><label>Vignette</label><select id="vignette"></select></div>
+    <div class="row"><label>Sun alt</label><input id="alt" type="range" min="-20" max="60" step="0.5" value="35"><span class="val" id="altV"></span></div>
+    <div class="row"><label>Hour</label><input id="hm" type="range" min="0" max="719" step="5" value="180"><span class="val" id="hmV"></span></div>
+    <div class="row"><label>Presets</label>
+      <span class="seg" id="angles">
+        <button data-v="0">12:00</button><button data-v="180" class="on">03:00</button>
+        <button data-v="360">06:00</button><button data-v="540">09:00</button>
+      </span></div>
+    <div class="row"><label>Options</label>
+      <label style="width:auto"><input id="guides" type="checkbox" checked> 0.75u clearance</label>
+      <label style="width:auto;margin-left:10px"><input id="comp" type="checkbox" checked> Companions</label></div>
+    <div class="row">
+      <button class="btn" id="tapBtn">Tap Keeper</button>
+      <button class="btn" id="hourBtn">:00 Hat Tip</button>
+      <button class="btn" id="flashBtn">⚡ Flinch</button>
+      <button class="btn" id="wakeBtn">New seed</button>
+    </div>
+    <div id="state"></div>
+  </aside>
+</div>
+<div id="switcher"><button id="prev" aria-label="Previous variant">‹</button><span id="vlabel"></span><button id="next" aria-label="Next variant">›</button></div>
+<script src="../024-second-hand-actors/dial.js"></script>
+<script src="keeper.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

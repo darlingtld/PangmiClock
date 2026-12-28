@@ -5,11 +5,10 @@ import SwiftUI
 ///
 /// Widgets have no second hand, so the wind cloud that drives it never appears there; this
 /// layer carries wind on every surface, and reads in a still snapshot. Same threshold as the
-/// cloud: a storm, or 10 m wind of at least `SecondDriver.windThreshold`.
+/// cloud: a storm, or 10 m wind of at least `SecondHandCast.highWindThreshold`.
 extension DialRenderer {
     func drawGlassWind(_ ctx: inout GraphicsContext) {
-        guard !mono, frame.weather.freshness != .unavailable,
-              case .wind(let gust) = SecondDriver(weather: frame.weather) else { return }
+        guard !mono, let gust = SecondHandCast.windGust(for: frame.weather) else { return }
         let strength = (1 - frame.weather.desaturation) * (frame.alwaysDark ? 0.6 : 1)
         guard strength > 0.02 else { return }
 

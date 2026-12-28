@@ -24,6 +24,7 @@ struct TelemetryPanel: View, Equatable {
     let snapshot: WeatherSnapshot?
     let archive: WeatherSnapshot?
     let passActive: Bool
+    var activeActor: SecondHandActor? = nil
     var layout: Layout = .sheet
 
     struct Section: Identifiable {
@@ -39,11 +40,13 @@ struct TelemetryPanel: View, Equatable {
             if layout == .row {
                 VStack(spacing: 10) {
                     HStack(alignment: .top, spacing: 14) { ForEach(sections) { card($0) } }
+                    companionFootnote
                     attribution
                 }
             } else {
                 VStack(spacing: 14) {
                     ForEach(sections) { card($0) }
+                    companionFootnote
                     attribution
                 }
                 .padding(layout == .sheet ? 20 : 0)
@@ -89,6 +92,16 @@ struct TelemetryPanel: View, Equatable {
         .frame(maxWidth: .infinity, alignment: .topLeading)
         .background(RoundedRectangle(cornerRadius: 18, style: .continuous).fill(.white.opacity(0.05)))
         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(.white.opacity(0.08), lineWidth: 0.5))
+    }
+
+    @ViewBuilder private var companionFootnote: some View {
+        if let activeActor {
+            Text("\(T.onSecondHand.in(language))\(activeActor.name(language))")
+                .font(.caption)
+                .foregroundStyle(.white.opacity(0.45))
+                .multilineTextAlignment(.center)
+                .frame(maxWidth: .infinity)
+        }
     }
 
     @ViewBuilder private var attribution: some View {
@@ -230,7 +243,7 @@ struct TelemetryPanel: View, Equatable {
 private enum T {
     case weather, sunMoon, almanac, condition, temperature, feels, today, pressure, wind, uv, humidity
     case rainChance, updated, sunrise, sunset, civilDusk, moonrise, moonset, moon, lunarDate, year, pillars
-    case nextTerm, passPrompt, unavailable, derived, source, recorded, pastYears, dayRange
+    case nextTerm, passPrompt, unavailable, derived, source, recorded, pastYears, dayRange, onSecondHand
 
     func `in`(_ l: DialLanguage) -> String {
         let (en, hans, hant): (String, String, String) = switch self {
@@ -266,6 +279,7 @@ private enum T {
         case .dayRange: ("That day", "当日", "當日")
         case .derived: ("Pressure trend, daily range, and condition categories are derived from hourly data.",
                         "气压趋势、当日温差与天况分类由逐小时数据推算。", "氣壓趨勢、當日溫差與天況分類由逐小時資料推算。")
+        case .onSecondHand: ("On the second hand: ", "此刻推针：", "此刻推針：")
         }
         switch l {
         case .english: return en
