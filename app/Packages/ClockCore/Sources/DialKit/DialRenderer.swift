@@ -9,18 +9,26 @@ public struct DialRenderer {
     let R: CGFloat
     let C: CGPoint
 
+    /// Shared dial radius inside `size`. The full-screen app reserves ~10.5% margin around `0.985R`
+    /// so the dynamic outer halo (`0.985R..1.11R`) renders cleanly inside the Canvas without clipping.
+    public static func dialRadius(in size: CGSize, surface: DialSurface) -> CGFloat {
+        min(size.width, size.height) / 2 * (surface == .app ? 0.895 : 1.0)
+    }
+
     public init(frame: DialFrame, size: CGSize) {
         self.frame = frame
         theme = DialTheme(altitude: frame.sky.sunAltitude, rising: frame.sky.sunRising,
                           cooling: frame.weather.freshness == .unavailable ? 0 : DialTheme.cooling(for: frame.weather.category),
                           alwaysDark: frame.alwaysDark)
-        R = min(size.width, size.height) / 2
+        R = Self.dialRadius(in: size, surface: frame.surface)
         C = CGPoint(x: size.width / 2, y: size.height / 2)
     }
 
     var mono: Bool { frame.ink == .monochrome }
 
     public func draw(in ctx: inout GraphicsContext) {
+        // Variant A outer artistic halo lives in the pure-black surround (`0.985R..1.11R`), outside the dial clip.
+        drawOuterHalo(&ctx)
         let face = Path(ellipseIn: CGRect(x: C.x - R * 0.985, y: C.y - R * 0.985, width: R * 1.97, height: R * 1.97))
         ctx.clip(to: face)
         let printing = frame.surface == .widgetCompact ? nil : frame.printing.map { placePrinting($0, in: ctx) }
@@ -168,6 +176,7 @@ public struct DialRenderer {
                 startPoint: CGPoint(x: C.x - R, y: C.y - R), endPoint: CGPoint(x: C.x + R, y: C.y + R)),
                 style: FillStyle(eoFill: true))
         }
+        drawAstrolabeRehaut(&ctx)
         ctx.stroke(circle(C, R * DialLayout.rehautInner), with: .color(ink.opacity(0.18)), lineWidth: R * 0.003)
 
         drawForecastRing(&ctx)
@@ -357,7 +366,7 @@ public struct DialRenderer {
     }
 
     public static func keeperHitTarget(in size: CGSize, hourDeg: Double, surface: DialSurface) -> (center: CGPoint, radius: CGFloat) {
-        let R = min(size.width, size.height) * 0.49
+        let R = Self.dialRadius(in: size, surface: surface)
         let C = CGPoint(x: size.width / 2, y: size.height / 2)
         let compact = surface == .widgetCompact
         let large = surface == .widgetFull || R >= 330

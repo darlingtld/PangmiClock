@@ -374,4 +374,24 @@ struct CompanionTests {
             #expect(p.envelope == 0)
         }
     }
+
+    @Test("Artistic rim reserves outer halo margin on app surface while keeping widgets edge-to-edge")
+    func artisticRimGeometryAndBezelScrub() {
+        let box = CGSize(width: 400, height: 400)
+        let appR = DialRenderer.dialRadius(in: box, surface: .app)
+        let widgetR = DialRenderer.dialRadius(in: box, surface: .widgetFull)
+        #expect(appR * 1.11 <= 200.0)
+        #expect(widgetR == 200.0)
+
+        let hit = DialRenderer.keeperHitTarget(in: box, hourDeg: 0, surface: .app)
+        #expect(hit.radius >= 26)
+        #expect(abs(hit.center.x - 200) < 0.01)
+
+        var clamped = Self.frame(at: 10)
+        clamped = DialFrame(date: clamped.date, timeZone: clamped.timeZone, sky: clamped.sky,
+                            weather: clamped.weather, printing: nil, seconds: 10, surface: .app,
+                            bezelRotation: 45, scrubPulse: 2.5)
+        #expect(clamped.bezelRotation == 45)
+        #expect(clamped.scrubPulse == 1.0)
+    }
 }

@@ -58,13 +58,18 @@ public struct DialFrame: Sendable {
     public var manualRelay: SecondHandRelay?
     /// Active direct-tap reaction and vignette advance on the Temperature Keeper (spec §6.5).
     public var keeperTap: KeeperTapEvent?
+    /// Astrolabe bezel rotation in degrees driven by Time-Scrubbing drag (1 revolution = 12 hours).
+    public var bezelRotation: Double
+    /// 0...1 transient glow pulse while actively scrubbing the Rehaut bezel.
+    public var scrubPulse: Double
 
     public init(date: Date, timeZone: TimeZone, sky: SkyState, weather: WeatherFace, printing: DialPrinting?,
                 seconds: Double, surface: DialSurface, ink: DialInk = .fullColor, alwaysDark: Bool = false,
                 ambientPhase: Double = 0, isPreview: Bool = false, handStyle: HandStyle = .observatory,
                 motion: DialMotion = .snapshot, castSeed: UInt64 = 0, castAnchorMinute: Int? = nil,
                 castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
-                manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil) {
+                manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil,
+                bezelRotation: Double = 0, scrubPulse: Double = 0) {
         self.date = date
         self.timeZone = timeZone
         self.sky = sky
@@ -84,6 +89,8 @@ public struct DialFrame: Sendable {
         self.companionsEnabled = companionsEnabled
         self.manualRelay = manualRelay
         self.keeperTap = keeperTap
+        self.bezelRotation = bezelRotation
+        self.scrubPulse = min(1, max(0, scrubPulse))
     }
 
     /// Builds a frame from raw inputs; the one place sky, weather, and calendar meet.
@@ -98,7 +105,8 @@ public struct DialFrame: Sendable {
                             handStyle: HandStyle = .observatory, motion: DialMotion = .snapshot,
                             castSeed: UInt64 = 0, castAnchorMinute: Int? = nil,
                             castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
-                            manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil) -> DialFrame {
+                            manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil,
+                            bezelRotation: Double = 0, scrubPulse: Double = 0) -> DialFrame {
         let rawSeconds = Double(Calendar.current.component(.second, from: date))
             + date.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
         return DialFrame(
@@ -121,7 +129,9 @@ public struct DialFrame: Sendable {
             castExcludedFirst: castExcludedFirst,
             companionsEnabled: companionsEnabled,
             manualRelay: manualRelay,
-            keeperTap: keeperTap
+            keeperTap: keeperTap,
+            bezelRotation: bezelRotation,
+            scrubPulse: scrubPulse
         )
     }
 

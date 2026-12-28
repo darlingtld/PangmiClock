@@ -198,7 +198,9 @@ final class ClockModel {
             castExcludedFirst: castExcludedFirst,
             companionsEnabled: settings.companionsEnabled,
             manualRelay: activeManualRelay(at: now),
-            keeperTap: activeKeeperTap(at: now)
+            keeperTap: activeKeeperTap(at: now),
+            bezelRotation: (scrubOffset / (12 * 3600)) * 360,
+            scrubPulse: max(0, 1 - now.timeIntervalSince(lastScrubTouch) / 0.65)
         )
     }
 

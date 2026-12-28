@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE 031 · Artistic &amp; Dynamic Dial Rim</title>
+<!--
+  PROTOTYPE (031), throwaway. Never ship.
+  Question: how can the ring around the PangmiClock dial (Rehaut 0.928R..0.985R + pure-black outer halo 0.985R..1.10R)
+  become genuinely artistic and alive while keeping the inner dial crisp and uncluttered?
+  Three structurally different artistic rims, switchable via ?variant=A|B|C:
+    A  Astrolabe & Style-Matched Halo   solar-locked corona/aurora + engraved astrolabe bevel + 5 HandStyle modes
+    B  Living 24-Solar-Term Wreath      seasonal botanical/frost rim with wind wave physics + second-hand wake shimmer
+    C  Kinetic Guilloché & Orrery       engine-turned metallic bezel with tilt sheen + outer brass orbital jewels
+  Drag around the outer rim to feel interactive bezel scrubbing; move cursor over the dial to test metallic tilt sheen!
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { background: #000000; color: #D9DEE6; font: 12px/1.45 -apple-system, "PingFang SC", sans-serif; padding: 14px 16px 76px; }
+  #layout { display: flex; flex-wrap: wrap; gap: 20px; justify-content: center; align-items: flex-start; }
+  #stage { display: flex; flex-direction: column; align-items: center; gap: 8px; }
+  canvas#dial { display: block; cursor: grab; touch-action: none; }
+  canvas#dial:active { cursor: grabbing; }
+  .hint { color: #7C8696; font-size: 11px; text-align: center; }
+  #panel { width: 356px; background: rgba(18,21,28,.92); border: 1px solid rgba(255,255,255,.10); border-radius: 14px; padding: 12px 14px; display: grid; gap: 7px; }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row label { width: 66px; color: #8E97A6; font-size: 10.5px; text-transform: uppercase; letter-spacing: .05em; flex: none; }
+  .row select, .row input[type=range] { flex: 1; min-width: 0; }
+  select { background: #12151C; color: #E6EAF0; border: 1px solid #2A303B; border-radius: 6px; padding: 4px 6px; font-size: 12px; -webkit-appearance: none; appearance: none; }
+  input[type=range] { accent-color: #C4A15A; }
+  .val { width: 58px; text-align: right; font-variant-numeric: tabular-nums; color: #EDF1F7; }
+  .seg { display: inline-flex; border: 1px solid #2A303B; border-radius: 7px; overflow: hidden; flex-wrap: wrap; }
+  .seg button { background: #12151C; color: #AEB7C4; border: 0; padding: 4px 8px; font-size: 11px; cursor: pointer; }
+  .seg button.on { background: #C4A15A; color: #0B0D11; font-weight: 600; }
+  #state { white-space: pre-wrap; font: 11px/1.5 ui-monospace, Menlo, monospace; color: #B9C2CF; background: #0C0F14; border-radius: 8px; padding: 8px 10px; min-height: 155px; }
+  #switcher { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+    background: #F4EFE6; color: #111; border-radius: 999px; padding: 6px 10px; box-shadow: 0 8px 30px rgba(0,0,0,.75); font-weight: 600; z-index: 9; }
+  #switcher button { border: 0; background: #111; color: #F4EFE6; width: 28px; height: 28px; border-radius: 50%; font-size: 16px; cursor: pointer; }
+  #vlabel { min-width: 245px; text-align: center; }
+</style>
+</head>
+<body>
+<div id="layout">
+  <div id="stage">
+    <canvas id="dial"></canvas>
+    <div class="hint">Drag along the outer ring to scrub time (ratchet bezel) · Move pointer for metallic sheen · ← / → switch variants</div>
+  </div>
+  <aside id="panel">
+    <div class="row"><label>Style</label><select id="style">
+      <option value="observatory" selected>Observatory · 天文台</option>
+      <option value="inkBrush">Ink Brush · 水墨</option>
+      <option value="oilPainting">Oil Painting · 油画</option>
+      <option value="artDeco">Art Deco · 装饰艺术</option>
+      <option value="bauhaus">Bauhaus · 包豪斯</option>
+    </select></div>
+    <div class="row"><label>Sun alt</label><input id="alt" type="range" min="-20" max="55" step="0.5" value="-14"><span class="val" id="altV"></span></div>
+    <div class="row"><label>Phase</label>
+      <span class="seg" id="presets">
+        <button data-alt="38" data-r="0">Day 昼</button>
+        <button data-alt="3" data-r="1">Dawn 晨</button>
+        <button data-alt="-2.5" data-r="0">Dusk 暮</button>
+        <button data-alt="-15" data-r="0" class="on">Night 夜</button>
+      </span></div>
+    <div class="row"><label>Season</label><select id="season">
+      <option value="spring">Spring 春 · 立春-谷雨</option>
+      <option value="summer">Summer 夏 · 立夏-处暑</option>
+      <option value="autumn" selected>Autumn 秋 · 白露-立冬</option>
+      <option value="winter">Winter 冬 · 小雪-大寒</option>
+    </select></div>
+    <div class="row"><label>Weather</label><select id="wx">
+      <option value="clear" selected>Clear 晴</option>
+      <option value="rain">Rain 雨</option>
+      <option value="snow">Snow 雪</option>
+      <option value="storm">Storm 雷暴</option>
+      <option value="mist">Mist 雾</option>
+    </select></div>
+    <div class="row"><label>Wind</label><input id="wind" type="range" min="0" max="55" step="1" value="18"><span class="val" id="windV"></span></div>
+    <div class="row"><label>Speed</label>
+      <span class="seg" id="speed">
+        <button data-v="1" class="on">1×</button><button data-v="3">3×</button><button data-v="8">8×</button>
+      </span>
+      <label style="width:auto;margin-left:10px"><input id="halo" type="checkbox" checked> Outer Halo</label></div>
+    <div id="state"></div>
+  </aside>
+</div>
+<div id="switcher"><button id="prev" aria-label="Previous variant">‹</button><span id="vlabel"></span><button id="next" aria-label="Next variant">›</button></div>
+<script src="../024-second-hand-actors/dial.js"></script>
+<script src="rims.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

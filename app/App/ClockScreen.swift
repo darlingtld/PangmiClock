@@ -168,12 +168,13 @@ struct ClockScreen: View {
     // MARK: Dial and gestures
 
     private func dial(_ frame: DialFrame, size: CGSize) -> some View {
-        let side = min(size.width, size.height) * 0.92
+        let side = min(size.width, size.height) * 0.99
+        let dialR = DialRenderer.dialRadius(in: CGSize(width: side, height: side), surface: .app)
         return DialCanvas(frame: frame)
             .frame(width: side, height: side)
             .frame(width: size.width, height: size.height)
             .contentShape(Circle().inset(by: (min(size.width, size.height) - side) / 2))
-            .gesture(rehautDrag(center: CGPoint(x: size.width / 2, y: size.height / 2), radius: side / 2))
+            .gesture(rehautDrag(center: CGPoint(x: size.width / 2, y: size.height / 2), radius: dialR))
             .onTapGesture(count: 2) {
                 if model.isPreview {
                     model.returnToLive()
@@ -183,8 +184,10 @@ struct ClockScreen: View {
             }
             .onTapGesture(coordinateSpace: .local) { location in
                 if !model.isPreview, model.settings.companionsEnabled, clock.motion == .live {
+                    let local = CGPoint(x: location.x - (size.width - side) / 2,
+                                        y: location.y - (size.height - side) / 2)
                     let hit = DialRenderer.keeperHitTarget(in: CGSize(width: side, height: side), frame: frame)
-                    if hypot(location.x - hit.center.x, location.y - hit.center.y) <= hit.radius {
+                    if hypot(local.x - hit.center.x, local.y - hit.center.y) <= hit.radius {
                         model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
                         return
                     }
