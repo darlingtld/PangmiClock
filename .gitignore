@@ -10,3 +10,4 @@ DerivedData/
 **/*.xcodeproj/project.xcworkspace/xcuserdata/
 **/*.xcworkspace/xcuserdata/
 app/LocalSigning.xcconfig
+launch-output/

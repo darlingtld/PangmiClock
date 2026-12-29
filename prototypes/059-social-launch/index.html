@@ -1,0 +1,1603 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>PROTOTYPE 059 · 胖咪时钟 Wave-1 小红书轮播 & 抖音 9:16 安全区视觉原型</title>
+<style>
+  :root {
+    --font-sans: "PingFang SC", "Hiragino Sans GB", -apple-system, BlinkMacSystemFont, sans-serif;
+    --font-display: "Lantinghei SC", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    --font-serif: "Songti SC", "STSong", Georgia, serif;
+    --bg-stage: #111318;
+    --panel: #191d26;
+    --panel-border: rgba(255,255,255,0.09);
+    --text: #eceef2;
+    --muted: #9aa3b2;
+    --accent: #d4b073;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: var(--font-sans);
+    background: var(--bg-stage);
+    color: var(--text);
+    min-height: 100vh;
+    padding: 20px 24px 104px;
+    line-height: 1.5;
+  }
+  header.proto-bar {
+    max-width: 1460px;
+    margin: 0 auto 20px;
+    padding: 14px 18px;
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 14px;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+  }
+  .proto-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #0b0d12;
+    background: var(--accent);
+    font-weight: 700;
+    padding: 3px 9px;
+    border-radius: 999px;
+  }
+  .proto-title {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    flex-wrap: wrap;
+  }
+  .proto-title h1 { font-size: 16px; font-weight: 600; }
+  .proto-meta { font-size: 12px; color: var(--muted); }
+  .state-pill {
+    font-size: 12px;
+    color: var(--accent);
+    background: rgba(212, 176, 115, 0.12);
+    border: 1px solid rgba(212, 176, 115, 0.35);
+    padding: 5px 12px;
+    border-radius: 999px;
+  }
+
+  .workspace {
+    max-width: 1460px;
+    margin: 0 auto;
+    display: grid;
+    grid-template-columns: 380px 1fr 370px;
+    gap: 20px;
+    align-items: start;
+  }
+  @media (max-width: 1260px) {
+    .workspace { grid-template-columns: 1fr; }
+  }
+  .section-card {
+    background: var(--panel);
+    border: 1px solid var(--panel-border);
+    border-radius: 16px;
+    padding: 16px;
+  }
+  .section-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 12px;
+    gap: 8px;
+  }
+  .section-head h2 {
+    font-size: 14px;
+    font-weight: 600;
+    letter-spacing: 0.02em;
+  }
+  .section-head span {
+    font-size: 11px;
+    color: var(--muted);
+  }
+
+  /* 1. XHS Feed Grid Stress Test (~170px column width) */
+  .xhs-phone-mock {
+    background: #f6f6f6;
+    color: #1a1a1a;
+    border-radius: 22px;
+    padding: 10px 8px 12px;
+    border: 4px solid #2b303c;
+  }
+  .xhs-topbar {
+    display: flex;
+    justify-content: center;
+    gap: 18px;
+    font-size: 12px;
+    color: #888;
+    padding: 2px 0 8px;
+    border-bottom: 1px solid #ececec;
+    margin-bottom: 8px;
+  }
+  .xhs-topbar strong {
+    color: #111;
+    border-bottom: 2px solid #ff2442;
+    padding-bottom: 2px;
+  }
+  .xhs-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 6px;
+  }
+  .xhs-note {
+    background: #fff;
+    border-radius: 8px;
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.06);
+  }
+  .xhs-note.ours {
+    outline: 2px solid #ff2442;
+    outline-offset: -1px;
+  }
+  .xhs-thumb-wrap {
+    width: 100%;
+    aspect-ratio: 3 / 4;
+    position: relative;
+    overflow: hidden;
+    background: #141820;
+  }
+  .xhs-thumb-wrap canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .xhs-note-body { padding: 6px 7px 7px; }
+  .xhs-note-title {
+    font-size: 11px;
+    line-height: 1.35;
+    font-weight: 500;
+    color: #222;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 5px;
+  }
+  .xhs-note-foot {
+    display: flex;
+    justify-content: space-between;
+    font-size: 10px;
+    color: #888;
+  }
+  .neighbor-art {
+    width: 100%;
+    height: 100%;
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-end;
+    padding: 10px;
+    color: #fff;
+    font-weight: 600;
+    font-size: 11px;
+  }
+
+  /* 2. Center XHS 7-Slide 3:4 Carousel Inspector */
+  .slide-stage-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+  }
+  .xhs-slide-frame {
+    width: 100%;
+    max-width: 460px;
+    aspect-ratio: 3 / 4;
+    border-radius: 14px;
+    overflow: hidden;
+    box-shadow: 0 20px 50px rgba(0,0,0,0.48);
+    position: relative;
+    background: #0b0d12;
+  }
+  .xhs-slide-frame canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .slide-controls {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    flex-wrap: wrap;
+    justify-content: center;
+  }
+  .slide-btn {
+    border: 1px solid var(--panel-border);
+    background: rgba(255,255,255,0.04);
+    color: var(--muted);
+    padding: 5px 10px;
+    border-radius: 8px;
+    font-size: 12px;
+    cursor: pointer;
+    font-family: var(--font-sans);
+    transition: all 0.15s ease;
+  }
+  .slide-btn:hover { color: var(--text); border-color: rgba(255,255,255,0.22); }
+  .slide-btn.active {
+    background: var(--accent);
+    color: #0b0d12;
+    border-color: var(--accent);
+    font-weight: 600;
+  }
+  .slide-caption-box {
+    width: 100%;
+    background: rgba(255,255,255,0.03);
+    border: 1px solid var(--panel-border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 12px;
+    color: var(--muted);
+  }
+  .slide-caption-box strong { color: var(--text); }
+
+  /* 3. Right Douyin / XHS 9:16 Safe-Zone Simulator */
+  .douyin-wrap {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+  }
+  .douyin-phone {
+    width: 288px; /* 1080 * 0.26667 */
+    height: 512px; /* 1920 * 0.26667 */
+    border-radius: 26px;
+    overflow: hidden;
+    border: 4px solid #2b303c;
+    position: relative;
+    background: #0b0d12;
+    box-shadow: 0 18px 42px rgba(0,0,0,0.52);
+  }
+  .douyin-phone canvas {
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  .toggle-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    justify-content: center;
+    width: 100%;
+  }
+  .toggle-chip {
+    font-size: 11px;
+    padding: 4px 9px;
+    border-radius: 999px;
+    border: 1px solid var(--panel-border);
+    background: rgba(255,255,255,0.04);
+    color: var(--muted);
+    cursor: pointer;
+    font-family: var(--font-sans);
+  }
+  .toggle-chip.on {
+    background: rgba(212,176,115,0.2);
+    border-color: var(--accent);
+    color: #fff;
+  }
+  .beat-list {
+    width: 100%;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 5px;
+  }
+  .beat-btn {
+    text-align: left;
+    font-size: 11px;
+    padding: 6px 8px;
+    border-radius: 8px;
+    border: 1px solid var(--panel-border);
+    background: rgba(255,255,255,0.03);
+    color: var(--muted);
+    cursor: pointer;
+    font-family: var(--font-sans);
+  }
+  .beat-btn.active {
+    background: rgba(212,176,115,0.16);
+    border-color: var(--accent);
+    color: var(--text);
+  }
+  .beat-btn b { display: block; font-size: 10px; color: var(--accent); }
+
+  /* Floating Variant Switcher (per UI Prototype skill) */
+  .variant-switcher {
+    position: fixed;
+    bottom: 20px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 999;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 14px;
+    border-radius: 999px;
+    background: rgba(12, 15, 22, 0.94);
+    border: 1.5px solid var(--accent);
+    box-shadow: 0 12px 34px rgba(0,0,0,0.65);
+    backdrop-filter: blur(12px);
+  }
+  .variant-switcher button {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    border: 1px solid rgba(255,255,255,0.18);
+    background: rgba(255,255,255,0.08);
+    color: #fff;
+    font-size: 16px;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .variant-switcher button:hover {
+    background: var(--accent);
+    color: #0b0d12;
+  }
+  .variant-label {
+    font-size: 13px;
+    font-weight: 600;
+    color: #fff;
+    min-width: 240px;
+    text-align: center;
+  }
+  .variant-label small {
+    display: block;
+    font-size: 10px;
+    font-weight: 400;
+    color: var(--muted);
+  }
+</style>
+</head>
+<body>
+<!-- Three structurally different Wave-1 launch visual systems for Xiaohongshu (3:4 cover + 7-slide carousel) and Douyin (9:16 safe-zone video frame), switchable via ?variant=A|B|C. -->
+
+<header class="proto-bar">
+  <div class="proto-title">
+    <span class="proto-badge">Prototype 059</span>
+    <h1>胖咪时钟 Wave-1 视觉原型：小红书 7 页 3:4 轮播 &amp; 抖音 9:16 安全区</h1>
+  </div>
+  <div class="state-pill" id="state-pill">Variant A · Slide 1/7 · Beat 1/6</div>
+</header>
+
+<main class="workspace">
+  <!-- LEFT: XHS 2-Column Feed Stress Test -->
+  <section class="section-card">
+    <div class="section-head">
+      <h2>1. 小红书发现页缩略图测试</h2>
+      <span>~170px 真实信息流宽度</span>
+    </div>
+    <div class="xhs-phone-mock">
+      <div class="xhs-topbar">
+        <span>关注</span>
+        <strong>发现</strong>
+        <span>同城</span>
+      </div>
+      <div class="xhs-grid">
+        <!-- Our Slide 1 Cover -->
+        <article class="xhs-note ours">
+          <div class="xhs-thumb-wrap">
+            <canvas id="feed-cover-canvas" width="540" height="720"></canvas>
+          </div>
+          <div class="xhs-note-body">
+            <div class="xhs-note-title">闲置iPad吃灰，我给它写了个桌面时钟</div>
+            <div class="xhs-note-foot"><span>胖咪开发者</span><span>♡ 1.2k</span></div>
+          </div>
+        </article>
+        <!-- Neighbor 1 -->
+        <article class="xhs-note">
+          <div class="xhs-thumb-wrap">
+            <div class="neighbor-art" style="background:linear-gradient(155deg,#d8c8b4,#7a6049);">
+              极简胡桃木书桌改造
+            </div>
+          </div>
+          <div class="xhs-note-body">
+            <div class="xhs-note-title">2平米卧室小书桌，低成本氛围感桌搭分享</div>
+            <div class="xhs-note-foot"><span>木木桌搭</span><span>♡ 842</span></div>
+          </div>
+        </article>
+        <!-- Neighbor 2 -->
+        <article class="xhs-note">
+          <div class="xhs-thumb-wrap">
+            <div class="neighbor-art" style="background:linear-gradient(160deg,#2d3848,#0f151f);">
+              老 iPad 变副屏教程
+            </div>
+          </div>
+          <div class="xhs-note-body">
+            <div class="xhs-note-title">别再让旧iPad吃灰了！3分钟变Mac第二块屏幕</div>
+            <div class="xhs-note-foot"><span>数码小陈</span><span>♡ 3.4k</span></div>
+          </div>
+        </article>
+        <!-- Neighbor 3 -->
+        <article class="xhs-note">
+          <div class="xhs-thumb-wrap">
+            <div class="neighbor-art" style="background:linear-gradient(155deg,#5a7460,#2a3b2e);">
+              雨天窗台手冲咖啡
+            </div>
+          </div>
+          <div class="xhs-note-body">
+            <div class="xhs-note-title">周末下雨不想出门，在家做一杯热拿铁看雨</div>
+            <div class="xhs-note-foot"><span>慢生活日记</span><span>♡ 519</span></div>
+          </div>
+        </article>
+      </div>
+    </div>
+    <p class="proto-meta" style="margin-top:10px;">
+      红框为本方案首图。重点观察：在 170px 宽度下，表盘是否一眼认出、标题是否清晰可读且不落入"低劣大字报/拼图"。
+    </p>
+  </section>
+
+  <!-- CENTER: XHS 7-Slide 3:4 Full Inspector -->
+  <section class="section-card">
+    <div class="section-head">
+      <h2>2. 小红书 7 页轮播全尺寸预览（3:4 · 1080×1440）</h2>
+      <span id="variant-desc-tag">极简腕表展台</span>
+    </div>
+    <div class="slide-stage-wrap">
+      <div class="xhs-slide-frame">
+        <canvas id="xhs-slide-canvas" width="1080" height="1440"></canvas>
+      </div>
+      <div class="slide-controls" id="slide-controls"></div>
+      <div class="slide-caption-box" id="slide-caption-box"></div>
+    </div>
+  </section>
+
+  <!-- RIGHT: Douyin / XHS 9:16 Safe-Zone Simulator -->
+  <section class="section-card">
+    <div class="section-head">
+      <h2>3. 抖音 &amp; 小红书 9:16 安全区</h2>
+      <span>1080×1920 实测红线</span>
+    </div>
+    <div class="douyin-wrap">
+      <div class="toggle-row">
+        <button class="toggle-chip on" id="toggle-douyin">抖音 UI 遮罩</button>
+        <button class="toggle-chip" id="toggle-xhs-vid">小红书视频 UI</button>
+        <button class="toggle-chip on" id="toggle-safe">红线安全区</button>
+      </div>
+      <div class="douyin-phone">
+        <canvas id="douyin-canvas" width="1080" height="1920"></canvas>
+      </div>
+      <div class="beat-list" id="beat-list"></div>
+    </div>
+  </section>
+</main>
+
+<!-- Floating Bottom Variant Switcher -->
+<nav class="variant-switcher" aria-label="Prototype Variant Switcher">
+  <button id="prev-variant" title="Previous variant (←)">←</button>
+  <div class="variant-label" id="variant-label">
+    Variant A · 极简腕表展台
+    <small>按键盘 ← / → 或点击切换 ?variant=A|B|C</small>
+  </div>
+  <button id="next-variant" title="Next variant (→)">→</button>
+</nav>
+
+<script>
+(() => {
+  const VARIANTS = [
+    {
+      key: 'A',
+      name: '极简腕表展台',
+      en: 'Horological Gallery',
+      desc: '深炭黑画廊展台 · 细金线指示标注 · 完整圆形表盘呼吸感最高'
+    },
+    {
+      key: 'B',
+      name: '温暖书桌手记',
+      en: 'Warm Desk Editorial',
+      desc: '米白暖纸杂志版式 · 书桌生活感强 · 左对齐序号与侧栏批注'
+    },
+    {
+      key: 'C',
+      name: '清晰图鉴卡片',
+      en: 'Crisp Feature Specimen',
+      desc: '高对比上下分栏 · 横向对照条与放大镜视窗 · 信息流极速扫读与高收藏率'
+    }
+  ];
+
+  const SLIDES = [
+    {
+      num: 1,
+      short: '1 封面',
+      title: '闲置 iPad 拯救计划',
+      sub: '会穿衣服的桌面天气时钟',
+      note: '实拍桌面支架上的 iPad（上海晴天 18°C 10:09），首图保持场景干净，无拼图与大字报。'
+    },
+    {
+      num: 2,
+      short: '2 初衷',
+      title: '不放方块小组件，把天气融进表盘',
+      sub: '天文天空 · 温度指针 · 无框印刷',
+      note: '展示上海 10:09 标准晴天表盘（S1），三条轻标注直接指向表盘元素。'
+    },
+    {
+      num: 3,
+      short: '3 温度小人',
+      title: '看小人穿什么，就知道出门怎么穿',
+      sub: '轻点一下还会跳起来换动作',
+      note: '三态同框对照：-8°C 雪人结霜（S2）、8°C 雨天打伞（S3）、35°C 草帽扇风（S4）。'
+    },
+    {
+      num: 4,
+      short: '4 玻璃天气',
+      title: '雨雪落上玻璃，日月按真实位置升落',
+      sub: '雷雨闪电 · 冬雪冰霜 · 黄昏暮光 · 星空月相',
+      note: '四态展示玻璃雨滴/闪电（S5）、冬雪积霜（S6）与黄昏到星空（S7）。'
+    },
+    {
+      num: 5,
+      short: '5 滑动表圈',
+      title: '顺着表圈一滑，看节气和未来天气',
+      sub: '6 点位无框印刷 · 农历与二十四节气',
+      note: '展示北京立春（2027-02-04，S8）外圈滑动方向提示与 6 点位节气放大细节。'
+    },
+    {
+      num: 6,
+      short: '6 彩蛋预告',
+      title: '不止一种画风，表针里还藏着小动物',
+      sub: '水墨画风 + 胖咪橘猫 · 下期单独展开',
+      note: '水墨风格与胖咪橘猫近景（S9），为第 2 期留出自然悬念。'
+    },
+    {
+      num: 7,
+      short: '7 开源说明',
+      title: '胖咪时钟 · PangmiClock',
+      sub: '个人独立开发 · 免费开源',
+      note: '写清 iPadOS 18+ 与暂未上架 App Store，仅放站内互动提问，零外链/二维码。'
+    }
+  ];
+
+  const BEATS = [
+    {
+      id: 0, time: '0–5s', label: '01 桌面开场',
+      mode: 'real-desk', sceneTag: '上海 · 晴 18°C',
+      sub1: '家里闲置 iPad 一直吃灰', sub2: '干脆写了个桌面时钟',
+      dial: { plate: 'day', temp: 18, feels: 18, weather: 'clear', hour: 10, min: 9, resident: 'keeper', term: '' }
+    },
+    {
+      id: 1, time: '5–14s', label: '02 温度小人',
+      mode: 'sim-framed', sceneTag: '北京 · 体感 -8°C · 严寒结霜',
+      sub1: '冷了变雪人 · 下雨打伞', sub2: '天热摇扇子 · 点一下还会跳',
+      dial: { plate: 'frost', temp: -4, feels: -8, weather: 'snow', hour: 10, min: 10, resident: 'keeper', term: '' }
+    },
+    {
+      id: 2, time: '14–23s', label: '03 玻璃天气',
+      mode: 'sim-framed', sceneTag: '上海 · 雷阵雨 · 20:30',
+      sub1: '雨雪直接落在表盘玻璃上', sub2: '日月按真实位置升落',
+      dial: { plate: 'night', temp: 14, feels: 11, weather: 'storm', hour: 20, min: 30, resident: 'keeper', term: '' }
+    },
+    {
+      id: 3, time: '23–31s', label: '04 滑动表圈',
+      mode: 'sim-framed', sceneTag: '北京 · 2027-02-04 · 立春',
+      sub1: '顺着外圈滑动表圈', sub2: '底下印着农历和二十四节气',
+      dial: { plate: 'day', temp: 6, feels: 5, weather: 'partly', hour: 10, min: 9, resident: 'keeper', term: '立春', scrub: true }
+    },
+    {
+      id: 4, time: '31–37s', label: '05 开源揭晓',
+      mode: 'real-desk', sceneTag: '胖咪时钟 · PangmiClock',
+      sub1: '独立开发 · 胖咪时钟', sub2: '免费开源 · 支持 iPadOS 18',
+      dial: { plate: 'dusk', temp: 16, feels: 16, weather: 'clear', hour: 16, min: 58, resident: 'keeper', term: '' }
+    },
+    {
+      id: 5, time: '37–41s', label: '06 互动收尾',
+      mode: 'real-desk', sceneTag: '上海 · 晴朗星空 8°C',
+      sub1: '你家吃灰的闲置 iPad', sub2: '现在都拿来干嘛了？',
+      dial: { plate: 'night', temp: 8, feels: 8, weather: 'stars', hour: 21, min: 15, resident: 'keeper', term: '' }
+    }
+  ];
+
+  function getInitialNum(param, fallback, max) {
+    const n = parseInt(new URLSearchParams(location.search).get(param) || '', 10);
+    return Number.isFinite(n) && n >= 0 && n < max ? n : fallback;
+  }
+
+  let state = {
+    variant: getInitialVariant(),
+    slide: getInitialNum('slide', 0, SLIDES.length),
+    beat: getInitialNum('beat', 1, BEATS.length),
+    showDouyinUI: true,
+    showXhsVidUI: false,
+    showSafeZones: true
+  };
+
+  function getInitialVariant() {
+    const v = (new URLSearchParams(location.search).get('variant') || 'A').toUpperCase();
+    return ['A', 'B', 'C'].includes(v) ? v : 'A';
+  }
+
+  function setVariant(key) {
+    state.variant = key;
+    const url = new URL(location.href);
+    url.searchParams.set('variant', key);
+    history.replaceState(null, '', url);
+    renderAll();
+  }
+
+  function cycleVariant(delta) {
+    const idx = VARIANTS.findIndex(v => v.key === state.variant);
+    const next = VARIANTS[(idx + delta + VARIANTS.length) % VARIANTS.length];
+    setVariant(next.key);
+  }
+
+  // ---- Helper: Rounded Rect (clamped radius) ----
+  function roundRect(ctx, x, y, w, h, r) {
+    const cr = Math.min(r, w / 2, h / 2);
+    ctx.beginPath();
+    ctx.moveTo(x + cr, y);
+    ctx.arcTo(x + w, y, x + w, y + h, cr);
+    ctx.arcTo(x + w, y + h, x, y + h, cr);
+    ctx.arcTo(x, y + h, x, y, cr);
+    ctx.arcTo(x, y, x + w, y, cr);
+    ctx.closePath();
+  }
+
+  // ---- Helper: Stylized High-Fidelity PangmiClock Dial Renderer ----
+  function drawDial(ctx, cx, cy, R, cfg) {
+    ctx.save();
+    // Outer artistic rim halo
+    const halo = ctx.createRadialGradient(cx, cy, R * 0.96, cx, cy, R * 1.13);
+    if (cfg.plate === 'night') {
+      halo.addColorStop(0, 'rgba(120,165,245,0.28)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+    } else if (cfg.plate === 'dusk') {
+      halo.addColorStop(0, 'rgba(232,148,74,0.34)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+    } else if (cfg.plate === 'heat') {
+      halo.addColorStop(0, 'rgba(225,95,52,0.32)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+    } else if (cfg.plate === 'frost') {
+      halo.addColorStop(0, 'rgba(182,222,255,0.34)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+    } else {
+      halo.addColorStop(0, 'rgba(212,176,115,0.25)');
+      halo.addColorStop(1, 'rgba(0,0,0,0)');
+    }
+    ctx.fillStyle = halo;
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 1.13, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Rehaut bevel
+    ctx.beginPath();
+    ctx.arc(cx, cy, R, 0, Math.PI * 2);
+    ctx.fillStyle = cfg.ink ? '#1b1d22' : '#181c24';
+    ctx.fill();
+    ctx.lineWidth = Math.max(1.5, R * 0.015);
+    ctx.strokeStyle = cfg.ink ? 'rgba(212,190,152,0.55)' : 'rgba(212,176,115,0.45)';
+    ctx.stroke();
+
+    // Clip to inner plate
+    ctx.save();
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 0.96, 0, Math.PI * 2);
+    ctx.clip();
+
+    // Plate & Sky Dome gradient
+    const plateGrad = ctx.createLinearGradient(cx, cy - R, cx, cy + R);
+    const isDark = cfg.plate === 'night' || cfg.weather === 'storm';
+    if (cfg.plate === 'night' || cfg.weather === 'storm') {
+      plateGrad.addColorStop(0, '#0d1526');
+      plateGrad.addColorStop(0.55, '#13203a');
+      plateGrad.addColorStop(1, '#0b101d');
+    } else if (cfg.plate === 'dusk') {
+      plateGrad.addColorStop(0, '#2c2f54');
+      plateGrad.addColorStop(0.48, '#b6694a');
+      plateGrad.addColorStop(0.75, '#e8a86b');
+      plateGrad.addColorStop(1, '#31232d');
+    } else if (cfg.plate === 'frost') {
+      plateGrad.addColorStop(0, '#dceaf8');
+      plateGrad.addColorStop(0.55, '#eef5fc');
+      plateGrad.addColorStop(1, '#d3e5f5');
+    } else if (cfg.plate === 'heat') {
+      plateGrad.addColorStop(0, '#fbe6cd');
+      plateGrad.addColorStop(0.55, '#fdf2e3');
+      plateGrad.addColorStop(1, '#f4d3b0');
+    } else if (cfg.ink) {
+      plateGrad.addColorStop(0, '#ece8de');
+      plateGrad.addColorStop(1, '#dcd5c6');
+    } else {
+      plateGrad.addColorStop(0, '#eef3fa');
+      plateGrad.addColorStop(0.5, '#f8f6f0');
+      plateGrad.addColorStop(1, '#efeae0');
+    }
+    ctx.fillStyle = plateGrad;
+    ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+
+    // Hairline 9h-3h horizon
+    ctx.strokeStyle = isDark ? 'rgba(255,255,255,0.12)' : 'rgba(40,48,64,0.12)';
+    ctx.lineWidth = Math.max(1, R * 0.004);
+    ctx.beginPath();
+    ctx.moveTo(cx - R * 0.85, cy);
+    ctx.lineTo(cx + R * 0.85, cy);
+    ctx.stroke();
+
+    // Sun / Moon & Stars
+    if (isDark) {
+      // Twinkling stars
+      ctx.fillStyle = 'rgba(255,250,235,0.85)';
+      const starSeeds = [[-0.45,-0.52],[-0.15,-0.65],[0.28,-0.58],[0.52,-0.32],[-0.62,-0.18],[0.12,-0.32],[-0.32,-0.22],[0.42,-0.12]];
+      for (const [sx, sy] of starSeeds) {
+        ctx.beginPath();
+        ctx.arc(cx + sx * R, cy + sy * R, R * 0.011, 0, Math.PI * 2);
+        ctx.fill();
+      }
+      // Crescent Moon
+      const mx = cx + R * 0.34, my = cy - R * 0.42, mr = R * 0.09;
+      ctx.fillStyle = '#f5ecd2';
+      ctx.beginPath();
+      ctx.arc(mx, my, mr, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#101a30';
+      ctx.beginPath();
+      ctx.arc(mx + mr * 0.36, my - mr * 0.14, mr * 0.88, 0, Math.PI * 2);
+      ctx.fill();
+    } else {
+      // Solar disc
+      const sx = cx + (cfg.plate === 'dusk' ? R * 0.48 : -R * 0.25);
+      const sy = cy - (cfg.plate === 'dusk' ? R * 0.06 : R * 0.48);
+      const sg = ctx.createRadialGradient(sx, sy, 0, sx, sy, R * 0.22);
+      sg.addColorStop(0, cfg.plate === 'heat' ? 'rgba(255,154,60,0.9)' : 'rgba(255,220,125,0.9)');
+      sg.addColorStop(1, 'rgba(255,210,120,0)');
+      ctx.fillStyle = sg;
+      ctx.beginPath();
+      ctx.arc(sx, sy, R * 0.22, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Thermal Arc & Forecast Ring along chapter ring
+    const spineColor = cfg.feels <= 0 ? '#89c4f4' : cfg.feels < 13 ? '#5d9ce6' : cfg.feels < 22 ? '#c7aa72' : cfg.feels < 30 ? '#d98842' : '#d94b30';
+    ctx.strokeStyle = spineColor;
+    ctx.lineWidth = Math.max(2, R * 0.018);
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.arc(cx, cy, R * 0.875, -Math.PI * 0.65, Math.PI * 0.18);
+    ctx.stroke();
+
+    if (cfg.weather === 'rain' || cfg.weather === 'storm' || cfg.weather === 'snow') {
+      ctx.strokeStyle = cfg.weather === 'snow' ? '#c8e4ff' : '#3a7be0';
+      ctx.lineWidth = Math.max(2, R * 0.016);
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * 0.908, -Math.PI * 0.45, Math.PI * 0.08);
+      ctx.stroke();
+    }
+
+    // Chapter Ring ticks & 12 applied batons
+    for (let i = 0; i < 60; i++) {
+      const a = (i / 60) * Math.PI * 2 - Math.PI / 2;
+      const isHour = i % 5 === 0;
+      const r0 = R * (isHour ? 0.77 : 0.825);
+      const r1 = R * 0.855;
+      ctx.strokeStyle = isDark
+        ? (isHour ? '#d6eef8' : 'rgba(220,235,250,0.32)')
+        : (isHour ? '#232833' : 'rgba(35,40,51,0.32)');
+      ctx.lineWidth = isHour ? Math.max(2, R * 0.018) : Math.max(1, R * 0.006);
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(a) * r0, cy + Math.sin(a) * r0);
+      ctx.lineTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      ctx.stroke();
+    }
+
+    // Frameless 6 o'clock Dial Printing (Gregorian + Lunar + Solar Term)
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isDark ? 'rgba(232,240,252,0.82)' : 'rgba(32,38,48,0.82)';
+    ctx.font = `500 ${Math.round(R * 0.082)}px "PingFang SC", sans-serif`;
+    const dateLine = cfg.term ? '2月4日 周四' : '12月29日 周二';
+    ctx.fillText(dateLine, cx, cy + R * 0.42);
+    ctx.font = `600 ${Math.round(R * 0.085)}px "Songti SC", serif`;
+    ctx.fillStyle = cfg.term ? '#c24634' : (isDark ? 'rgba(212,176,115,0.92)' : 'rgba(120,92,52,0.9)');
+    const lunarLine = cfg.term ? `腊月廿八 · ${cfg.term}` : '冬月二十 · 上海';
+    ctx.fillText(lunarLine, cx, cy + R * 0.545);
+
+    // Hands geometry
+    const hourAng = (((cfg.hour % 12) + cfg.min / 60) / 12) * Math.PI * 2 - Math.PI / 2;
+    const minAng = (cfg.min / 60) * Math.PI * 2 - Math.PI / 2;
+    const secAng = (22 / 60) * Math.PI * 2 - Math.PI / 2;
+
+    // Minute Hand
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(minAng);
+    ctx.fillStyle = isDark ? '#e4edf7' : '#212630';
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.12, -R * 0.022);
+    ctx.lineTo(R * 0.75, -R * 0.009);
+    ctx.lineTo(R * 0.79, 0);
+    ctx.lineTo(R * 0.75, R * 0.009);
+    ctx.lineTo(-R * 0.12, R * 0.022);
+    ctx.closePath();
+    ctx.fill();
+    // Thermal spine inlay
+    ctx.strokeStyle = spineColor;
+    ctx.lineWidth = Math.max(1.5, R * 0.012);
+    ctx.beginPath();
+    ctx.moveTo(R * 0.08, 0);
+    ctx.lineTo(R * 0.64, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // Hour Hand + Gravity-Leveled Keeper Carriage
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(hourAng);
+    ctx.fillStyle = isDark ? '#e4edf7' : '#1f242e';
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.10, -R * 0.032);
+    ctx.lineTo(R * 0.53, -R * 0.015);
+    ctx.lineTo(R * 0.58, 0);
+    ctx.lineTo(R * 0.53, R * 0.015);
+    ctx.lineTo(-R * 0.10, R * 0.032);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = spineColor;
+    ctx.lineWidth = Math.max(1.5, R * 0.016);
+    ctx.beginPath();
+    ctx.moveTo(R * 0.06, 0);
+    ctx.lineTo(R * 0.45, 0);
+    ctx.stroke();
+    ctx.restore();
+
+    // Keeper Carriage (gravity-leveled upright at 0.34R along hour hand)
+    const kx = cx + Math.cos(hourAng) * R * 0.34;
+    const ky = cy + Math.sin(hourAng) * R * 0.34;
+    ctx.save();
+    ctx.translate(kx, ky);
+    // Carriage cradle
+    ctx.fillStyle = cfg.ink ? '#352f28' : '#2a2f3a';
+    ctx.strokeStyle = '#d4b073';
+    ctx.lineWidth = Math.max(1.2, R * 0.01);
+    roundRect(ctx, -R * 0.12, -R * 0.03, R * 0.24, R * 0.13, R * 0.04);
+    ctx.fill();
+    ctx.stroke();
+    // Temperature plaque on lower carriage
+    ctx.fillStyle = '#fff';
+    ctx.font = `700 ${Math.round(R * 0.088)}px "PingFang SC", sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.fillText(`${cfg.temp}°`, 0, R * 0.068);
+
+    // Character inside Carriage
+    if (cfg.resident === 'pangmiCat') {
+      // Pangmi Orange Cat ears + round head
+      ctx.fillStyle = '#e59a4b';
+      ctx.beginPath();
+      ctx.arc(0, -R * 0.09, R * 0.072, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(-R * 0.06, -R * 0.13); ctx.lineTo(-R * 0.04, -R * 0.20); ctx.lineTo(-R * 0.01, -R * 0.15);
+      ctx.moveTo(R * 0.06, -R * 0.13); ctx.lineTo(R * 0.04, -R * 0.20); ctx.lineTo(R * 0.01, -R * 0.15);
+      ctx.fill();
+    } else if (cfg.feels <= -5) {
+      // Snowman
+      ctx.fillStyle = '#ffffff';
+      ctx.strokeStyle = '#9ec4e6';
+      ctx.lineWidth = Math.max(1, R * 0.008);
+      ctx.beginPath(); ctx.arc(0, -R * 0.07, R * 0.072, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, -R * 0.16, R * 0.052, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      // Red scarf
+      ctx.fillStyle = '#d9483b';
+      ctx.fillRect(-R * 0.055, -R * 0.125, R * 0.11, R * 0.022);
+    } else {
+      // Standard Keeper body & outfit
+      const coat = cfg.feels < 13 ? '#3b6ca8' : cfg.feels >= 30 ? '#e3964a' : '#5f7668';
+      ctx.fillStyle = coat;
+      roundRect(ctx, -R * 0.065, -R * 0.115, R * 0.13, R * 0.095, R * 0.035);
+      ctx.fill();
+      // Head
+      ctx.fillStyle = '#f8dfca';
+      ctx.beginPath(); ctx.arc(0, -R * 0.16, R * 0.052, 0, Math.PI * 2); ctx.fill();
+      if (cfg.feels >= 30) {
+        // Straw hat
+        ctx.fillStyle = '#e7c16a';
+        ctx.beginPath(); ctx.ellipse(0, -R * 0.20, R * 0.095, R * 0.022, 0, 0, Math.PI * 2); ctx.fill();
+        ctx.beginPath(); ctx.arc(0, -R * 0.205, R * 0.048, Math.PI, 0); ctx.fill();
+      }
+      if (cfg.weather === 'rain') {
+        // Cobalt Umbrella
+        ctx.fillStyle = '#3b7be0';
+        ctx.beginPath();
+        ctx.arc(R * 0.03, -R * 0.22, R * 0.115, Math.PI, 0);
+        ctx.fill();
+        ctx.strokeStyle = '#263040';
+        ctx.lineWidth = Math.max(1, R * 0.01);
+        ctx.beginPath();
+        ctx.moveTo(R * 0.03, -R * 0.22);
+        ctx.lineTo(R * 0.03, -R * 0.08);
+        ctx.stroke();
+      }
+    }
+    ctx.restore();
+
+    // Sweep Second Hand
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(secAng);
+    ctx.strokeStyle = cfg.weather === 'storm' ? '#e5533a' : '#c89b4f';
+    ctx.lineWidth = Math.max(1.2, R * 0.009);
+    ctx.beginPath();
+    ctx.moveTo(-R * 0.22, 0);
+    ctx.lineTo(R * 0.80, 0);
+    ctx.stroke();
+    ctx.fillStyle = '#d4b073';
+    ctx.beginPath(); ctx.arc(0, 0, R * 0.032, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Glass Weather Layers (above hands!)
+    if (cfg.weather === 'rain' || cfg.weather === 'storm') {
+      ctx.strokeStyle = 'rgba(170,212,255,0.55)';
+      ctx.lineWidth = Math.max(1.2, R * 0.01);
+      const drops = [[-0.55,-0.35],[-0.25,0.12],[0.38,-0.25],[0.55,0.22],[-0.1,-0.58],[0.18,0.45],[-0.48,0.35],[0.62,-0.1]];
+      for (const [dx, dy] of drops) {
+        ctx.beginPath();
+        ctx.moveTo(cx + dx * R, cy + dy * R);
+        ctx.lineTo(cx + (dx - 0.03) * R, cy + (dy + 0.12) * R);
+        ctx.stroke();
+      }
+    }
+    if (cfg.weather === 'storm') {
+      // Mid-flash lightning bolt
+      ctx.strokeStyle = '#fff5d1';
+      ctx.lineWidth = Math.max(2, R * 0.018);
+      ctx.shadowColor = '#ffd97a';
+      ctx.shadowBlur = R * 0.12;
+      ctx.beginPath();
+      ctx.moveTo(cx + R * 0.35, cy - R * 0.82);
+      ctx.lineTo(cx + R * 0.22, cy - R * 0.42);
+      ctx.lineTo(cx + R * 0.32, cy - R * 0.36);
+      ctx.lineTo(cx + R * 0.12, cy + R * 0.02);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
+    }
+    if (cfg.weather === 'snow' || cfg.plate === 'frost') {
+      // Fern frost rim + drifting snowflakes
+      const fg = ctx.createRadialGradient(cx, cy, R * 0.72, cx, cy, R * 0.96);
+      fg.addColorStop(0, 'rgba(220,242,255,0)');
+      fg.addColorStop(1, 'rgba(218,240,255,0.68)');
+      ctx.fillStyle = fg;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+      ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      for (const [fx, fy, fr] of [[-0.5,-0.2,0.02],[0.4,-0.5,0.018],[0.55,0.1,0.022],[-0.3,0.55,0.016],[0.15,-0.32,0.018],[-0.6,0.25,0.019]]) {
+        ctx.beginPath(); ctx.arc(cx + fx * R, cy + fy * R, fr * R, 0, Math.PI * 2); ctx.fill();
+      }
+    }
+    if (cfg.plate === 'heat') {
+      // Warm copper edge glow
+      const hg = ctx.createRadialGradient(cx, cy, R * 0.70, cx, cy, R * 0.96);
+      hg.addColorStop(0, 'rgba(225,112,52,0)');
+      hg.addColorStop(1, 'rgba(225,105,46,0.42)');
+      ctx.fillStyle = hg;
+      ctx.fillRect(cx - R, cy - R, R * 2, R * 2);
+    }
+    if (cfg.scrub) {
+      // Outer Rehaut scrub direction arc
+      ctx.strokeStyle = '#d4b073';
+      ctx.lineWidth = Math.max(3, R * 0.024);
+      ctx.setLineDash([R * 0.05, R * 0.03]);
+      ctx.beginPath();
+      ctx.arc(cx, cy, R * 0.94, -Math.PI * 0.25, Math.PI * 0.28);
+      ctx.stroke();
+      ctx.setLineDash([]);
+    }
+
+    ctx.restore(); // end clip
+    ctx.restore();
+  }
+
+  // ---- Helper: Simulated Real-Desk iPad Photo Backdrop ----
+  function drawRealDeskScene(ctx, W, H, dialCfg, mood) {
+    // Desk backdrop (walnut wood + soft desk lamp pool)
+    const bg = ctx.createLinearGradient(0, 0, 0, H);
+    if (mood === 'bright') {
+      bg.addColorStop(0, '#e9e2d4');
+      bg.addColorStop(0.62, '#d9cbb7');
+      bg.addColorStop(0.63, '#b8946e');
+      bg.addColorStop(1, '#8c6948');
+    } else {
+      bg.addColorStop(0, '#191d26');
+      bg.addColorStop(0.58, '#23201e');
+      bg.addColorStop(0.60, '#443225');
+      bg.addColorStop(1, '#261a12');
+    }
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, W, H);
+
+    // Warm desk lamp light pool
+    const lamp = ctx.createRadialGradient(W * 0.78, H * 0.14, 10, W * 0.78, H * 0.14, W * 0.75);
+    lamp.addColorStop(0, mood === 'bright' ? 'rgba(255,248,228,0.65)' : 'rgba(246,195,122,0.22)');
+    lamp.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = lamp;
+    ctx.fillRect(0, 0, W, H);
+
+    // Aluminum iPad stand base
+    const ipadW = W * 0.78;
+    const ipadH = ipadW * 0.75;
+    const ix = (W - ipadW) / 2;
+    const iy = mood === 'bright' ? H * 0.22 : H * 0.35;
+    ctx.fillStyle = mood === 'bright' ? '#9fa5ae' : '#585e68';
+    roundRect(ctx, W * 0.34, iy + ipadH + H * 0.035, W * 0.32, H * 0.022, 8);
+    ctx.fill();
+    ctx.fillStyle = mood === 'bright' ? '#b8bec7' : '#6c737f';
+    ctx.fillRect(W * 0.465, iy + ipadH - 4, W * 0.07, H * 0.045);
+
+    // Soft cast shadow
+    ctx.fillStyle = 'rgba(0,0,0,0.34)';
+    ctx.beginPath();
+    ctx.ellipse(W * 0.5, iy + ipadH + H * 0.068, ipadW * 0.42, H * 0.018, 0, 0, Math.PI * 2);
+    ctx.fill();
+
+    // iPad hardware bezel
+    ctx.fillStyle = '#0a0b0e';
+    ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+    ctx.lineWidth = 3;
+    roundRect(ctx, ix, iy, ipadW, ipadH, W * 0.036);
+    ctx.fill();
+    ctx.stroke();
+
+    // Screen area
+    const pad = W * 0.022;
+    ctx.fillStyle = '#050608';
+    roundRect(ctx, ix + pad, iy + pad, ipadW - pad * 2, ipadH - pad * 2, W * 0.02);
+    ctx.fill();
+
+    // Live Dial inside iPad screen
+    drawDial(ctx, W * 0.5, iy + ipadH * 0.5, (ipadH - pad * 2) * 0.43, dialCfg);
+  }
+
+  // ---- Render XHS 3:4 Slide across 3 Structurally Different Variants ----
+  function renderXHSSlide(canvas, variantKey, slideIdx) {
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    ctx.clearRect(0, 0, W, H);
+    const s = SLIDES[slideIdx];
+    const scale = W / 1080;
+    ctx.save();
+    ctx.scale(scale, scale);
+    const w = 1080, h = 1440;
+
+    // Theme tokens per variant (distinct structure, not just palette!)
+    const isA = variantKey === 'A';
+    const isB = variantKey === 'B';
+    const isC = variantKey === 'C';
+
+    // Base Background
+    if (isA) {
+      const g = ctx.createLinearGradient(0, 0, 0, h);
+      g.addColorStop(0, '#0b0d12'); g.addColorStop(1, '#141923');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
+    } else if (isB) {
+      ctx.fillStyle = '#f5f0e6'; ctx.fillRect(0, 0, w, h);
+      ctx.strokeStyle = 'rgba(28,27,25,0.12)'; ctx.lineWidth = 2;
+      ctx.strokeRect(44, 44, w - 88, h - 88);
+    } else {
+      ctx.fillStyle = '#10141c'; ctx.fillRect(0, 0, w, h);
+      // Structured top header band in Variant C
+      ctx.fillStyle = '#19202e';
+      ctx.fillRect(0, 0, w, 290);
+      ctx.fillStyle = '#e0b768';
+      ctx.fillRect(0, 290, w, 5);
+    }
+
+    const inkPrimary = isB ? '#1c1b19' : '#f4f5f7';
+    const inkMuted = isB ? '#6e655a' : '#9aa4b5';
+    const accent = isB ? '#b86b35' : '#d8b470';
+
+    // ---- SLIDE 1: COVER ----
+    if (slideIdx === 0) {
+      const dialCfg = { plate: 'day', temp: 18, feels: 18, weather: 'clear', hour: 10, min: 9, resident: 'keeper', term: '' };
+      if (isA) {
+        drawRealDeskScene(ctx, w, h, dialCfg, 'dark');
+        // Minimal top-left gallery editorial title
+        ctx.fillStyle = accent;
+        ctx.font = '600 26px "PingFang SC", sans-serif';
+        ctx.fillText('胖咪时钟 · PANGMICLOCK', 76, 128);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '600 72px "Lantinghei SC", "PingFang SC", sans-serif';
+        ctx.fillText(s.title, 76, 224);
+        ctx.fillStyle = 'rgba(240,242,247,0.82)';
+        ctx.font = '400 40px "Songti SC", serif';
+        ctx.fillText(s.sub, 76, 290);
+        // Subtle bottom-left desk metadata
+        ctx.fillStyle = 'rgba(255,255,255,0.55)';
+        ctx.font = '500 26px "PingFang SC", sans-serif';
+        ctx.fillText('上海 18°C · 免费开源 · iPadOS 18', 76, 1368);
+      } else if (isB) {
+        drawRealDeskScene(ctx, w, h, dialCfg, 'bright');
+        // Bottom frosted paper editorial band (top 75% uninterrupted photo!)
+        ctx.fillStyle = 'rgba(246, 241, 231, 0.94)';
+        roundRect(ctx, 56, 1086, w - 112, 292, 24);
+        ctx.fill();
+        ctx.strokeStyle = 'rgba(184,107,53,0.35)'; ctx.lineWidth = 2; ctx.stroke();
+        ctx.fillStyle = accent;
+        ctx.font = '600 26px "PingFang SC", sans-serif';
+        ctx.fillText('01 / 07 · DESK CLOCK NOTE', 102, 1152);
+        ctx.fillStyle = '#1c1b19';
+        ctx.font = '700 68px "Songti SC", serif';
+        ctx.fillText(s.title, 102, 1244);
+        ctx.fillStyle = '#5c5347';
+        ctx.font = '500 36px "PingFang SC", sans-serif';
+        ctx.fillText(s.sub + ' · 开源免费', 102, 1318);
+      } else {
+        // Variant C: Crisp Specimen Cover — Bold top hook band + huge hero Dial below
+        drawRealDeskScene(ctx, w, h, dialCfg, 'dark');
+        ctx.fillStyle = 'rgba(14,18,26,0.92)';
+        ctx.fillRect(0, 0, w, 352);
+        ctx.fillStyle = '#e0b768';
+        ctx.fillRect(0, 352, w, 6);
+        ctx.fillStyle = '#e0b768';
+        roundRect(ctx, 72, 66, 286, 48, 999); ctx.fill();
+        ctx.fillStyle = '#10141c';
+        ctx.font = '700 26px "PingFang SC", sans-serif';
+        ctx.fillText('吃灰 iPad 改造实录', 98, 99);
+        ctx.fillStyle = '#ffffff';
+        ctx.font = '700 80px "Lantinghei SC", "PingFang SC", sans-serif';
+        ctx.fillText(s.title, 72, 224);
+        ctx.fillStyle = '#cfd7e6';
+        ctx.font = '500 38px "PingFang SC", sans-serif';
+        ctx.fillText(s.sub, 72, 298);
+      }
+      ctx.restore();
+      return;
+    }
+
+    // ---- Shared Header Helper for Slides 2..7 (structurally unique per variant) ----
+    if (isA) {
+      ctx.fillStyle = accent;
+      ctx.font = '600 24px "PingFang SC", sans-serif';
+      ctx.fillText(`0${s.num} / 07`, 76, 108);
+      ctx.fillStyle = inkPrimary;
+      ctx.font = '600 54px "PingFang SC", sans-serif';
+      ctx.fillText(s.title, 76, 186);
+      ctx.fillStyle = inkMuted;
+      ctx.font = '400 30px "Songti SC", serif';
+      ctx.fillText(s.sub, 76, 240);
+    } else if (isB) {
+      ctx.fillStyle = accent;
+      ctx.font = '700 26px "Songti SC", serif';
+      ctx.fillText(`NO.0${s.num}`, 88, 122);
+      ctx.strokeStyle = accent; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(196, 114); ctx.lineTo(w - 88, 114); ctx.stroke();
+      ctx.fillStyle = inkPrimary;
+      ctx.font = '700 52px "Songti SC", serif';
+      ctx.fillText(s.title, 88, 200);
+      ctx.fillStyle = inkMuted;
+      ctx.font = '400 28px "PingFang SC", sans-serif';
+      ctx.fillText(s.sub, 88, 250);
+    } else {
+      ctx.fillStyle = accent;
+      ctx.font = '700 26px "PingFang SC", sans-serif';
+      ctx.fillText(`STEP 0${s.num} · 胖咪时钟图鉴`, 72, 92);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 54px "Lantinghei SC", "PingFang SC", sans-serif';
+      ctx.fillText(s.title, 72, 178);
+      ctx.fillStyle = '#b9c4d8';
+      ctx.font = '500 30px "PingFang SC", sans-serif';
+      ctx.fillText(s.sub, 72, 238);
+    }
+
+    // ---- SLIDE 2: Origin & 3-Point Anatomy ----
+    if (slideIdx === 1) {
+      const dial = { plate: 'day', temp: 18, feels: 18, weather: 'clear', hour: 10, min: 9, resident: 'keeper', term: '' };
+      if (isA) {
+        drawDial(ctx, 540, 770, 360, dial);
+        const tags = [
+          [76, 420, 410, 560, '真实天文天空', '日月按实际经纬度升落'],
+          [710, 420, 580, 620, '温度小人 + 指针', '体感穿衣一眼即知'],
+          [690, 1130, 540, 955, '6点位无框印刷', '农历与二十四节气']
+        ];
+        for (const [tx, ty, px, py, head, body] of tags) {
+          ctx.strokeStyle = 'rgba(216,180,112,0.75)'; ctx.lineWidth = 2;
+          ctx.beginPath(); ctx.moveTo(tx + 120, ty + 20); ctx.lineTo(px, py); ctx.stroke();
+          ctx.fillStyle = accent; ctx.beginPath(); ctx.arc(px, py, 7, 0, Math.PI * 2); ctx.fill();
+          ctx.fillStyle = '#fff'; ctx.font = '600 30px "PingFang SC", sans-serif'; ctx.fillText(head, tx, ty);
+          ctx.fillStyle = inkMuted; ctx.font = '400 23px "PingFang SC", sans-serif'; ctx.fillText(body, tx, ty + 36);
+        }
+      } else if (isB) {
+        // Warm paper side-margin editorial card
+        ctx.fillStyle = '#14171f';
+        roundRect(ctx, 88, 310, 904, 680, 28); ctx.fill();
+        drawDial(ctx, 540, 650, 290, dial);
+        const rows = [
+          ['01 天文天空', '不画假渐变，太阳与月相按真实天文位置运转'],
+          ['02 指针载温', '温度小人直接站进时针，告别满屏数字小方块'],
+          ['03 无框历法', '公历、农历与二十四节气直接印刷在表盘底部']
+        ];
+        rows.forEach(([k, v], i) => {
+          const y = 1068 + i * 96;
+          ctx.fillStyle = accent; ctx.font = '700 28px "PingFang SC", sans-serif'; ctx.fillText(k, 88, y);
+          ctx.fillStyle = inkPrimary; ctx.font = '400 28px "PingFang SC", sans-serif'; ctx.fillText(v, 288, y);
+        });
+      } else {
+        drawDial(ctx, 540, 690, 320, dial);
+        const pills = ['真实天文日月轨迹', '温度小人体感换装', '无框农历与节气印刷'];
+        pills.forEach((txt, i) => {
+          const y = 1086 + i * 86;
+          ctx.fillStyle = '#1b2333';
+          roundRect(ctx, 72, y, w - 144, 68, 16); ctx.fill();
+          ctx.fillStyle = accent;
+          ctx.font = '700 28px "PingFang SC", sans-serif';
+          ctx.fillText(`0${i+1}`, 104, y + 44);
+          ctx.fillStyle = '#fff';
+          ctx.font = '600 30px "PingFang SC", sans-serif';
+          ctx.fillText(txt, 178, y + 44);
+        });
+      }
+    }
+
+    // ---- SLIDE 3: 3-State Temperature Keeper Outfits ----
+    if (slideIdx === 2) {
+      const states = [
+        { tag: '-8°C · 严寒雪人', desc: '穿厚衣结冰霜，表圈染冷蓝', cfg: { plate: 'frost', temp: -4, feels: -8, weather: 'snow', hour: 10, min: 10, resident: 'keeper', term: '' } },
+        { tag: '8°C · 春雨打伞', desc: '自动撑起蓝伞，玻璃挂雨痕', cfg: { plate: 'day', temp: 10, feels: 8, weather: 'rain', hour: 10, min: 10, resident: 'keeper', term: '' } },
+        { tag: '35°C · 盛夏草帽', desc: '戴草帽摇扇子，边缘浮热浪', cfg: { plate: 'heat', temp: 34, feels: 35, weather: 'clear', hour: 10, min: 10, resident: 'keeper', term: '' } }
+      ];
+      if (isA) {
+        // Gallery triangular triptych (1 hero top + 2 bottom)
+        drawDial(ctx, 540, 560, 235, states[0].cfg);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#fff'; ctx.font = '600 30px "PingFang SC", sans-serif'; ctx.fillText(states[0].tag, 540, 845);
+        drawDial(ctx, 300, 1085, 195, states[1].cfg);
+        ctx.fillText(states[1].tag, 300, 1326);
+        drawDial(ctx, 780, 1085, 195, states[2].cfg);
+        ctx.fillText(states[2].tag, 780, 1326);
+        ctx.textAlign = 'left';
+      } else if (isB) {
+        // 3 vertical magazine columns on warm paper
+        states.forEach((st, i) => {
+          const cx = 216 + i * 324;
+          ctx.fillStyle = '#151922';
+          roundRect(ctx, cx - 144, 340, 288, 690, 24); ctx.fill();
+          drawDial(ctx, cx, 610, 128, st.cfg);
+          ctx.textAlign = 'center';
+          ctx.fillStyle = '#f5f0e6'; ctx.font = '700 28px "PingFang SC", sans-serif'; ctx.fillText(st.tag, cx, 828);
+          ctx.fillStyle = '#b4bccb'; ctx.font = '400 22px "PingFang SC", sans-serif'; ctx.fillText(st.desc.slice(0, 8), cx, 878);
+          ctx.fillText(st.desc.slice(8), cx, 912);
+          ctx.textAlign = 'left';
+        });
+        ctx.fillStyle = inkMuted; ctx.font = '500 28px "PingFang SC", sans-serif';
+        ctx.fillText('提示：轻点时针上的温度小人，会当场跳起来切换闲暇小动作。', 88, 1140);
+      } else {
+        // Variant C: 3 full-width horizontal comparison strips!
+        states.forEach((st, i) => {
+          const y = 342 + i * 340;
+          ctx.fillStyle = '#182030';
+          roundRect(ctx, 64, y, w - 128, 304, 24); ctx.fill();
+          ctx.strokeStyle = 'rgba(224,183,104,0.28)'; ctx.lineWidth = 2; ctx.stroke();
+          drawDial(ctx, 248, y + 152, 126, st.cfg);
+          ctx.fillStyle = accent; ctx.font = '700 40px "PingFang SC", sans-serif';
+          ctx.fillText(st.tag, 424, y + 132);
+          ctx.fillStyle = '#d8e0ee'; ctx.font = '400 30px "PingFang SC", sans-serif';
+          ctx.fillText(st.desc, 424, y + 194);
+        });
+      }
+    }
+
+    // ---- SLIDE 4: 4-State Glass Weather & Astronomical Sky ----
+    if (slideIdx === 3) {
+      const quads = [
+        { name: '雷雨闪电', sub: '玻璃落滴与闪电微光', cfg: { plate: 'night', temp: 14, feels: 11, weather: 'storm', hour: 20, min: 30, resident: 'keeper', term: '' } },
+        { name: '冬雪冰霜', sub: '边缘霜花与落雪', cfg: { plate: 'frost', temp: -3, feels: -6, weather: 'snow', hour: 15, min: 20, resident: 'keeper', term: '' } },
+        { name: '黄昏暮光', sub: '真实日落金光过渡', cfg: { plate: 'dusk', temp: 16, feels: 16, weather: 'clear', hour: 16, min: 58, resident: 'keeper', term: '' } },
+        { name: '星空月相', sub: '真实星点与月相夜光', cfg: { plate: 'night', temp: 8, feels: 8, weather: 'stars', hour: 21, min: 15, resident: 'keeper', term: '' } }
+      ];
+      const topY = isC ? 344 : 318;
+      const cellW = 456, cellH = 492, gap = 28;
+      const startX = (w - cellW * 2 - gap) / 2;
+      quads.forEach((q, idx) => {
+        const col = idx % 2, row = Math.floor(idx / 2);
+        const x = startX + col * (cellW + gap);
+        const y = topY + row * (cellH + gap);
+        ctx.fillStyle = isB ? '#171b24' : '#161c28';
+        roundRect(ctx, x, y, cellW, cellH, 24); ctx.fill();
+        drawDial(ctx, x + cellW / 2, y + 206, 162, q.cfg);
+        ctx.textAlign = 'center';
+        ctx.fillStyle = '#ffffff'; ctx.font = '600 32px "PingFang SC", sans-serif';
+        ctx.fillText(q.name, x + cellW / 2, y + 422);
+        ctx.fillStyle = '#9aa6ba'; ctx.font = '400 24px "PingFang SC", sans-serif';
+        ctx.fillText(q.sub, x + cellW / 2, y + 460);
+        ctx.textAlign = 'left';
+      });
+    }
+
+    // ---- SLIDE 5: Outer-Rehaut Scrub & 立春 Solar Term ----
+    if (slideIdx === 4) {
+      const cfg = { plate: 'day', temp: 6, feels: 5, weather: 'partly', hour: 10, min: 9, resident: 'keeper', term: '立春', scrub: true };
+      drawDial(ctx, isC ? 470 : 540, 720, 330, cfg);
+      // Macro Loupe Zoom showing 6 o'clock Solar Term printing
+      const lx = isC ? 820 : 810, ly = 1040, lr = 176;
+      ctx.save();
+      ctx.fillStyle = '#f8f5ee';
+      ctx.strokeStyle = accent;
+      ctx.lineWidth = 6;
+      ctx.beginPath(); ctx.arc(lx, ly, lr, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = '#303642'; ctx.font = '600 36px "PingFang SC", sans-serif';
+      ctx.fillText('2月4日 周四', lx, ly - 16);
+      ctx.fillStyle = '#c24634'; ctx.font = '700 44px "Songti SC", serif';
+      ctx.fillText('腊月廿八 · 立春', lx, ly + 44);
+      ctx.fillStyle = '#8a7f70'; ctx.font = '500 22px "PingFang SC", sans-serif';
+      ctx.fillText('6点位无框印刷放大', lx, ly + 96);
+      ctx.restore();
+      ctx.fillStyle = inkPrimary; ctx.font = '600 34px "PingFang SC", sans-serif';
+      ctx.fillText('手指顺外圈一滑：', 84, 1185);
+      ctx.fillStyle = inkMuted; ctx.font = '400 28px "PingFang SC", sans-serif';
+      ctx.fillText('可预览未来 72 小时天气，或前后 1 年日月与二十四节气', 84, 1242);
+    }
+
+    // ---- SLIDE 6: Wave-2 Teaser (Ink Brush + Pangmi Cat) ----
+    if (slideIdx === 5) {
+      const cfg = { plate: 'day', temp: 18, feels: 18, weather: 'clear', hour: 10, min: 9, resident: 'pangmiCat', term: '', ink: true };
+      drawDial(ctx, 540, 770, 360, cfg);
+      ctx.textAlign = 'center';
+      ctx.fillStyle = accent; ctx.font = '600 30px "PingFang SC", sans-serif';
+      ctx.fillText('水墨画风 × 胖咪橘猫驻守时针', 540, 1230);
+      ctx.fillStyle = inkMuted; ctx.font = '400 28px "PingFang SC", sans-serif';
+      ctx.fillText('还有 5 种艺术画风与会动的小表针，下期单独拍给大家看', 540, 1286);
+      ctx.textAlign = 'left';
+    }
+
+    // ---- SLIDE 7: Open-Source & Honest Requirements (Zero Links / Zero QR) ----
+    if (slideIdx === 6) {
+      const cardBg = isB ? '#ffffff' : '#181e2c';
+      ctx.fillStyle = cardBg;
+      roundRect(ctx, 84, 340, w - 168, 700, 28); ctx.fill();
+      ctx.strokeStyle = isB ? 'rgba(28,27,25,0.12)' : 'rgba(216,180,112,0.32)'; ctx.lineWidth = 2; ctx.stroke();
+
+      const items = [
+        ['项目名称', '胖咪时钟 · PangmiClock'],
+        ['开源状态', '个人独立开发，免费开源，无广告'],
+        ['系统要求', 'iPadOS 18 及以上（含 iPhone 与 Watch 版本）'],
+        ['安装现状', '暂未上架 App Store，有 Mac 可用免费 Apple ID 编译装到自己设备']
+      ];
+      items.forEach(([k, v], i) => {
+        const y = 436 + i * 146;
+        ctx.fillStyle = accent; ctx.font = '700 28px "PingFang SC", sans-serif';
+        ctx.fillText(k, 136, y);
+        ctx.fillStyle = inkPrimary; ctx.font = '500 30px "PingFang SC", sans-serif';
+        if (v.length > 22) {
+          ctx.fillText(v.slice(0, 21), 136, y + 48);
+          ctx.fillText(v.slice(21), 136, y + 90);
+        } else {
+          ctx.fillText(v, 136, y + 48);
+        }
+      });
+
+      // Compliant in-platform closing prompt (zero external links / zero QR / zero diversion words)
+      ctx.fillStyle = isB ? '#f0e7d8' : 'rgba(216,180,112,0.14)';
+      roundRect(ctx, 84, 1106, w - 168, 196, 24); ctx.fill();
+      ctx.textAlign = 'center';
+      ctx.fillStyle = accent; ctx.font = '700 34px "PingFang SC", sans-serif';
+      ctx.fillText('想要上架 App Store 吗？聊聊你的想法', 540, 1188);
+      ctx.fillStyle = inkMuted; ctx.font = '400 28px "PingFang SC", sans-serif';
+      ctx.fillText('大家家里的闲置 iPad，平时都拿来做什么了？', 540, 1248);
+      ctx.textAlign = 'left';
+    }
+
+    ctx.restore();
+  }
+
+  // ---- Render Douyin / XHS 9:16 Safe-Zone Simulator (1080×1920) ----
+  function renderDouyinFrame() {
+    const canvas = document.getElementById('douyin-canvas');
+    const ctx = canvas.getContext('2d');
+    const W = 1080, H = 1920;
+    ctx.clearRect(0, 0, W, H);
+    const beat = BEATS[state.beat];
+    const isB = state.variant === 'B';
+    const isC = state.variant === 'C';
+
+    if (beat.mode === 'real-desk') {
+      drawRealDeskScene(ctx, W, H, beat.dial, isB ? 'bright' : 'dark');
+    } else {
+      // Horological Showcase Frame (locked in ticket 058: #0B0D12, Dial within x:96..984, y:260..1240)
+      const bg = ctx.createLinearGradient(0, 0, 0, H);
+      if (isB) {
+        bg.addColorStop(0, '#1e1b18'); bg.addColorStop(1, '#12100e');
+      } else {
+        bg.addColorStop(0, '#0b0d12'); bg.addColorStop(1, '#141925');
+      }
+      ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+
+      // Framed 4:3 iPad screen showcase strictly inside safe zone (y: 280..1230 <= 1330 floor!)
+      const fx = 96, fy = 330, fw = 888, fh = 888;
+      ctx.fillStyle = '#07090d';
+      ctx.strokeStyle = isC ? 'rgba(224,183,104,0.55)' : 'rgba(216,180,112,0.32)';
+      ctx.lineWidth = isC ? 4 : 2;
+      roundRect(ctx, fx, fy, fw, fh, 38); ctx.fill(); ctx.stroke();
+      drawDial(ctx, W / 2, fy + fh / 2, 372, beat.dial);
+    }
+
+    // Minimal Scene Tag above showcase (y: 255..305, below top 240 danger line!)
+    ctx.save();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isC ? 'rgba(224,183,104,0.95)' : 'rgba(20,24,34,0.82)';
+    roundRect(ctx, 270, 252, 540, 56, 999); ctx.fill();
+    ctx.strokeStyle = 'rgba(216,180,112,0.5)'; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = isC ? '#0b0d12' : '#f1d39a';
+    ctx.font = '600 28px "PingFang SC", sans-serif';
+    ctx.fillText(beat.sceneTag, W / 2, 290);
+    ctx.restore();
+
+    // Burned-in Chinese Rhythm Subtitle Pill (strictly y: 1352..1474 <= 1490, width <= 640!)
+    ctx.save();
+    const subW = 636, subH = 118, subX = (W - subW) / 2, subY = 1352;
+    ctx.fillStyle = isB ? 'rgba(245,240,230,0.94)' : 'rgba(10,12,18,0.86)';
+    roundRect(ctx, subX, subY, subW, subH, 22); ctx.fill();
+    ctx.strokeStyle = isB ? 'rgba(184,107,53,0.4)' : 'rgba(255,255,255,0.16)';
+    ctx.lineWidth = 2; ctx.stroke();
+    ctx.textAlign = 'center';
+    ctx.fillStyle = isB ? '#1c1b19' : '#ffffff';
+    ctx.font = '600 36px "PingFang SC", sans-serif';
+    ctx.fillText(beat.sub1, W / 2, subY + 48);
+    ctx.fillStyle = isC ? '#f2cc7b' : (isB ? '#8a4c20' : '#d8dce6');
+    ctx.font = '500 32px "PingFang SC", sans-serif';
+    ctx.fillText(beat.sub2, W / 2, subY + 96);
+    ctx.restore();
+
+    // ---- OPTIONAL OVERLAY 1: Verified Safe-Zone Danger Grid (research/009) ----
+    if (state.showSafeZones) {
+      ctx.save();
+      ctx.fillStyle = 'rgba(255, 56, 86, 0.22)';
+      // Top danger y: 0..240
+      ctx.fillRect(0, 0, W, 240);
+      // Bottom subtitle floor danger y: 1490..1920
+      ctx.fillRect(0, 1490, W, H - 1490);
+      // Right engagement column x: 890..1080 below y=820
+      ctx.fillRect(890, 820, 190, 670);
+      // 20:9 horizontal crop margin x<96, x>984
+      ctx.fillStyle = 'rgba(255, 184, 56, 0.16)';
+      ctx.fillRect(0, 240, 96, 1250);
+      ctx.fillRect(984, 240, 96, 1250);
+
+      // Dashed guide lines
+      ctx.strokeStyle = 'rgba(255, 92, 118, 0.9)';
+      ctx.lineWidth = 3;
+      ctx.setLineDash([14, 10]);
+      // Top 240
+      ctx.beginPath(); ctx.moveTo(0, 240); ctx.lineTo(W, 240); ctx.stroke();
+      // Foreground floor 1330
+      ctx.strokeStyle = 'rgba(92, 224, 178, 0.9)';
+      ctx.beginPath(); ctx.moveTo(0, 1330); ctx.lineTo(W, 1330); ctx.stroke();
+      // Subtitle floor 1490
+      ctx.strokeStyle = 'rgba(255, 92, 118, 0.95)';
+      ctx.beginPath(); ctx.moveTo(0, 1490); ctx.lineTo(W, 1490); ctx.stroke();
+      ctx.setLineDash([]);
+
+      // Coordinate labels
+      ctx.fillStyle = '#ffd1d9'; ctx.font = '700 24px monospace';
+      ctx.fillText('TOP DANGER y <= 240px', 28, 222);
+      ctx.fillStyle = '#8ef5d0';
+      ctx.fillText('iPAD FLOOR y = 1330px', 28, 1316);
+      ctx.fillStyle = '#ffd1d9';
+      ctx.fillText('SUBTITLE FLOOR y = 1490px (bottom 430px)', 28, 1524);
+      ctx.restore();
+    }
+
+    // ---- OPTIONAL OVERLAY 2: Realistic Douyin UI ----
+    if (state.showDouyinUI) {
+      ctx.save();
+      // Top tabs
+      ctx.fillStyle = 'rgba(255,255,255,0.65)';
+      ctx.font = '600 32px "PingFang SC", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('关注    朋友    推荐', W / 2, 148);
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(W / 2 + 78, 162, 54, 5);
+      // Right engagement column (x: 910..1055, y: 920..1580)
+      const icons = ['●', '♥ 2.4w', '💬 618', '★ 9.1k', '↗ 412'];
+      icons.forEach((lbl, i) => {
+        const iy = 950 + i * 132;
+        ctx.fillStyle = 'rgba(255,255,255,0.88)';
+        ctx.font = '600 30px "PingFang SC", sans-serif';
+        ctx.fillText(lbl, 982, iy);
+      });
+      // Lower-left AI Self-Declaration badge + caption (y: 1545..1840)
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(255,255,255,0.18)';
+      roundRect(ctx, 36, 1548, 248, 42, 8); ctx.fill();
+      ctx.fillStyle = 'rgba(255,255,255,0.86)';
+      ctx.font = '500 22px "PingFang SC", sans-serif';
+      ctx.fillText('ⓘ 作者声明：包含AI生成', 50, 1577);
+      ctx.fillStyle = '#ffffff';
+      ctx.font = '700 34px "PingFang SC", sans-serif';
+      ctx.fillText('@胖咪开发者', 36, 1646);
+      ctx.font = '400 30px "PingFang SC", sans-serif';
+      ctx.fillText('家里闲置iPad别吃灰，给它写了个会穿衣服的桌面时钟', 36, 1698);
+      ctx.fillStyle = '#d4d8e2';
+      ctx.fillText('#闲置iPad #桌面时钟 #桌搭 #独立开发', 36, 1748);
+      // Bottom nav bar
+      ctx.fillStyle = 'rgba(0,0,0,0.85)';
+      ctx.fillRect(0, 1800, W, 120);
+      ctx.fillStyle = 'rgba(255,255,255,0.75)';
+      ctx.textAlign = 'center';
+      ctx.font = '600 30px "PingFang SC", sans-serif';
+      ctx.fillText('首页      朋友      [+]      消息      我', W / 2, 1868);
+      ctx.restore();
+    }
+
+    // ---- OPTIONAL OVERLAY 3: Xiaohongshu Video UI + 3:4 Cover Crop Guide ----
+    if (state.showXhsVidUI) {
+      ctx.save();
+      ctx.strokeStyle = '#ff4d6a';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(8, 240, W - 16, 1440);
+      ctx.fillStyle = '#ff4d6a';
+      ctx.font = '700 26px "PingFang SC", sans-serif';
+      ctx.fillText('小红书 3:4 封面裁切框 (y: 240..1680)', 34, 278);
+      ctx.fillStyle = 'rgba(0,0,0,0.72)';
+      ctx.fillRect(0, 1740, W, 180);
+      ctx.fillStyle = '#fff';
+      ctx.font = '500 28px "PingFang SC", sans-serif';
+      ctx.fillText('说点什么…               ♡ 1.2k   ★ 890   💬 142', 44, 1842);
+      ctx.restore();
+    }
+  }
+
+  // ---- Controls & Master Render ----
+  function buildControls() {
+    const sc = document.getElementById('slide-controls');
+    sc.innerHTML = '';
+    SLIDES.forEach((s, idx) => {
+      const b = document.createElement('button');
+      b.className = 'slide-btn' + (idx === state.slide ? ' active' : '');
+      b.textContent = s.short;
+      b.onclick = () => { state.slide = idx; renderAll(); };
+      sc.appendChild(b);
+    });
+
+    const bl = document.getElementById('beat-list');
+    bl.innerHTML = '';
+    BEATS.forEach((bt, idx) => {
+      const b = document.createElement('button');
+      b.className = 'beat-btn' + (idx === state.beat ? ' active' : '');
+      b.innerHTML = `<b>${bt.time}</b>${bt.label}`;
+      b.onclick = () => { state.beat = idx; renderAll(); };
+      bl.appendChild(b);
+    });
+  }
+
+  function renderAll() {
+    const vObj = VARIANTS.find(v => v.key === state.variant);
+    document.getElementById('variant-label').innerHTML =
+      `Variant ${vObj.key} · ${vObj.name}<small>按键盘 ← / → 或点击切换 ?variant=A|B|C</small>`;
+    document.getElementById('variant-desc-tag').textContent = `${vObj.name} — ${vObj.desc}`;
+    document.getElementById('state-pill').textContent =
+      `Variant ${vObj.key} (${vObj.en}) · Slide ${state.slide + 1}/7 · Beat ${state.beat + 1}/6`;
+
+    const s = SLIDES[state.slide];
+    document.getElementById('slide-caption-box').innerHTML =
+      `<strong>第 ${s.num} 页（${s.short}）：${s.title}</strong><br/>${s.note}`;
+
+    renderXHSSlide(document.getElementById('feed-cover-canvas'), state.variant, 0);
+    renderXHSSlide(document.getElementById('xhs-slide-canvas'), state.variant, state.slide);
+    renderDouyinFrame();
+    buildControls();
+
+    document.getElementById('toggle-douyin').classList.toggle('on', state.showDouyinUI);
+    document.getElementById('toggle-xhs-vid').classList.toggle('on', state.showXhsVidUI);
+    document.getElementById('toggle-safe').classList.toggle('on', state.showSafeZones);
+  }
+
+  document.getElementById('prev-variant').onclick = () => cycleVariant(-1);
+  document.getElementById('next-variant').onclick = () => cycleVariant(1);
+  document.getElementById('toggle-douyin').onclick = () => { state.showDouyinUI = !state.showDouyinUI; renderAll(); };
+  document.getElementById('toggle-xhs-vid').onclick = () => { state.showXhsVidUI = !state.showXhsVidUI; renderAll(); };
+  document.getElementById('toggle-safe').onclick = () => { state.showSafeZones = !state.showSafeZones; renderAll(); };
+
+  window.addEventListener('keydown', (e) => {
+    const tag = (e.target && e.target.tagName || '').toLowerCase();
+    if (tag === 'input' || tag === 'textarea' || (e.target && e.target.isContentEditable)) return;
+    if (e.key === 'ArrowLeft') cycleVariant(-1);
+    if (e.key === 'ArrowRight') cycleVariant(1);
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>
