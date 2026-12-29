@@ -44,7 +44,9 @@ struct WeatherScene {
 
     /// Deterministic 0..<1 values for particle `i`, independent per channel.
     func rand(_ i: Int, _ channel: Int) -> Double {
-        var x = UInt64(truncatingIfNeeded: i &* 2_654_435_761 &+ channel &* 40_503)
+        let a = UInt64(bitPattern: Int64(i)) &* 2_654_435_761
+        let b = UInt64(bitPattern: Int64(channel)) &* 40_503
+        var x = a &+ b
         x ^= x >> 13; x = x &* 0x5BD1_E995; x ^= x >> 15
         return Double(x % 10_000) / 10_000
     }

@@ -26,7 +26,9 @@ struct Companions {
     }
 
     static func rand(_ i: Int, _ channel: Int) -> Double {
-        var x = UInt64(truncatingIfNeeded: i &* 2_654_435_761 &+ channel &* 40_503 &+ 977)
+        let a = UInt64(bitPattern: Int64(i)) &* 2_654_435_761
+        let b = UInt64(bitPattern: Int64(channel)) &* 40_503
+        var x = a &+ b &+ 977
         x ^= x >> 13; x = x &* 0x5BD1_E995; x ^= x >> 15
         return Double(x % 10_000) / 10_000
     }

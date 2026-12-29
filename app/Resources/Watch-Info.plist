@@ -39,6 +39,8 @@
 	<string>To place the sun, moon, and weather on your dial for where you are.</string>
 	<key>OpenMeteoAPIKey</key>
 	<string>$(OPEN_METEO_API_KEY)</string>
+	<key>WKApplication</key>
+	<true/>
 	<key>WKCompanionAppBundleIdentifier</key>
 	<string>com.pangmiclock.app</string>
 	<key>WKRunsIndependentlyOfCompanionApp</key>

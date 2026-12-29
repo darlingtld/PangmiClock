@@ -124,6 +124,7 @@ targets:
       properties:
         CFBundleDisplayName: PangmiClock
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
+        WKApplication: true
         WKCompanionAppBundleIdentifier: com.pangmiclock.app
         WKRunsIndependentlyOfCompanionApp: true
         NSLocationWhenInUseUsageDescription: To place the sun, moon, and weather on your dial for where you are.
