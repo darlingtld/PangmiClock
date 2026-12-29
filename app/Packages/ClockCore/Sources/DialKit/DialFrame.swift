@@ -46,6 +46,10 @@ public struct DialFrame: Sendable {
     /// Preview offset while Time-Scrubbing; hides the second hand.
     public var isPreview: Bool
     public var handStyle: HandStyle
+    /// Hand Form setting; `.classic` draws `handStyle` hands.
+    public var handForm: HandForm
+    /// Rotation cadence used when `handForm == .ambient` or `HandStyleMode.auto` is active.
+    public var handRotationCadence: HandRotationCadence
     public var motion: DialMotion
     /// Deterministic seed minted on cold launch / >30s background return (spec §2.4).
     public var castSeed: UInt64
@@ -71,6 +75,7 @@ public struct DialFrame: Sendable {
     public init(date: Date, timeZone: TimeZone, sky: SkyState, weather: WeatherFace, printing: DialPrinting?,
                 seconds: Double, surface: DialSurface, ink: DialInk = .fullColor, alwaysDark: Bool = false,
                 ambientPhase: Double = 0, isPreview: Bool = false, handStyle: HandStyle = .observatory,
+                handForm: HandForm = .classic, handRotationCadence: HandRotationCadence = .hourly,
                 motion: DialMotion = .snapshot, castSeed: UInt64 = 0, castAnchorMinute: Int? = nil,
                 castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
                 manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil,
@@ -88,6 +93,8 @@ public struct DialFrame: Sendable {
         self.ambientPhase = ambientPhase
         self.isPreview = isPreview
         self.handStyle = handStyle
+        self.handForm = handForm
+        self.handRotationCadence = handRotationCadence
         self.motion = motion
         self.castSeed = castSeed
         self.castAnchorMinute = castAnchorMinute
@@ -110,7 +117,9 @@ public struct DialFrame: Sendable {
                             language: DialLanguage, surface: DialSurface, ink: DialInk = .fullColor,
                             alwaysDark: Bool = false, strictBeijingTime: Bool = false,
                             ambientPhase: Double = 0, isPreview: Bool = false, beat: Double = 8,
-                            handStyle: HandStyle = .observatory, motion: DialMotion = .snapshot,
+                            handStyle: HandStyleMode = .auto, handForm: HandForm = .ambient,
+                            handRotationCadence: HandRotationCadence = .hourly,
+                            motion: DialMotion = .snapshot,
                             castSeed: UInt64 = 0, castAnchorMinute: Int? = nil,
                             castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
                             manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil,
@@ -118,6 +127,10 @@ public struct DialFrame: Sendable {
                             bezelRotation: Double = 0, scrubPulse: Double = 0) -> DialFrame {
         let rawSeconds = Double(Calendar.current.component(.second, from: date))
             + date.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
+        let resolvedStyle: HandStyle = switch handStyle {
+        case .auto: HandStyleDirector.style(at: date, timeZone: timeZone, cadence: handRotationCadence)
+        case .fixed(let s): s
+        }
         return DialFrame(
             date: date,
             timeZone: timeZone,
@@ -131,7 +144,9 @@ public struct DialFrame: Sendable {
             alwaysDark: alwaysDark,
             ambientPhase: ambientPhase,
             isPreview: isPreview,
-            handStyle: handStyle,
+            handStyle: resolvedStyle,
+            handForm: handForm,
+            handRotationCadence: handRotationCadence,
             motion: motion,
             castSeed: castSeed,
             castAnchorMinute: castAnchorMinute,

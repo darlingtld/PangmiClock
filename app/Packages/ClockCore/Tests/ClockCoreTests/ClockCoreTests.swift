@@ -527,21 +527,70 @@ struct WeatherTests {
 
 @Suite("Settings")
 struct SettingsTests {
-    @Test("Settings saved before hand styles existed still decode, defaulting to Observatory")
+    @Test("Settings saved before auto-rotation existed still decode and migrate old defaults")
     func oldSettingsDecode() throws {
         let old = #"{"language":"zh-Hant","alwaysDark":true,"strictBeijingTime":false,"lichunYearBoundary":true,"keepAwakeWhileCharging":false}"#
         let s = try JSONDecoder().decode(SharedPlaces.Settings.self, from: Data(old.utf8))
         #expect(s.language == .traditionalChinese && s.alwaysDark && s.lichunYearBoundary)
         #expect(s.keepAwake == .never) // legacy keepAwakeWhileCharging: false
-        #expect(s.handStyle == .observatory)
+        #expect(s.handStyle == .auto)
+        #expect(s.handForm == .ambient)
+        #expect(s.handRotationCadence == .hourly)
         let charging = try JSONDecoder().decode(SharedPlaces.Settings.self,
                                                 from: Data(#"{"keepAwakeWhileCharging":true}"#.utf8))
         #expect(charging.keepAwake == .whileCharging)
         var round = s
-        round.handStyle = .inkBrush
+        round.handStyle = .fixed(.inkBrush)
         round.keepAwake = .always
         let back = try JSONDecoder().decode(SharedPlaces.Settings.self, from: JSONEncoder().encode(round))
-        #expect(back.handStyle == .inkBrush && back.keepAwake == .always)
+        #expect(back.handStyle == .fixed(.inkBrush) && back.keepAwake == .always)
+    }
+
+    @Test("HandForm, HandStyleMode, and HandRotationCadence decode tolerantly and migrate cleanly")
+    func handFormSettings() throws {
+        let bogus = try JSONDecoder().decode(
+            SharedPlaces.Settings.self,
+            from: Data(#"{"handForm":"bogus","handStyle":"bogus","handRotationCadence":"bogus","alwaysDark":true}"#.utf8)
+        )
+        #expect(bogus.handForm == .ambient && bogus.handStyle == .auto && bogus.handRotationCadence == .hourly && bogus.alwaysDark)
+
+        // Pre-rotation unmodified defaults upgrade cleanly to auto-rotation.
+        let legacyDefaults = try JSONDecoder().decode(
+            SharedPlaces.Settings.self,
+            from: Data(#"{"handStyle":"observatory","handForm":"classic"}"#.utf8)
+        )
+        #expect(legacyDefaults.handStyle == .auto && legacyDefaults.handForm == .ambient)
+
+        // Pre-rotation explicit custom picks stay preserved.
+        let legacyCustom = try JSONDecoder().decode(
+            SharedPlaces.Settings.self,
+            from: Data(#"{"handStyle":"inkBrush","handForm":"livingBranch"}"#.utf8)
+        )
+        #expect(legacyCustom.handStyle == .fixed(.inkBrush) && legacyCustom.handForm == .living(.livingBranch))
+
+        // Explicit manual Observatory + Classic saved after cadence exists stays preserved.
+        let explicitClassic = try JSONDecoder().decode(
+            SharedPlaces.Settings.self,
+            from: Data(#"{"handStyle":"observatory","handForm":"classic","handRotationCadence":"daily"}"#.utf8)
+        )
+        #expect(explicitClassic.handStyle == .fixed(.observatory) && explicitClassic.handForm == .classic && explicitClassic.handRotationCadence == .daily)
+
+        var custom = SharedPlaces.Settings()
+        custom.handForm = .living(.pangmiParade)
+        custom.handStyle = .fixed(.artDeco)
+        custom.handRotationCadence = .quarterHour
+        let back = try JSONDecoder().decode(SharedPlaces.Settings.self, from: JSONEncoder().encode(custom))
+        #expect(back.handForm == .living(.pangmiParade) && back.handStyle == .fixed(.artDeco) && back.handRotationCadence == .quarterHour)
+
+        for form in HandForm.allCases {
+            #expect(HandForm(rawValue: form.rawValue) == form)
+        }
+        for mode in HandStyleMode.allCases {
+            #expect(HandStyleMode(rawValue: mode.rawValue) == mode)
+        }
+        for cadence in HandRotationCadence.allCases {
+            #expect(HandRotationCadence(rawValue: cadence.rawValue) == cadence)
+        }
     }
 
     @Test("Keep-awake modes", arguments: [

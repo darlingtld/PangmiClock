@@ -99,3 +99,11 @@ _Avoid_: Idle emote, sticker animation, pet action
 **Keeper Carriage**:
 The sculpted, gravity-leveled mount built directly into the Hour Hand that cradles the Temperature Keeper with front-and-back depth and an integrated temperature plaque, unifying the automaton and the hand into one horological instrument across all five artistic styles.
 _Avoid_: Avatar stand, sticker badge, floating pedestal, character box
+
+**Hand Form**:
+The user setting choosing `Ambient` (default — automatic selection from weather, night, wind, festival, and periodic rotation slot), `Classic` (the five `HandStyle` hands), or one fixed Living Hand; independent of `HandStyle` (which also defaults to periodic `Auto Rotate` on the shared `HandRotationCadence`).
+_Avoid_: Hand theme, skin preset, pointer pack
+
+**Living Hand**:
+A clock hand built from many small moving pieces arranged around a continuous reading line that terminates at the exact tip (`0.56R` hour, `0.76R` minute), pairing a form-matched Keeper seat, center cap, and second-hand ornament.
+_Avoid_: Animated hand sticker, particle pointer, novelty needle

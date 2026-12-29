@@ -62,12 +62,7 @@ struct HandPainter {
         s.translateBy(x: R * 0.010, y: R * 0.016)
         s.addFilter(.blur(radius: R * 0.008))
         s.fill(outline, with: .color(theme.shadow))
-        if heat > 0.05 {
-            // Hot to the touch: an orange aura behind the hand.
-            var g = c
-            g.addFilter(.blur(radius: R * 0.022))
-            g.fill(outline, with: .color(ThermalLook.copper.opacity(0.65 * heat)))
-        }
+        drawHeatAura(c, outline: outline)
 
         switch style {
         case .observatory: observatory(&c, outline, len: len, w: w)
@@ -77,19 +72,32 @@ struct HandPainter {
         case .artDeco: artDeco(&c, outline, kind: kind, len: len, w: w)
         }
 
-        if frost > 0.05 {
-            // Rime: a frosted coating and a white crust along the edges, with glints of ice.
+        drawRime(&c, outline: outline, len: len, w: w, tintOnly: false)
+    }
+
+    func drawHeatAura(_ c: GraphicsContext, outline: Path) {
+        guard heat > 0.05 else { return }
+        // Hot to the touch: an orange aura behind the hand.
+        var g = c
+        g.addFilter(.blur(radius: R * 0.022))
+        g.fill(outline, with: .color(ThermalLook.copper.opacity(0.65 * heat)))
+    }
+
+    func drawRime(_ c: inout GraphicsContext, outline: Path, len: CGFloat, w: CGFloat, tintOnly: Bool) {
+        guard frost > 0.05 else { return }
+        // Rime: a frosted coating and a white crust along the edges, with glints of ice.
+        if !tintOnly {
             c.fill(outline, with: .color(Color(hex: 0xE6F1FC).opacity(0.28 * frost)))
             c.stroke(outline, with: .color(Color.white.opacity(0.75 * frost)),
                      style: StrokeStyle(lineWidth: R * 0.007 * detailScale, lineJoin: .round))
-            for k in 0..<5 {
-                let t = 0.25 + 0.14 * CGFloat(k)
-                let side: CGFloat = k % 2 == 0 ? -1 : 1
-                let pt = p(side * w * (1 - t) * 0.7, -len * t)
-                let r = R * 0.006 * min(detailScale, 1.6)
-                c.fill(Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)),
-                       with: .color(Color.white.opacity(0.9 * frost)))
-            }
+        }
+        for k in 0..<5 {
+            let t = 0.25 + 0.14 * CGFloat(k)
+            let side: CGFloat = k % 2 == 0 ? -1 : 1
+            let pt = p(side * w * (1 - t) * 0.7, -len * t)
+            let r = R * 0.006 * min(detailScale, 1.6)
+            c.fill(Path(ellipseIn: CGRect(x: pt.x - r, y: pt.y - r, width: r * 2, height: r * 2)),
+                   with: .color(Color.white.opacity(0.9 * frost)))
         }
     }
 

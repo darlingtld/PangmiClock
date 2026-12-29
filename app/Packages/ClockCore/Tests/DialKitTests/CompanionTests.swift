@@ -16,7 +16,7 @@ struct CompanionTests {
                       preview: Bool = false, surface: DialSurface = .app, ink: DialInk = .fullColor,
                       seed: UInt64 = 42, anchorMinute: Int? = baseMinute,
                       excludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
-                      ambientPhase: Double = 0) -> DialFrame {
+                      ambientPhase: Double = 0, handForm: HandForm = .classic) -> DialFrame {
         let date = Date(timeIntervalSince1970: baseEpoch + seconds)
         let weather = WeatherFace(outfit: .content, prop: .none, band: .mild, category: category, temperature: 18,
                                   freshness: freshness, forecast: [], windSpeed: wind)
@@ -24,6 +24,7 @@ struct CompanionTests {
                            moonIllumination: moonIllumination, moonPhaseAngle: 90, moonBrightLimbZenithAngle: 0)
         return DialFrame(date: date, timeZone: utc, sky: sky, weather: weather, printing: nil, seconds: 0,
                          surface: surface, ink: ink, ambientPhase: ambientPhase, isPreview: preview,
+                         handForm: handForm,
                          motion: motion, castSeed: seed, castAnchorMinute: anchorMinute,
                          castExcludedFirst: excludedFirst, companionsEnabled: companionsEnabled)
     }

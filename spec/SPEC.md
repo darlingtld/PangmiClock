@@ -60,6 +60,36 @@ Every style keeps the same information. The temperature band color is:
 
 At night a thin BGW9 lume filament runs inside the spine.
 
+In Settings, **Hand Style** offers `Auto Rotate` (default — rotates across all five styles with zero consecutive repeats) or any one fixed `HandStyle`. **Hand Form** offers `Ambient` (default, 随境幻化 — picks a Living Hand form from weather, night, wind, festival, and the active rotation slot), `Classic` (the five `HandStyle` hands above), or any one of the seven **Living Hands** fixed. When either is automatic, **Auto-switch every** (`HandRotationCadence`, shared with widgets) selects the local wall-clock cadence: `Every 15 min`, `Hourly` (default), or `Daily`. `HandStyle` stays independent and continues to dress the Temperature Keeper's pen styling, outer halo, and lower temperature plaque.
+
+### 2.1a Living Hands
+Each Living Hand replaces the solid metal or painted blade with many small moving pieces arranged around one continuous **reading line** from the pinion (`0.06R`) to the exact tip (`0.56R` hour / `0.60R` compact, `0.76R` minute), plus a tip marker centered at `len`, so civil time stays legible at a glance. The reading line carries the Thermal Spine color.
+
+- **Orientation & motion**: Outward-walking elements drift along `0.16..0.88 len` with smooth end fades (hour speed is half of minute speed). Upright figures (walkers, cats, branch blossoms) stay upright in world space and mirror horizontally when pointing left (`sin(deg) < 0`); along-axis figures (koi, swallows, train, leaves) align with the hand and flip vertically on the left half (`cos(deg - 90°) < 0`) so roofs and fins never invert.
+- **Scale & frost/heat**: Element unit `u = R * 0.050 * (R < 330 ? 1.15 : 1) * k` (`k = 1.0` app, `1.15` widgetFull, `1.35` widgetCompact), with compact widgets drawing 60% as many pieces (`min 2`). Frost rime coats drawn pixels (`sourceAtop`) and adds 5 ice glints; heat casts a blurred copper aura behind the hand envelope. Glowing elements (stars, lanterns, train lamps) use painted gold `#F4D282` with `#6B5021` edges on pale day plates (`darkness < 0.35`) and `.plusLighter` glow on darker plates.
+- **Second hand & cap**: Living forms keep the `0.82R` sweep geometry, `0.22R` tail, and §2.3 weather counterweight, matching the shaft, tip ornament (`0.86 len`, `0.022R`), and center cap (`0.050R` + Thermal Spine center disc) to the active form.
+
+| Form | Half-width (h / m) | Reading line | Moving elements (m / h, `v`) | Tip marker | Cap | Keeper seat | Second hand | Minute props |
+|---|---|---|---|---|---|---|---|---|
+| Marching Crowd (`marchingCrowd`) | `0.070 / 0.060R` | Dashed footpath | 7 / 5 upright walkers (`0.05`); night lanterns, frost hats, heat fans | Leader with pennant at `len` | Round plaza drum | Red lacquer palanquin (`#B2342B`) with carry poles | Flag pole, pennant | No |
+| Living Branch (`livingBranch`) | `0.075 / 0.062R` | Tapered bark bough + spine ribbon at `0.30 len` | 3 twigs, 8 seasonal leaves/blossoms swaying with wind; snow pads in snow | Seasonal bud/flower | Tree-stump rings | Woven twig bird's nest | Thin twig, leaf | Yes |
+| Wind-Blown Leaves (`windLeaves`) | `0.080 / 0.064R` | Airflow spiral | 12 / 9 spinning seasonal leaves (`0.08`) | Lead leaf | Wind-eye swirl | Curled big-leaf cup | Airflow ribbon, leaf | No |
+| Star Stream (`starStream`) | `0.060 / 0.052R` | Constellation polyline | 8 / 6 twinkling stars + 6 drifting stardust motes (`0.06`) | Bright 5-point star (`0.045R`) | Astrolabe disc | Nebula cloud disc ring | Star thread, comet | No |
+| Koi & Swallows (`koiStream`) | `0.065 / 0.058R` | Sinuous water ribbon | Wet/night: 4 / 3 koi (`0.04`) + ripples; dry day: 5 / 4 swallows (`0.06`) | Lead koi / swallow | Lily pad | Lotus-leaf boat | Ripple line, fish | No |
+| Pangmi Cat Parade (`pangmiParade`) | `0.072 / 0.062R` | Wavy yarn strand | 3 / 2 upright cats (`0.03`) + paw dots | Brass bell | Yarn ball | Woven yarn basket | Yarn strand, feather | Yes |
+| Brass Express (`brassExpress`) | `0.064 / 0.054R` | Twin rails + sleepers | Locomotive at `len` + 4 / 3 cars, turning wheels, smoke (`0.25`), night lamps | Locomotive lamp | Turntable | Open observation car with brass railings | Thin rail, signal lamp | Yes |
+
+**Ambient selection (`HandForm.ambient`, first match wins):**
+1. Wind `>= 20 km/h` → `windLeaves`
+2. Rain or mist → `koiStream`
+3. Storm → `brassExpress`
+4. Snow → `livingBranch`
+5. Lunar/Solar-Term festival (`DialFestival`) → `marchingCrowd`
+6. Real night (`sunAltitude < -3°`): clear, partly cloudy, or offline → `starStream`; otherwise hourly deterministic pick from `[brassExpress, pangmiParade, marchingCrowd]`
+7. Day: hourly deterministic pick from `[livingBranch, marchingCrowd, pangmiParade, koiStream, brassExpress]`
+
+The slot pick keys on `HandRotationCadence.slot(for:timeZone:)` (`Every 15 min`, `Hourly` default, or `Daily` in local time) without `castSeed`, using a per-cycle permutation that never repeats back-to-back slots so the app and widgets always show the same form and style within each slot. Minute-Hand Living Props appear only on forms with a physical line/branch/rail (`livingBranch`, `pangmiParade`, `brassExpress`).
+
 ### 2.2 Temperature Keeper & Keeper Carriage (hour hand)
 A small automaton figure rides inside a style-native **Keeper Carriage** (**Variant A: Tourbillon Gimbal**) welded into the Hour Hand's load-bearing mid-section at `0.38R` (`0.34R` on compact widgets), leaving the sharpened Hour Hand tip cleanly exposed out to `0.56R` (`0.60R` compact).
 
@@ -185,7 +215,7 @@ The hands never move on their own. In the full-screen app (when the **Dial Compa
 - **Minute-Hand Living Props** (**Variant A: Storybook Horology**, full-color live app only, at most 1 active):
   - **Sunny Laundry (`.laundry`)**: On `.clear`/`.partlyCloudy` days (`sunAltitude > 8°`, `feelsLike >= 8°C`), 3 miniature wooden clothespins (post-blade pass) clip 3 gravity-vertical swaying garments (`0.068R` scale, chosen per hour from tee, striped sock, checkered towel, overalls shorts, floral handkerchief) along the lower tapered edge of the Minute Hand at `0.27R`, `0.40R`, `0.53R`, swaying with `windSpeed`.
   - **Complementary Props**: `.rainBeads` (`.rain`/`.mist`, 3 swelling/dripping edge beads), `.windChime` (`windSpeed >= 12 km/h` dry non-laundry, celadon glass `fūrin` at `0.42R`), and `.duskLantern` (`sunAltitude < 4°` dry dusk/night, glowing warm paper lantern at `0.44R`). Suppressed in `.storm` and `.snow`.
-  - **Avoidance**: Visible only on near-horizontal minute angles (`|sin(minuteDeg)|` fades across `0.55..0.68`, full on `8..22` & `38..52` min), strictly inside `7s..55s` (disjoint from Minute-Hand Movers), fading across `18°..28°` Hour-Hand crossings and whenever intersecting the Dial Printing rect.
+  - **Avoidance**: Visible only on **Classic**, **Living Branch**, **Pangmi Cat Parade**, and **Brass Express** hand forms (forms with a physical blade, bough, yarn strand, or rail to hang from), on near-horizontal minute angles (`|sin(minuteDeg)|` fades across `0.55..0.68`, full on `8..22` & `38..52` min), strictly inside `7s..55s` (disjoint from Minute-Hand Movers), fading across `18°..28°` Hour-Hand crossings and whenever intersecting the Dial Printing rect.
 
 Night means the Sun is more than 3° below the horizon, so nocturnal actors and movers keep real solar hours even with Always Dark on.
 
@@ -327,7 +357,7 @@ All widgets omit the second hand. Condition is carried by the Keeper's prop inst
 Widget text is always light: the surround behind the dial is pure black at every hour.
 
 **Rendering modes:**
-- **StandBy Night Mode (`.vibrant` red tint) and Always-On (`isLuminanceReduced`)**: gradients flatten to opaque strokes. The Keeper becomes a single-tone **outline silhouette**, whose shape still encodes the band (two snowballs, pom-pom beanie, cap, straw hat with sweat drops) and the prop. Thermal Spine color and **Thermal Arc** dropped. Forecast Ring solid for rain, dashed for snow. Hands and Keeper are `.widgetAccentable()`. No transitions.
+- **StandBy Night Mode (`.vibrant` red tint) and Always-On (`isLuminanceReduced`)**: gradients flatten to opaque strokes. Living Hands render as static (`t = 0`) solid white shapes with a white `0.006R` reading line and no shadows, aura, frost, or gradients. The Keeper becomes a single-tone **outline silhouette**, whose shape still encodes the band (two snowballs, pom-pom beanie, cap, straw hat with sweat drops) and the prop. Thermal Spine color and **Thermal Arc** dropped. Forecast Ring solid for rain, dashed for snow. Hands and Keeper are `.widgetAccentable()`. No transitions.
 - **Tinted / Liquid Glass (`.accented`)**: transparent-backed linework, the same silhouette Keeper, **Thermal Arc** omitted, `.widgetAccentable()` on hands, Keeper, and the Moon's lit limb.
 
 **Timeline**: 1-minute entries for the next 30 minutes plus 5-minute entries for the following 2.5 hours (60 entries), reload `.after(30 min)`. Current-location widgets perform a bounded 3–5 s location check (reusing fresh `manager.location` first) before reading/refreshing the shared App Group cache. Each entry resolves its own 15-minute temperature slot, Keeper state, Spine color, Thermal Arc, and Forecast Ring from the cached snapshot. Fall back to 5-minute entries only if hardware testing shows OS coalescing or memory pressure.

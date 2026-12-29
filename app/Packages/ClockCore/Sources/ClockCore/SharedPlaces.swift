@@ -55,23 +55,30 @@ public enum SharedPlaces {
         public var strictBeijingTime: Bool
         public var lichunYearBoundary: Bool
         public var keepAwake: KeepAwake
-        public var handStyle: HandStyle
+        public var handStyle: HandStyleMode
+        public var handForm: HandForm
+        public var handRotationCadence: HandRotationCadence
         public var companionsEnabled: Bool
 
         public init(language: DialLanguage = .preferred(), alwaysDark: Bool = false, strictBeijingTime: Bool = false,
                     lichunYearBoundary: Bool = false, keepAwake: KeepAwake = .whileCharging,
-                    handStyle: HandStyle = .observatory, companionsEnabled: Bool = true) {
+                    handStyle: HandStyleMode = .auto, handForm: HandForm = .ambient,
+                    handRotationCadence: HandRotationCadence = .hourly,
+                    companionsEnabled: Bool = true) {
             self.language = language
             self.alwaysDark = alwaysDark
             self.strictBeijingTime = strictBeijingTime
             self.lichunYearBoundary = lichunYearBoundary
             self.keepAwake = keepAwake
             self.handStyle = handStyle
+            self.handForm = handForm
+            self.handRotationCadence = handRotationCadence
             self.companionsEnabled = companionsEnabled
         }
 
         enum CodingKeys: String, CodingKey {
-            case language, alwaysDark, strictBeijingTime, lichunYearBoundary, keepAwake, handStyle, companionsEnabled
+            case language, alwaysDark, strictBeijingTime, lichunYearBoundary, keepAwake
+            case handStyle, handForm, handRotationCadence, companionsEnabled
             /// Earlier builds stored a Bool; read once to migrate, never written.
             case keepAwakeWhileCharging
         }
@@ -84,6 +91,8 @@ public enum SharedPlaces {
             try c.encode(lichunYearBoundary, forKey: .lichunYearBoundary)
             try c.encode(keepAwake, forKey: .keepAwake)
             try c.encode(handStyle, forKey: .handStyle)
+            try c.encode(handForm, forKey: .handForm)
+            try c.encode(handRotationCadence, forKey: .handRotationCadence)
             try c.encode(companionsEnabled, forKey: .companionsEnabled)
         }
 
@@ -102,7 +111,19 @@ public enum SharedPlaces {
             } else {
                 keepAwake = d.keepAwake
             }
-            handStyle = try c.decodeIfPresent(HandStyle.self, forKey: .handStyle) ?? d.handStyle
+            let hasCadenceKey = c.contains(.handRotationCadence)
+            handRotationCadence = ((try? c.decodeIfPresent(HandRotationCadence.self, forKey: .handRotationCadence)) ?? nil)
+                ?? d.handRotationCadence
+            let decodedStyle = ((try? c.decodeIfPresent(HandStyleMode.self, forKey: .handStyle)) ?? nil) ?? d.handStyle
+            let decodedForm = ((try? c.decodeIfPresent(HandForm.self, forKey: .handForm)) ?? nil) ?? d.handForm
+            // Upgrade unmodified pre-rotation defaults (.observatory + .classic saved before cadence existed) to auto-rotation.
+            if !hasCadenceKey && decodedStyle == .fixed(.observatory) && decodedForm == .classic {
+                handStyle = d.handStyle
+                handForm = d.handForm
+            } else {
+                handStyle = decodedStyle
+                handForm = decodedForm
+            }
             companionsEnabled = try c.decodeIfPresent(Bool.self, forKey: .companionsEnabled) ?? d.companionsEnabled
         }
 

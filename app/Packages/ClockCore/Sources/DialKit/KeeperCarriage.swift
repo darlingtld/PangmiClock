@@ -15,6 +15,7 @@ struct KeeperCarriage {
     let compact: Bool
     let frost: Double
     let heat: Double
+    var form: LivingHand? = nil
 
     /// Gravity-leveled damped pendulum angle in radians (spec §2.2, ticket 040).
     /// - Live steady ticking: calm ±0.8° breathing sway.
@@ -144,9 +145,11 @@ struct KeeperCarriage {
             bc.translateBy(x: anchor.x, y: anchor.y)
             bc.rotate(by: .degrees(hourDeg))
             let yokeW = size * (compact ? 0.32 : 0.38)
-            if style == .artDeco {
+            let yokeCol = form.map { $0.joineryColor(spine: spine, theme: theme) } ?? pal.rimA
+            let pinCol = form != nil ? yokeCol : pal.rimB
+            if form == nil && style == .artDeco {
                 let bracket = CGRect(x: -yokeW * 0.65, y: -size * 0.24, width: yokeW * 1.3, height: size * 0.48)
-                bc.fill(Path(bracket), with: .color(pal.rimA))
+                bc.fill(Path(bracket), with: .color(yokeCol))
                 bc.stroke(Path(bracket), with: .color(Color(hex: 0x5C4318)), lineWidth: max(0.8, size * 0.025))
             } else {
                 var fork = Path()
@@ -156,11 +159,11 @@ struct KeeperCarriage {
                 fork.move(to: CGPoint(x: yokeW * 0.45, y: size * 0.34))
                 fork.addQuadCurve(to: CGPoint(x: yokeW * 0.22, y: -size * 0.42),
                                   control: CGPoint(x: yokeW * 0.55, y: 0))
-                bc.stroke(fork, with: .color(pal.rimA),
-                          style: StrokeStyle(lineWidth: size * (style == .inkBrush ? 0.10 : 0.075), lineCap: .round))
+                bc.stroke(fork, with: .color(yokeCol),
+                          style: StrokeStyle(lineWidth: size * (form == nil && style == .inkBrush ? 0.10 : 0.075), lineCap: .round))
             }
             bc.fill(Path(ellipseIn: CGRect(x: -size * 0.11, y: -size * 0.11, width: size * 0.22, height: size * 0.22)),
-                    with: .color(pal.rimB))
+                    with: .color(pinCol))
         }
 
         // 2. Gravity-leveled rear cradle.
@@ -185,6 +188,9 @@ struct KeeperCarriage {
             return
         }
 
+        if let form {
+            drawLivingRear(form, in: &ctx, anchor: anchor, size: size, swingRad: swingRad, hop: hop)
+        } else {
         switch style {
         case .observatory:
             c.fill(Path(ellipseIn: CGRect(x: -rOuter * 0.86, y: seatY - size * 0.16,
@@ -277,6 +283,7 @@ struct KeeperCarriage {
             c.fill(disc, with: .color(spine))
             c.stroke(disc, with: .color(pal.rimA), lineWidth: size * 0.055)
         }
+        }
 
         // Clipped contact shadow strictly inside the Carriage seat (shrinks softly during hops).
         let hopFade = max(0.35, 1.0 - hop * 2.2)
@@ -320,6 +327,9 @@ struct KeeperCarriage {
             return
         }
 
+        if let form {
+            drawLivingFront(form, in: &ctx, anchor: anchor, size: size, swingRad: swingRad)
+        } else {
         switch style {
         case .observatory:
             var bar = Path()
@@ -402,6 +412,7 @@ struct KeeperCarriage {
                    with: .color(pal.rimA))
             c.fill(Path(CGRect(x: -rOuter * 0.30, y: lipY - size * 0.03, width: rOuter * 0.60, height: size * 0.12)),
                    with: .color(pal.accent))
+        }
         }
 
         // Frost rim on the front lip.

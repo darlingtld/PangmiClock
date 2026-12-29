@@ -24,6 +24,8 @@ struct TelemetryPanel: View, Equatable {
     let snapshot: WeatherSnapshot?
     let archive: WeatherSnapshot?
     let passActive: Bool
+    var activeLivingHand: LivingHand? = nil
+    var activeAutoHandStyle: HandStyle? = nil
     var activeResident: HourHandResident? = nil
     var activeActor: SecondHandActor? = nil
     var activeMinuteMover: MinuteHandMover? = nil
@@ -33,7 +35,9 @@ struct TelemetryPanel: View, Equatable {
     nonisolated static func == (lhs: TelemetryPanel, rhs: TelemetryPanel) -> Bool {
         lhs.date == rhs.date && lhs.place == rhs.place && lhs.language == rhs.language
             && lhs.boundary == rhs.boundary && lhs.snapshot == rhs.snapshot && lhs.archive == rhs.archive
-            && lhs.passActive == rhs.passActive && lhs.activeResident == rhs.activeResident
+            && lhs.passActive == rhs.passActive && lhs.activeLivingHand == rhs.activeLivingHand
+            && lhs.activeAutoHandStyle == rhs.activeAutoHandStyle
+            && lhs.activeResident == rhs.activeResident
             && lhs.activeActor == rhs.activeActor && lhs.activeMinuteMover == rhs.activeMinuteMover
             && lhs.layout == rhs.layout
     }
@@ -137,8 +141,10 @@ struct TelemetryPanel: View, Equatable {
     }
 
     @ViewBuilder private var companionFootnote: some View {
-        if activeResident != nil || activeActor != nil || activeMinuteMover != nil {
+        if activeLivingHand != nil || activeAutoHandStyle != nil || activeResident != nil || activeActor != nil || activeMinuteMover != nil {
             let parts: [String] = [
+                activeLivingHand.map { "\(T.handsNow.in(language))\($0.name(language))" },
+                activeAutoHandStyle.map { "\(T.styleNow.in(language))\($0.name(language))" },
                 activeResident.map { "\(T.onHourHand.in(language))\($0.name(language))" },
                 activeMinuteMover.map { "\(T.onMinuteHand.in(language))\($0.name(language))" },
                 activeActor.map { "\(T.onSecondHand.in(language))\($0.name(language))" },
@@ -399,7 +405,7 @@ struct TelemetryPanel: View, Equatable {
 private enum T {
     case weather, sunMoon, almanac, condition, temperature, feels, today, pressure, wind, uv, humidity
     case rainChance, updated, sunrise, sunset, civilDusk, moonrise, moonset, moon, lunarDate, year, pillars
-    case nextTerm, passPrompt, unavailable, derived, source, recorded, pastYears, dayRange, onHourHand, onSecondHand, onMinuteHand
+    case nextTerm, passPrompt, unavailable, derived, source, recorded, pastYears, dayRange, handsNow, styleNow, onHourHand, onSecondHand, onMinuteHand
 
     func `in`(_ l: DialLanguage) -> String {
         let (en, hans, hant): (String, String, String) = switch self {
@@ -435,6 +441,8 @@ private enum T {
         case .dayRange: ("That day", "当日", "當日")
         case .derived: ("Pressure trend, daily range, and condition categories are derived from hourly data.",
                         "气压趋势、当日温差与天况分类由逐小时数据推算。", "氣壓趨勢、當日溫差與天況分類由逐小時資料推算。")
+        case .handsNow: ("Hands now: ", "此刻表针：", "此刻錶針：")
+        case .styleNow: ("Style now: ", "此刻风格：", "此刻風格：")
         case .onHourHand: ("Hour shift: ", "时针值班：", "時針值班：")
         case .onSecondHand: ("On the second hand: ", "此刻推秒：", "此刻推秒：")
         case .onMinuteHand: ("Minute jump: ", "整分跃针：", "整分躍針：")

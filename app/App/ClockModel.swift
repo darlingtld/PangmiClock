@@ -23,6 +23,8 @@ final class ClockModel {
                 || settings.alwaysDark != oldValue.alwaysDark
                 || settings.strictBeijingTime != oldValue.strictBeijingTime
                 || settings.handStyle != oldValue.handStyle
+                || settings.handForm != oldValue.handForm
+                || settings.handRotationCadence != oldValue.handRotationCadence
             if affectsWidgets {
                 WidgetCenter.shared.reloadAllTimelines()
             }
@@ -71,7 +73,11 @@ final class ClockModel {
                                      .flatMap { $0 as? String }.flatMap { $0.isEmpty ? nil : $0 }))
         #if DEBUG
         if let lang = args.string(forKey: "debugLanguage").flatMap(DialLanguage.init(rawValue:)) { settings.language = lang }
-        if let style = args.string(forKey: "debugHandStyle").flatMap(HandStyle.init(rawValue:)) { settings.handStyle = style }
+        if let style = args.string(forKey: "debugHandStyle").flatMap(HandStyleMode.init(rawValue:)) { settings.handStyle = style }
+        if let form = args.string(forKey: "debugHandForm").flatMap(HandForm.init(rawValue:)) { settings.handForm = form }
+        if let cadence = args.string(forKey: "debugHandCadence").flatMap(HandRotationCadence.init(rawValue:)) {
+            settings.handRotationCadence = cadence
+        }
         // -debugClock 06:30 shows that local time; the clock keeps running from there.
         if let hm = args.string(forKey: "debugClock")?.split(separator: ":").compactMap({ Int($0) }), hm.count == 2 {
             var cal = Calendar(identifier: .gregorian)
@@ -264,7 +270,8 @@ final class ClockModel {
             language: settings.language, surface: .app,
             alwaysDark: settings.alwaysDark, strictBeijingTime: settings.strictBeijingTime,
             ambientPhase: ambientPhase, isPreview: isPreview, beat: beat,
-            handStyle: settings.handStyle, motion: motion,
+            handStyle: settings.handStyle, handForm: settings.handForm,
+            handRotationCadence: settings.handRotationCadence, motion: motion,
             castSeed: castSeed, castAnchorMinute: castAnchorMinute,
             castExcludedFirst: castExcludedFirst,
             companionsEnabled: settings.companionsEnabled,

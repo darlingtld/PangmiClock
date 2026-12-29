@@ -193,6 +193,8 @@ struct ClockScreen: View {
                               snapshot: model.pass.isActive ? model.snapshot : nil,
                               archive: model.pass.isActive ? model.archive : nil,
                               passActive: model.pass.isActive,
+                              activeLivingHand: model.settings.handForm == .ambient ? frame.livingHand : nil,
+                              activeAutoHandStyle: model.settings.handStyle == .auto ? frame.handStyle : nil,
                               activeResident: HourHandResident.resolve(for: frame),
                               activeActor: SecondHandCast.resolve(for: frame)?.actor,
                               activeMinuteMover: model.settings.companionsEnabled

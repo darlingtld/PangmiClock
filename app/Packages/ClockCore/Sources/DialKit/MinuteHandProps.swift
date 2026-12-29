@@ -44,6 +44,8 @@ public enum MinuteHandPropDirector {
               frame.ink == .fullColor,
               !frame.isPreview else { return nil }
 
+        if let form = frame.livingHand, !form.carriesMinuteProps { return nil }
+
         // Suppress while a live minute-tip tap preview is active so the Minute Hand stays clean.
         if let tap = frame.minuteTap, tap.elapsed < MinuteMoverTapEvent.duration {
             return nil
@@ -162,11 +164,16 @@ struct MinuteHandPropPainter {
     let C: CGPoint
     let theme: DialTheme
     let style: HandStyle
+    let form: LivingHand?
     let ambientPhase: Double
     let windSpeed: Double
 
     /// Exact vertical clearance down to the tapered lower edge of the Minute Hand blade at `frac`.
     func bladeBottomOffset(frac: CGFloat, minuteDeg: Double) -> CGFloat {
+        let sinAbs = CGFloat(abs(sin(minuteDeg * .pi / 180.0)))
+        if let form {
+            return LivingHand.halfWidth(form, .minute) * 0.5 * R * sinAbs + R * 0.004
+        }
         let len: CGFloat = 0.76
         let w = HandPainter.width(.minute, style: style)
         let localHalfW: CGFloat = switch style {
@@ -174,7 +181,7 @@ struct MinuteHandPropPainter {
         default:
             w * (1 - max(0, min(1, (frac - len * 0.18) / (len * 0.82)))) * R
         }
-        return localHalfW * CGFloat(abs(sin(minuteDeg * .pi / 180.0))) + R * 0.004
+        return localHalfW * sinAbs + R * 0.004
     }
 
     private func pinPoint(frac: CGFloat, minuteDeg: Double) -> CGPoint {

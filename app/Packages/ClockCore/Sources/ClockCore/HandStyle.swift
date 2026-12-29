@@ -32,3 +32,40 @@ public enum HandStyle: String, Sendable, Codable, CaseIterable, Identifiable {
         }
     }
 }
+
+/// Hand Style setting: periodic automatic rotation across all five styles, or one fixed style.
+public enum HandStyleMode: Hashable, Sendable, Codable, CaseIterable, Identifiable, RawRepresentable {
+    case auto
+    case fixed(HandStyle)
+
+    public static var allCases: [HandStyleMode] {
+        [.auto] + HandStyle.allCases.map { .fixed($0) }
+    }
+
+    public init?(rawValue: String) {
+        if rawValue == "auto" {
+            self = .auto
+            return
+        }
+        guard let style = HandStyle(rawValue: rawValue) else { return nil }
+        self = .fixed(style)
+    }
+
+    public var rawValue: String {
+        switch self {
+        case .auto: "auto"
+        case .fixed(let style): style.rawValue
+        }
+    }
+
+    public var id: String { rawValue }
+
+    public func name(_ language: DialLanguage) -> String {
+        switch (self, language) {
+        case (.auto, .english): "Auto Rotate"
+        case (.auto, .simplifiedChinese): "定期轮换"
+        case (.auto, .traditionalChinese): "定期輪換"
+        case (.fixed(let style), _): style.name(language)
+        }
+    }
+}

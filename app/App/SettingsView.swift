@@ -90,9 +90,22 @@ struct SettingsView: View {
                         Text("简体中文").tag(DialLanguage.simplifiedChinese)
                         Text("繁體中文").tag(DialLanguage.traditionalChinese)
                     }
+                    Picker(tr("Hand form", "指针形态", "指針形態"), selection: $model.settings.handForm) {
+                        ForEach(HandForm.allCases) { form in
+                            Text(form.name(lang)).tag(form)
+                        }
+                    }
                     Picker(tr("Hand style", "指针风格", "指針風格"), selection: $model.settings.handStyle) {
-                        ForEach(HandStyle.allCases) { style in
-                            Text(style.name(lang)).tag(style)
+                        ForEach(HandStyleMode.allCases) { mode in
+                            Text(mode.name(lang)).tag(mode)
+                        }
+                    }
+                    if model.settings.handForm == .ambient || model.settings.handStyle == .auto {
+                        Picker(tr("Auto-switch every", "自动切换周期", "自動切換週期"),
+                               selection: $model.settings.handRotationCadence) {
+                            ForEach(HandRotationCadence.allCases) { cadence in
+                                Text(cadence.name(lang)).tag(cadence)
+                            }
                         }
                     }
                     Toggle(tr("Always Dark", "深色表盘", "深色錶盤"), isOn: $model.settings.alwaysDark)

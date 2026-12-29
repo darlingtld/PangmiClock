@@ -201,7 +201,8 @@ struct DialWidgetView: View {
             strictBeijingTime: entry.settings.strictBeijingTime,
             // Each timeline entry gets its own particle positions, so snow and rain move between refreshes.
             ambientPhase: entry.date.timeIntervalSince1970.truncatingRemainder(dividingBy: 3600) / 7,
-            handStyle: entry.settings.handStyle
+            handStyle: entry.settings.handStyle, handForm: entry.settings.handForm,
+            handRotationCadence: entry.settings.handRotationCadence
         )
     }
 

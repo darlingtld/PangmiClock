@@ -429,9 +429,11 @@ public struct DialRenderer {
         let compact = frame.surface == .widgetCompact
         var obstacles: [PrintingPlacement.Obstacle] = [
             .segment(from: C, to: polar(HandPainter.length(.hour, compact: compact), hourDeg),
-                     halfWidth: R * HandPainter.width(.hour, style: frame.handStyle)),
+                     halfWidth: R * (frame.livingHand.map { LivingHand.halfWidth($0, .hour) }
+                                     ?? HandPainter.width(.hour, style: frame.handStyle))),
             .segment(from: C, to: polar(HandPainter.length(.minute, compact: compact), minuteDeg),
-                     halfWidth: R * HandPainter.width(.minute, style: frame.handStyle)),
+                     halfWidth: R * (frame.livingHand.map { LivingHand.halfWidth($0, .minute) }
+                                     ?? HandPainter.width(.minute, style: frame.handStyle))),
         ]
         let (size, anchor) = keeperGeometry(hourDeg: hourDeg)
         // Covers the Temperature Keeper, Keeper Carriage, and lower temperature plaque together.
@@ -498,9 +500,23 @@ public struct DialRenderer {
             .mix(with: ThermalBand.neutral.color(dark: theme.isDark), by: frame.weather.desaturation)
 
         let compact = frame.surface == .widgetCompact
+        let offline = frame.weather.freshness == .unavailable
+        let weatherCategory = offline ? nil : frame.weather.category
         let painter = HandPainter(style: frame.handStyle, theme: theme, R: R, mono: mono, spine: spine,
-                                  category: frame.weather.freshness == .unavailable ? nil : frame.weather.category,
+                                  category: weatherCategory,
                                   frost: look.frost, heat: look.heat, detailScale: thermalScale, compact: compact)
+        let living = frame.livingHand
+        let lp = living.map { form in
+            LivingHandPainter(
+                form: form, base: painter,
+                t: mono ? 0 : ((frame.motion == .live || frame.motion == .snapshot) ? frame.ambientPhase : 0),
+                season: DialSeason.at(frame.date),
+                night: frame.isNight,
+                wet: weatherCategory == .rain || weatherCategory == .mist,
+                wind: offline ? 0 : (frame.weather.windSpeed ?? 0),
+                surface: frame.surface, R: R, C: C
+            )
+        }
         let companions = Companions(R: R, C: C, theme: theme)
         let secondDeg = frame.isPreview ? 0 : frame.seconds * 6
 
@@ -511,7 +527,8 @@ public struct DialRenderer {
         let tapDip = KeeperCarriage.tapDip(pose: pose, mono: mono)
         let resident = HourHandResident.resolve(for: frame)
         let carriage = KeeperCarriage(style: frame.handStyle, theme: theme, spine: spine,
-                                      mono: mono, compact: compact, frost: look.frost, heat: look.heat)
+                                      mono: mono, compact: compact, frost: look.frost, heat: look.heat,
+                                      form: living)
         let keeper = KeeperRenderer(size: keeperSize,
                                     outfit: frame.weather.outfit, prop: frame.weather.prop,
                                     temperature: frame.weather.temperature, theme: theme, mono: mono,
@@ -523,8 +540,14 @@ public struct DialRenderer {
 
         // 1. TRUE PHYSICAL WATCH STACK — Hour Hand assembly (pre-blade peekBehind → blade → Carriage rear → Resident → Carriage front & plaque → over-lip sitSwing legs / peekBehind paws).
         keeper.drawPeekBehind(in: &ctx, standingOn: anchor)
-        painter.drawHand(&ctx, kind: .hour, deg: hourDeg, center: C)
-        decorateHand(&ctx, deg: hourDeg, length: painter.length(.hour), halfWidth: painter.width(.hour), seed: 200, look)
+        if let lp {
+            lp.drawHand(&ctx, kind: .hour, deg: hourDeg)
+        } else {
+            painter.drawHand(&ctx, kind: .hour, deg: hourDeg, center: C)
+        }
+        decorateHand(&ctx, deg: hourDeg, length: painter.length(.hour),
+                     halfWidth: living.map { LivingHand.halfWidth($0, .hour) } ?? painter.width(.hour),
+                     seed: 200, look)
         carriage.drawRear(in: &ctx, anchor: anchor, size: keeperSize, hourDeg: hourDeg, swingRad: swingRad, hop: pose.hop)
         keeper.draw(in: &ctx, standingOn: anchor)
         carriage.drawFront(in: &ctx, anchor: anchor, size: keeperSize, swingRad: swingRad,
@@ -536,13 +559,20 @@ public struct DialRenderer {
         let minuteProp = MinuteHandPropDirector.resolve(for: frame, minuteDeg: minuteDeg, hourDeg: hourDeg,
                                                         C: C, R: R, printingRect: printingRect)
         let propPainter = MinuteHandPropPainter(R: R, C: C, theme: theme, style: frame.handStyle,
+                                                form: living,
                                                 ambientPhase: frame.ambientPhase,
                                                 windSpeed: frame.weather.windSpeed ?? 0)
         if let minuteProp {
             propPainter.drawBody(in: &ctx, state: minuteProp, minuteDeg: minuteDeg)
         }
-        painter.drawHand(&ctx, kind: .minute, deg: minuteDeg, center: C)
-        decorateHand(&ctx, deg: minuteDeg, length: painter.length(.minute), halfWidth: painter.width(.minute), seed: 210, look)
+        if let lp {
+            lp.drawHand(&ctx, kind: .minute, deg: minuteDeg)
+        } else {
+            painter.drawHand(&ctx, kind: .minute, deg: minuteDeg, center: C)
+        }
+        decorateHand(&ctx, deg: minuteDeg, length: painter.length(.minute),
+                     halfWidth: living.map { LivingHand.halfWidth($0, .minute) } ?? painter.width(.minute),
+                     seed: 210, look)
         if let minuteProp {
             propPainter.drawPins(in: &ctx, state: minuteProp, minuteDeg: minuteDeg)
         }
@@ -557,7 +587,11 @@ public struct DialRenderer {
 
         // 3. Weather Second Hand and active Second-Hand Actor / Rim Cameo.
         if frame.surface == .app {
-            painter.drawSecond(&ctx, deg: secondDeg, center: C)
+            if let lp {
+                lp.drawSecond(&ctx, deg: secondDeg)
+            } else {
+                painter.drawSecond(&ctx, deg: secondDeg, center: C)
+            }
             if let cast = SecondHandCast.resolve(for: frame) {
                 let s = frame.secondsIntoMinute
                 let leaves = frame.weather.category != .snow && frame.weather.category != .rain
@@ -584,9 +618,13 @@ public struct DialRenderer {
             }
         }
 
-        let cap = R * 0.042
-        ctx.fill(circle(C, cap), with: .color(mono ? .white : (theme.isDark ? Color(hex: 0xCBD4E0) : Color(hex: 0x2E3A4D))))
-        ctx.fill(circle(C, cap * 0.45), with: .color(spine))
+        if let lp {
+            lp.drawCap(&ctx)
+        } else {
+            let cap = R * 0.042
+            ctx.fill(circle(C, cap), with: .color(mono ? .white : (theme.isDark ? Color(hex: 0xCBD4E0) : Color(hex: 0x2E3A4D))))
+            ctx.fill(circle(C, cap * 0.45), with: .color(spine))
+        }
     }
 
 }
