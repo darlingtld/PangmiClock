@@ -105,6 +105,7 @@ targets:
     platform: watchOS
     sources:
       - Watch
+      - path: Resources/AppIcon.icon
       - path: Resources/Localized
         type: group
         buildPhase: resources
@@ -137,6 +138,7 @@ targets:
         TARGETED_DEVICE_FAMILY: "4"
         SKIP_INSTALL: YES
         OPEN_METEO_API_KEY: ""
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
       configs:
         Debug:
           SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG GRANT_PASS
