@@ -135,8 +135,19 @@ Weather comes from [Open-Meteo](https://open-meteo.com): the forecast API for cu
 | `research/` | Background research: weather providers, WidgetKit and StandBy limits, astronomy and lunar algorithms |
 | `prototypes/` | Throwaway HTML dial prototypes |
 | `wayfinder/` | Decision maps and tickets behind the spec |
+| `assets/` | Repository media assets, including sponsor QR codes |
 
 ## Credits
 
 - Astronomy: [Astronomy Engine](https://github.com/cosinekitty/astronomy) by Don Cross, MIT License (`app/Packages/ClockCore/Sources/CAstronomy/LICENSE-AstronomyEngine.txt`).
 - Weather: [Open-Meteo](https://open-meteo.com), CC BY 4.0. The app displays the attribution on screen.
+
+## Buy Me a Coffee
+
+PangmiClock is free and open source, and building it burns through a lot of AI tokens. If you enjoy the clock and want to buy me a coffee, you can scan either QR code below. Thank you!
+
+胖咪时钟完全免费开源，开发和维护消耗了不少 AI Token。如果你喜欢这个时钟，欢迎请作者喝杯咖啡，非常感谢！
+
+| WeChat Pay · 微信支付 | Alipay · 支付宝 |
+| :---: | :---: |
+| <img src="assets/sponsor/wechat-pay.jpg" alt="WeChat Pay QR Code" height="300"> | <img src="assets/sponsor/alipay.jpg" alt="Alipay QR Code" height="300"> |
