@@ -233,4 +233,41 @@ public enum SharedPlaces {
 
     public static func selectedID() -> String? { defaults.string(forKey: "places.selected") }
     public static func setSelectedID(_ id: String?) { defaults.set(id, forKey: "places.selected") }
+
+    // MARK: Watch-local overrides (spec §8a.3)
+
+    /// Watch-only presentation overrides that never push back to overwrite iPhone or iPad preferences.
+    public struct WatchOverrides: Codable, Equatable, Sendable {
+        public var selectedPlaceID: String?
+        public var hasCustomPlaceSelection: Bool
+        public var handStyle: HandStyleMode
+        public var handForm: HandForm
+        public var alwaysDark: Bool
+
+        public init(selectedPlaceID: String? = nil, hasCustomPlaceSelection: Bool = false,
+                    handStyle: HandStyleMode = .auto, handForm: HandForm = .classic,
+                    alwaysDark: Bool = false) {
+            self.selectedPlaceID = selectedPlaceID
+            self.hasCustomPlaceSelection = hasCustomPlaceSelection
+            self.handStyle = handStyle
+            self.handForm = handForm.watchResolved
+            self.alwaysDark = alwaysDark
+        }
+    }
+
+    public static func watchOverrides(in defaults: UserDefaults? = nil) -> WatchOverrides {
+        let store = defaults ?? Self.defaults
+        guard let data = store.data(forKey: "watch.overrides"),
+              var decoded = try? JSONDecoder().decode(WatchOverrides.self, from: data)
+        else { return WatchOverrides() }
+        decoded.handForm = decoded.handForm.watchResolved
+        return decoded
+    }
+
+    public static func setWatchOverrides(_ overrides: WatchOverrides, in defaults: UserDefaults? = nil) {
+        let store = defaults ?? Self.defaults
+        var sanitized = overrides
+        sanitized.handForm = sanitized.handForm.watchResolved
+        store.set(try? JSONEncoder().encode(sanitized), forKey: "watch.overrides")
+    }
 }

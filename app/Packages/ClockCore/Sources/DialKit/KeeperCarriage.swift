@@ -16,6 +16,8 @@ struct KeeperCarriage {
     let frost: Double
     let heat: Double
     var form: LivingHand? = nil
+    /// Watch Dial locks a dark rounded pill backing with hairline gold edge for 40mm day-plate contrast (spec §8a.1).
+    var isWatch: Bool = false
 
     /// Gravity-leveled damped pendulum angle in radians (spec §2.2, ticket 040).
     /// - Live steady ticking: calm ±0.8° breathing sway.
@@ -433,40 +435,61 @@ struct KeeperCarriage {
 
     private func drawPlaque(_ c: inout GraphicsContext, size: CGFloat, cy: CGFloat,
                             temperature: Double?, pal: Palette) {
-        let pw = size * 0.78
-        let ph = size * 0.30
-        let rect = CGRect(x: -pw / 2, y: cy - ph / 2, width: pw, height: ph)
-
-        let shape: Path
-        switch style {
-        case .artDeco:
-            let ch = size * 0.06
-            var p = Path()
-            p.addLines([
-                CGPoint(x: rect.minX + ch, y: rect.minY),
-                CGPoint(x: rect.maxX - ch, y: rect.minY),
-                CGPoint(x: rect.maxX, y: rect.midY),
-                CGPoint(x: rect.maxX - ch, y: rect.maxY),
-                CGPoint(x: rect.minX + ch, y: rect.maxY),
-                CGPoint(x: rect.minX, y: rect.midY),
-            ])
-            p.closeSubpath()
-            shape = p
-        case .bauhaus:
-            shape = Path(rect)
-        case .inkBrush:
-            shape = Path(roundedRect: rect, cornerRadius: size * 0.04)
-        case .observatory, .oilPainting:
-            shape = Path(roundedRect: rect, cornerRadius: ph * 0.45)
-        }
-
-        c.fill(shape, with: .color(pal.plaqueBg))
-        c.stroke(shape, with: .color(pal.plaqueEdge), lineWidth: max(0.9, size * 0.028))
+        let bg = (isWatch && !mono) ? Color(red: 18 / 255, green: 23 / 255, blue: 32 / 255, opacity: 0.92) : pal.plaqueBg
+        let edge = (isWatch && !mono) ? DialTheme.gold.opacity(0.75) : pal.plaqueEdge
+        let fg = (isWatch && !mono) ? Color(hex: 0xF6F1E8) : pal.plaqueFg
 
         let text = temperature.map { "\(Int($0.rounded()))°" } ?? "--°"
+        let fontSize: CGFloat = isWatch ? max(7.5, min(10.5, size * 0.56)) : max(7, size * 0.23)
         let rendered = Text(text)
-            .font(.system(size: max(7, size * 0.23), weight: .semibold).monospacedDigit())
-            .foregroundStyle(pal.plaqueFg)
-        c.draw(rendered, at: CGPoint(x: 0, y: cy + size * 0.008))
+            .font(.system(size: fontSize, weight: isWatch ? .bold : .semibold).monospacedDigit())
+            .foregroundStyle(fg)
+        let resolved = c.resolve(rendered)
+
+        let pw: CGFloat
+        let ph: CGFloat
+        let pillY: CGFloat
+        if isWatch {
+            let measured = resolved.measure(in: CGSize(width: 80, height: 30))
+            pw = max(size * 0.95, measured.width + 6.5)
+            ph = max(size * 0.44, measured.height + 2.5)
+            pillY = cy + ph * 0.15
+        } else {
+            pw = size * 0.78
+            ph = size * 0.30
+            pillY = cy
+        }
+        let rect = CGRect(x: -pw / 2, y: pillY - ph / 2, width: pw, height: ph)
+
+        let shape: Path
+        if isWatch {
+            shape = Path(roundedRect: rect, cornerRadius: ph * 0.5)
+        } else {
+            switch style {
+            case .artDeco:
+                let ch = size * 0.06
+                var p = Path()
+                p.addLines([
+                    CGPoint(x: rect.minX + ch, y: rect.minY),
+                    CGPoint(x: rect.maxX - ch, y: rect.minY),
+                    CGPoint(x: rect.maxX, y: rect.midY),
+                    CGPoint(x: rect.maxX - ch, y: rect.maxY),
+                    CGPoint(x: rect.minX + ch, y: rect.maxY),
+                    CGPoint(x: rect.minX, y: rect.midY),
+                ])
+                p.closeSubpath()
+                shape = p
+            case .bauhaus:
+                shape = Path(rect)
+            case .inkBrush:
+                shape = Path(roundedRect: rect, cornerRadius: size * 0.04)
+            case .observatory, .oilPainting:
+                shape = Path(roundedRect: rect, cornerRadius: ph * 0.45)
+            }
+        }
+
+        c.fill(shape, with: .color(bg))
+        c.stroke(shape, with: .color(edge), lineWidth: max(0.85, size * 0.028))
+        c.draw(resolved, at: CGPoint(x: 0, y: pillY + (isWatch ? 0.2 : size * 0.008)))
     }
 }

@@ -8,6 +8,18 @@ An App Store-grade analog timepiece for iPhone and iPad that pairs physical horo
 The single unobstructed circular face of the timepiece holding the Sky Dome, Chapter Ring, Main Hands, and frameless Dial Printing, with zero embedded interior sub-dials or widgets.
 _Avoid_: Watch face, clock screen, dashboard, sub-dial layout
 
+**Watch Dial**:
+The full-screen Apple Watch presentation of PangmiClock's Dial, adapted to wrist-scale legibility, Digital Crown Time-Scrubbing, and Always-On dimmed display inside the companion watch app.
+_Avoid_: Custom watch face, third-party watch face, mini dial app
+
+**System Watch Face**:
+A native Apple-supplied watchOS face (such as Infograph, Meridian, California, or Modular) that serves as the Apple Watch home screen and hosts Watch Complications.
+_Avoid_: Native dial, stock clock, Apple dial
+
+**Watch Complication**:
+A PangmiClock glanceable slot embedded on a System Watch Face or in the watchOS Smart Stack (circular, corner, rectangular, or inline) that surfaces live temperature, sky, Keeper, or calendar cues and launches directly into the Watch Dial on tap.
+_Avoid_: Watch widget, mini face, slot badge
+
 **Main Hands**:
 The primary hour, minute, and sweep-second pointers that indicate civil local time while subtly carrying live temperature and sky-condition cues.
 _Avoid_: Clock needles, extra gauge hands

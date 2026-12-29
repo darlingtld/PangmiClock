@@ -7,6 +7,8 @@ private let log = Logger(subsystem: "com.pangmiclock", category: "weather")
 public struct SharedStore: Sendable {
     public static let appGroup = "group.com.pangmiclock.shared"
     public static let dailyCallCap = 36
+    /// Standalone Apple Watch daily fallback cap (spec §8a.3); paired watches further clamp to `36 - phoneCount`.
+    public static let watchDailyCallCap = 8
 
     /// UserDefaults is thread-safe; the SDK just doesn't annotate it Sendable.
     nonisolated(unsafe) let defaults: UserDefaults
@@ -44,6 +46,14 @@ public struct SharedStore: Sendable {
     public func save(_ snapshot: WeatherSnapshot, for key: LocationKey, archive: Bool = false) {
         guard let data = try? JSONEncoder().encode(snapshot) else { return }
         try? data.write(to: url(key, archive: archive), options: .atomic)
+    }
+
+    /// Saves a snapshot directly under a precomputed `LocationKey.storageName` (used by WatchConnectivity sync).
+    public func save(_ snapshot: WeatherSnapshot, storageName: String) {
+        guard storageName.hasPrefix("wx_"), !storageName.contains("/"), !storageName.contains("..") else { return }
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        let target = directory.appendingPathComponent(storageName + ".json")
+        try? data.write(to: target, options: .atomic)
     }
 
     /// Removes unused `wx_*.json` (and `-archive.json`) cache files outside `protectedKeys`
@@ -108,15 +118,49 @@ public struct SharedStore: Sendable {
 
     // MARK: Quota
 
-    /// Claims one call against today's per-device cap. False when the cap is reached.
-    public func claimCall(now: Date = Date(), calendar: Calendar = .current) -> Bool {
+    /// Current day's local quota timestamp and call count (mirrored from iPhone to Watch via WatchConnectivity).
+    public func todayQuota(now: Date = Date(), calendar: Calendar = .current) -> (day: TimeInterval, count: Int) {
+        let day = calendar.startOfDay(for: now).timeIntervalSince1970
+        if defaults.double(forKey: "quota.day") != day {
+            return (day, 0)
+        }
+        return (day, defaults.integer(forKey: "quota.count"))
+    }
+
+    /// Records the paired iPhone's Open-Meteo call count so Watch clamps combined usage within 36 calls/day (spec §8a.3).
+    public func recordSyncedPhoneQuota(day: TimeInterval, count: Int) {
+        defaults.set(day, forKey: "quota.phoneDay")
+        defaults.set(max(0, count), forKey: "quota.phoneCount")
+    }
+
+    /// Effective daily Open-Meteo cap for this device (`36` on iOS/macOS; `min(8, max(0, 36 - phoneCount))` on watchOS).
+    public func effectiveDailyCap(now: Date = Date(), calendar: Calendar = .current, isWatch: Bool = {
+        #if os(watchOS)
+        return true
+        #else
+        return false
+        #endif
+    }()) -> Int {
+        guard isWatch else { return Self.dailyCallCap }
+        let day = calendar.startOfDay(for: now).timeIntervalSince1970
+        let phoneDay = defaults.double(forKey: "quota.phoneDay")
+        if phoneDay == day {
+            let phoneCount = defaults.integer(forKey: "quota.phoneCount")
+            return min(Self.watchDailyCallCap, max(0, Self.dailyCallCap - phoneCount))
+        }
+        return Self.watchDailyCallCap
+    }
+
+    /// Claims one call against today's effective cap. False when the cap is reached.
+    public func claimCall(now: Date = Date(), calendar: Calendar = .current, cap: Int? = nil) -> Bool {
         let day = calendar.startOfDay(for: now).timeIntervalSince1970
         if defaults.double(forKey: "quota.day") != day {
             defaults.set(day, forKey: "quota.day")
             defaults.set(0, forKey: "quota.count")
         }
+        let limit = cap ?? effectiveDailyCap(now: now, calendar: calendar)
         let count = defaults.integer(forKey: "quota.count")
-        guard count < Self.dailyCallCap else { return false }
+        guard count < limit else { return false }
         defaults.set(count + 1, forKey: "quota.count")
         return true
     }

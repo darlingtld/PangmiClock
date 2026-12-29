@@ -11,6 +11,7 @@ final class ClockModel {
     let places = PlaceStore()
     let shared = SharedStore.shared()
     let pass: PassStore
+    let watchSync = WatchSyncBridge()
     private let weather: WeatherService
 
     private(set) var snapshot: WeatherSnapshot?
@@ -32,6 +33,7 @@ final class ClockModel {
                 let lang = settings.language
                 Task { await self.places.refreshLabelForLanguage(lang) }
             }
+            syncToWatch(wakeComplications: false)
         }
     }
 
@@ -115,9 +117,17 @@ final class ClockModel {
                                           reducedAccuracy: reduced,
                                           travelCooldown: travelCooldown)
         WidgetCenter.shared.reloadAllTimelines()
+        syncToWatch(wakeComplications: snapshot != nil)
         shared.pruneCache(keeping: Set(places.all.map(\.locationKey)))
         archive = await weather.archive(latitude: place.latitude, longitude: place.longitude,
                                         reducedAccuracy: reduced)
+    }
+
+    /// Pushes current settings, cities, Pass hint, quota, and trimmed snapshots to a paired Apple Watch (spec §8a.3).
+    func syncToWatch(wakeComplications: Bool = false) {
+        watchSync.push(store: shared, settings: settings, places: places,
+                       passActive: pass.isActive, latestSnapshot: snapshot,
+                       wakeComplications: wakeComplications)
     }
 
     /// Re-checks GPS location before refreshing weather (launch, foreground return, desk tick, manual tap).

@@ -17,9 +17,11 @@ public enum DialLayout {
 
     public static let forecastRingRadius: CGFloat = 0.908
     public static let forecastRingWidth: CGFloat = 0.024
+    public static let forecastRingWidthWatch: CGFloat = 0.030
     public static let thermalArcRadius: CGFloat = 0.880
     public static let thermalArcWidth: CGFloat = 0.012
     public static let thermalArcWidthCompact: CGFloat = 0.017
+    public static let thermalArcWidthWatch: CGFloat = 0.018
 
     // Hand proportions live in HandPainter, per style.
     public static let hourHandLength: CGFloat = 0.56
@@ -34,6 +36,8 @@ public enum DialLayout {
     /// Small, Medium, and StandBy: enlarged Keeper with tightened Carriage and extended pointer tip.
     public static let keeperAnchorCompact: CGFloat = 0.34
     public static let keeperSizeCompact: CGFloat = 0.34
+    /// Watch Dial (40mm–49mm): ~1.35× scaled Keeper Carriage for arm's-length readability (spec §8a.1).
+    public static let keeperSizeWatch: CGFloat = 0.145
 
     public static let horizonHalfWidth: CGFloat = 0.72
     public static let orbitRadius: CGFloat = 0.58

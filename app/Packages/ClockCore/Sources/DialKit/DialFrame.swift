@@ -10,6 +10,8 @@ public enum DialSurface: Sendable, Equatable {
     case widgetFull
     /// Small / Medium / StandBy: simplified Keeper, no printing, no texture.
     case widgetCompact
+    /// Apple Watch full-screen Watch Dial (40mm–49mm): full radius, 2-line printing, 1.35× Keeper, lightweight weather (spec §8a.1).
+    case watch
 }
 
 /// How the widget host renders color (spec §8 rendering modes).
@@ -71,6 +73,8 @@ public struct DialFrame: Sendable {
     public var bezelRotation: Double
     /// 0...1 transient glow pulse while actively scrubbing the Rehaut bezel.
     public var scrubPulse: Double
+    /// Controls second-hand rendering on `.watch`: true wrist-up or opportunistic LTPO3 `.seconds`; false in Always-On `.minutes`.
+    public var showWatchSecondHand: Bool
 
     public init(date: Date, timeZone: TimeZone, sky: SkyState, weather: WeatherFace, printing: DialPrinting?,
                 seconds: Double, surface: DialSurface, ink: DialInk = .fullColor, alwaysDark: Bool = false,
@@ -80,7 +84,7 @@ public struct DialFrame: Sendable {
                 castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
                 manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil,
                 minuteTap: MinuteMoverTapEvent? = nil, residentOverride: HourHandResident? = nil,
-                bezelRotation: Double = 0, scrubPulse: Double = 0) {
+                bezelRotation: Double = 0, scrubPulse: Double = 0, showWatchSecondHand: Bool = true) {
         self.date = date
         self.timeZone = timeZone
         self.sky = sky
@@ -106,6 +110,7 @@ public struct DialFrame: Sendable {
         self.residentOverride = residentOverride
         self.bezelRotation = bezelRotation
         self.scrubPulse = min(1, max(0, scrubPulse))
+        self.showWatchSecondHand = showWatchSecondHand
     }
 
     /// Builds a frame from raw inputs; the one place sky, weather, and calendar meet.
@@ -124,7 +129,8 @@ public struct DialFrame: Sendable {
                             castExcludedFirst: SecondHandActor? = nil, companionsEnabled: Bool = true,
                             manualRelay: SecondHandRelay? = nil, keeperTap: KeeperTapEvent? = nil,
                             minuteTap: MinuteMoverTapEvent? = nil, residentOverride: HourHandResident? = nil,
-                            bezelRotation: Double = 0, scrubPulse: Double = 0) -> DialFrame {
+                            bezelRotation: Double = 0, scrubPulse: Double = 0,
+                            showWatchSecondHand: Bool = true) -> DialFrame {
         let rawSeconds = Double(Calendar.current.component(.second, from: date))
             + date.timeIntervalSince1970.truncatingRemainder(dividingBy: 1)
         let resolvedStyle: HandStyle = switch handStyle {
@@ -157,7 +163,8 @@ public struct DialFrame: Sendable {
             minuteTap: minuteTap,
             residentOverride: residentOverride,
             bezelRotation: bezelRotation,
-            scrubPulse: scrubPulse
+            scrubPulse: scrubPulse,
+            showWatchSecondHand: showWatchSecondHand
         )
     }
 

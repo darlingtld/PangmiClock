@@ -5,12 +5,13 @@ import SwiftUI
 // MARK: Frame resolution & Ambient director
 
 public extension DialFrame {
-    /// Active Living Hand form for this frame; `nil` when `handForm == .classic`.
+    /// Active Living Hand form for this frame; `nil` when `handForm == .classic` (or unsupported on `.watch`).
     var livingHand: LivingHand? {
-        switch handForm {
-        case .classic: nil
-        case .living(let form): form
-        case .ambient: LivingHandDirector.ambient(for: self)
+        let effective = surface == .watch ? handForm.watchResolved : handForm
+        switch effective {
+        case .classic: return nil
+        case .living(let form): return form
+        case .ambient: return LivingHandDirector.ambient(for: self)
         }
     }
 }
@@ -155,6 +156,7 @@ struct LivingHandPainter {
         case .app: 1.0
         case .widgetFull: 1.15
         case .widgetCompact: 1.35
+        case .watch: 1.20
         }
         return R * 0.050 * (R < 330 ? 1.15 : 1.0) * k
     }
@@ -162,7 +164,11 @@ struct LivingHandPainter {
     var isPalePlate: Bool { base.theme.darkness < 0.35 }
 
     func count(_ n: Int) -> Int {
-        surface == .widgetCompact ? max(2, Int((Double(n) * 0.6).rounded())) : n
+        switch surface {
+        case .widgetCompact: max(2, Int((Double(n) * 0.6).rounded()))
+        case .watch: max(3, Int((Double(n) * 0.72).rounded()))
+        default: n
+        }
     }
 
     /// Outward conveyor drift along the hand axis (`r` in R units, `alpha` smoothed at both ends).

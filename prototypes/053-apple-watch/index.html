@@ -1,0 +1,386 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE 053 · Apple Watch Dial &amp; Complications</title>
+<!--
+  PROTOTYPE (053), throwaway. Never ship.
+  Question: Which wrist-scale hierarchy (A Balanced Wrist Horology / B Bold Instrument / C Open Observatory)
+  reads best across 40mm, 46mm, and 49mm Ultra displays in wrist-up active, Always-On monochrome,
+  Living Hands legibility tests, and all 4 Watch Complication families (.fullColor & .accented)?
+-->
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #050608;
+    color: #DCE2EB;
+    font: 12px/1.45 -apple-system, BlinkMacSystemFont, "PingFang SC", "Helvetica Neue", sans-serif;
+    padding: 16px 18px 84px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: baseline;
+    gap: 8px;
+    max-width: 1280px;
+    margin: 0 auto 14px;
+    border-bottom: 1px solid rgba(255,255,255,.08);
+    padding-bottom: 10px;
+  }
+  header h1 { font-size: 15px; font-weight: 600; color: #F4EFE6; letter-spacing: .01em; }
+  header p { font-size: 11.5px; color: #8A95A6; }
+  .wrap { max-width: 1280px; margin: 0 auto; display: grid; grid-template-columns: 1fr 330px; gap: 18px; align-items: start; }
+  @media (max-width: 1060px) { .wrap { grid-template-columns: 1fr; } }
+
+  .section-title {
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: .09em;
+    color: #93A0B4;
+    margin: 4px 0 10px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  .section-title span.tag {
+    color: #C4A15A;
+    font-weight: 600;
+    letter-spacing: .04em;
+    text-transform: none;
+  }
+
+  .watch-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 18px;
+    align-items: flex-end;
+    background: rgba(16,19,26,.78);
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 16px;
+    padding: 18px;
+    margin-bottom: 16px;
+    justify-content: space-around;
+  }
+  .watch-unit {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .watch-bezel {
+    position: relative;
+    background: linear-gradient(145deg, #272B33, #111318);
+    border-radius: 44px;
+    padding: 10px;
+    box-shadow: 0 14px 36px rgba(0,0,0,.7), inset 0 1px 1px rgba(255,255,255,.16);
+    border: 1.5px solid #353B46;
+  }
+  .watch-bezel.ultra {
+    background: linear-gradient(145deg, #8F8A80, #4B4944);
+    border: 2px solid #A8A399;
+    border-radius: 46px;
+    padding: 12px;
+  }
+  .watch-bezel::after {
+    content: "";
+    position: absolute;
+    right: -7px;
+    top: 28%;
+    width: 6px;
+    height: 34px;
+    border-radius: 0 4px 4px 0;
+    background: linear-gradient(180deg, #525965, #282C34, #525965);
+    border: 1px solid #636B79;
+    border-left: 0;
+  }
+  .watch-bezel.ultra::before {
+    content: "";
+    position: absolute;
+    left: -5px;
+    top: 34%;
+    width: 4px;
+    height: 28px;
+    border-radius: 3px 0 0 3px;
+    background: #E85D2A;
+  }
+  .watch-bezel canvas {
+    display: block;
+    background: #000000;
+    border-radius: 34px;
+    cursor: pointer;
+  }
+  .watch-cap {
+    font-size: 11px;
+    color: #9CA6B8;
+    text-align: center;
+  }
+  .watch-cap strong { color: #EEF2F7; font-weight: 600; }
+
+  .faces-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+    gap: 14px;
+    background: rgba(16,19,26,.78);
+    border: 1px solid rgba(255,255,255,.08);
+    border-radius: 16px;
+    padding: 16px;
+  }
+  .face-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    padding: 10px 8px;
+    border-radius: 12px;
+    background: rgba(8,10,14,.65);
+    border: 1px solid rgba(255,255,255,.06);
+  }
+  .face-card canvas { display: block; border-radius: 30px; background: #000; }
+  .face-card.stack canvas { border-radius: 18px; }
+  .face-meta { font-size: 11px; color: #8C96A8; text-align: center; line-height: 1.35; }
+  .face-meta strong { color: #ECEFF5; display: block; margin-bottom: 2px; }
+
+  #panel {
+    position: sticky;
+    top: 14px;
+    background: rgba(17,20,27,.94);
+    border: 1px solid rgba(255,255,255,.10);
+    border-radius: 14px;
+    padding: 13px 14px;
+    display: grid;
+    gap: 8px;
+  }
+  .row { display: flex; align-items: center; gap: 8px; }
+  .row label {
+    width: 78px;
+    color: #8C96A8;
+    font-size: 10px;
+    text-transform: uppercase;
+    letter-spacing: .05em;
+    flex: none;
+  }
+  .row select, .row input[type=range] { flex: 1; min-width: 0; }
+  select {
+    background: #11141B;
+    color: #E8EDF5;
+    border: 1px solid #2B3240;
+    border-radius: 6px;
+    padding: 4px 6px;
+    font-size: 11.5px;
+  }
+  input[type=range] { accent-color: #C4A15A; }
+  .val { width: 54px; text-align: right; font-variant-numeric: tabular-nums; color: #F0F4FA; font-size: 11px; }
+  .seg { display: inline-flex; border: 1px solid #2B3240; border-radius: 7px; overflow: hidden; flex-wrap: wrap; }
+  .seg button {
+    background: #11141B;
+    color: #AEB7C4;
+    border: 0;
+    padding: 4px 7px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .seg button.on { background: #C4A15A; color: #0B0D11; font-weight: 600; }
+  .btn {
+    background: #1B2230;
+    color: #E8EDF5;
+    border: 1px solid #303A4D;
+    border-radius: 7px;
+    padding: 5px 8px;
+    font-size: 11px;
+    cursor: pointer;
+  }
+  .btn.gold { background: rgba(196,161,90,.18); border-color: rgba(196,161,90,.55); color: #F3DC9F; }
+  .divider { border: 0; border-top: 1px solid rgba(255,255,255,.08); margin: 2px 0; }
+  #state {
+    white-space: pre-wrap;
+    font: 10.5px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace;
+    color: #B4BECC;
+    background: #0A0D12;
+    border-radius: 8px;
+    padding: 8px 10px;
+    min-height: 118px;
+  }
+
+  #switcher {
+    position: fixed;
+    left: 50%;
+    bottom: 16px;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    background: #F4EFE6;
+    color: #111318;
+    border-radius: 999px;
+    padding: 6px 10px;
+    box-shadow: 0 8px 30px rgba(0,0,0,.8);
+    font-weight: 600;
+    z-index: 20;
+  }
+  #switcher button {
+    border: 0;
+    background: #111318;
+    color: #F4EFE6;
+    width: 28px;
+    height: 28px;
+    border-radius: 50%;
+    font-size: 16px;
+    cursor: pointer;
+  }
+  #vlabel { min-width: 270px; text-align: center; font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>PROTOTYPE 053 · Apple Watch Dial &amp; Watch Complications</h1>
+    <p>True-to-scale 40mm / 46mm / 49mm Ultra wrist frames · Always-On monochrome · Digital Crown scrubbing · System Watch Faces &amp; Smart Stack</p>
+  </div>
+  <p>Keys: <b>← / →</b> switch variants · <b>A</b> Always-On · <b>D</b> Double Tap · <b>Scroll wheel</b> over a watch to scrub Crown</p>
+</header>
+
+<div class="wrap">
+  <main>
+    <div class="section-title">
+      <span>1 · Full-Screen Watch Dial (DialSurface.watch)</span>
+      <span class="tag" id="dialModeTag">Wrist-Up · 30 fps · 1 Hz stepped seconds</span>
+    </div>
+    <section class="watch-row">
+      <div class="watch-unit">
+        <div class="watch-bezel"><canvas id="w40" width="162" height="197"></canvas></div>
+        <div class="watch-cap"><strong>40mm</strong> (162×197 pt · R=81)</div>
+      </div>
+      <div class="watch-unit">
+        <div class="watch-bezel"><canvas id="w46" width="208" height="248"></canvas></div>
+        <div class="watch-cap"><strong>46mm S10/11</strong> (208×248 pt · R=104)</div>
+      </div>
+      <div class="watch-unit">
+        <div class="watch-bezel ultra"><canvas id="w49" width="205" height="251"></canvas></div>
+        <div class="watch-cap"><strong>49mm Ultra</strong> (205×251 pt · R=102.5)</div>
+      </div>
+    </section>
+
+    <div class="section-title">
+      <span>2 · Watch Complications, System Watch Faces &amp; Smart Stack</span>
+      <span class="tag" id="compModeTag">.fullColor · Observatory Pass Active</span>
+    </div>
+    <section class="faces-grid">
+      <div class="face-card">
+        <canvas id="faceInfograph" width="208" height="248"></canvas>
+        <div class="face-meta"><strong>Observatory Infograph</strong>Corner feels-like + Keeper circular + mini Dial + Bezel Solar Term</div>
+      </div>
+      <div class="face-card">
+        <canvas id="faceModular" width="208" height="248"></canvas>
+        <div class="face-meta"><strong>Almanac Modular (Fallback)</strong>Inline + Split Horological Card + Keeper circular</div>
+      </div>
+      <div class="face-card">
+        <canvas id="faceUltra" width="205" height="251"></canvas>
+        <div class="face-meta"><strong>Expedition Modular Ultra</strong>49mm Ultra · Split Horological Card + Keeper + mini Dial</div>
+      </div>
+      <div class="face-card stack">
+        <canvas id="smartStack" width="218" height="232"></canvas>
+        <div class="face-meta"><strong>Smart Stack &amp; Slot Close-Ups</strong>194×80.5 pt card (<code>DialTheme.surround</code>) + 2× circular/corner loupe</div>
+      </div>
+    </section>
+  </main>
+
+  <aside id="panel">
+    <div class="row"><label>Scene</label><select id="scene">
+      <option value="clearDay" selected>Clear Day · 22° · 冬至</option>
+      <option value="rainOnset">Rain Onset · 11° · Rain 16:00</option>
+      <option value="snowFreeze">Freezing Snow · -8° · Snow Sculpt</option>
+      <option value="summerHeat">Summer Heat · 36° · Straw Hat</option>
+      <option value="twilight">Twilight Dusk · 16° · Lume On</option>
+      <option value="midnight">Midnight Starry · 4° · Clear Night</option>
+    </select></div>
+
+    <div class="row"><label>Display</label>
+      <span class="seg" id="displayMode">
+        <button data-v="active" class="on">Wrist-Up</button>
+        <button data-v="aodMin">AOD .minutes</button>
+        <button data-v="aodSec">AOD LTPO3 1Hz</button>
+      </span>
+    </div>
+
+    <div class="row"><label>Pass Tier</label>
+      <span class="seg" id="tierMode">
+        <button data-v="pass" class="on">Observatory Pass</button>
+        <button data-v="free">Free Offline</button>
+      </span>
+    </div>
+
+    <div class="row"><label>Language</label>
+      <span class="seg" id="langMode">
+        <button data-v="zh-Hans" class="on">简体</button>
+        <button data-v="zh-Hant">繁體</button>
+        <button data-v="en">EN</button>
+      </span>
+    </div>
+
+    <hr class="divider">
+
+    <div class="row"><label>Resident</label><select id="resident">
+      <option value="keeper" selected>Temperature Keeper · 温守小人</option>
+      <option value="pangmiCat">Pangmi Cat · 胖咪橘猫</option>
+      <option value="littleBear">Little Bear · 小棕熊</option>
+      <option value="littleFox">Little Fox · 小狐狸</option>
+      <option value="littleRabbit">Little Rabbit · 小白兔</option>
+    </select></div>
+
+    <div class="row"><label>Hand Form</label><select id="handForm">
+      <option value="classic" selected>Classic (Watch Default)</option>
+      <option value="livingBranch">Living · Living Branch</option>
+      <option value="starStream">Living · Star Stream</option>
+      <option value="koiStream">Living · Koi Stream</option>
+      <option value="brassExpress">Living · Brass Express</option>
+      <option value="marchingCrowd">Living · Marching Crowd</option>
+    </select></div>
+
+    <hr class="divider">
+
+    <div class="row"><label>Crown Mode</label>
+      <span class="seg" id="scrubMode">
+        <button data-v="forecast" class="on">Forecast (1h)</button>
+        <button data-v="almanac">Almanac (1d)</button>
+      </span>
+    </div>
+    <div class="row"><label>Crown</label><input id="crown" type="range" min="-12" max="36" step="1" value="0"><span class="val" id="crownV">Live</span></div>
+    <div class="row"><label>Actions</label>
+      <button class="btn gold" id="doubleTapBtn">Double Tap (D)</button>
+      <button class="btn" id="settingsBtn">Long-Press Sheet</button>
+    </div>
+
+    <hr class="divider">
+
+    <div class="row"><label>Face Tint</label>
+      <span class="seg" id="renderMode">
+        <button data-v="fullColor" class="on">.fullColor</button>
+        <button data-v="accented">.accented</button>
+      </span>
+    </div>
+    <div class="row"><label>Accent</label>
+      <span class="seg" id="accentColor">
+        <button data-v="#D9A84E" class="on">Gold</button>
+        <button data-v="#5AA9FF">Sky</button>
+        <button data-v="#E05A47">Coral</button>
+        <button data-v="#52D1A0">Mint</button>
+      </span>
+    </div>
+
+    <div id="state"></div>
+  </aside>
+</div>
+
+<div id="switcher">
+  <button id="prev" aria-label="Previous variant">‹</button>
+  <span id="vlabel"></span>
+  <button id="next" aria-label="Next variant">›</button>
+</div>
+
+<script src="./renderer.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>

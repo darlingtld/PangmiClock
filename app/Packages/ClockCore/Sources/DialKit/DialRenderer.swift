@@ -39,7 +39,7 @@ public struct DialRenderer {
         if !mono && frame.weather.freshness != .unavailable, let category = frame.weather.category {
             WeatherScene(category: category, R: R, C: C, dark: theme.isDark, phase: frame.ambientPhase,
                          fade: frame.weather.desaturation, alwaysDark: frame.alwaysDark,
-                         compact: frame.surface == .widgetCompact,
+                         compact: frame.surface == .widgetCompact || frame.surface == .watch,
                          sun: skyPoint(hourAngle: frame.sky.sunHourAngle, radius: DialLayout.orbitRadius))
                 .draw(in: &ctx)
         }
@@ -206,8 +206,8 @@ public struct DialRenderer {
         ctx.stroke(minor, with: .color(ink.opacity(0.38)), style: StrokeStyle(lineWidth: R * 0.0028, lineCap: .round))
         ctx.stroke(major, with: .color(ink.opacity(0.85)), style: StrokeStyle(lineWidth: R * 0.0065, lineCap: .round))
 
-        if !mono && look.heat > 0.05 {
-            // One combined blur pass for all 13 glowing batons instead of 13 offscreen passes per frame.
+        if !mono && look.heat > 0.05 && frame.surface != .watch {
+            // One combined blur pass for all 13 glowing batons instead of 13 offscreen passes per frame (omitted on Watch).
             ctx.drawLayer { glow in
                 glow.addFilter(.blur(radius: R * 0.012))
                 var hotDouble = Path()
@@ -238,7 +238,7 @@ public struct DialRenderer {
             }
         }
 
-        if frame.surface != .widgetCompact {
+        if frame.surface != .widgetCompact && frame.surface != .watch {
             for h in 1...12 {
                 let text = Text(String(format: "%02d", h * 5))
                     .font(.system(size: R * DialLayout.numeralSize, weight: .medium).monospacedDigit())
@@ -290,7 +290,12 @@ public struct DialRenderer {
 
         let hourDeg = frame.handAngles(settled: true).hour
         let r = R * DialLayout.thermalArcRadius
-        let w = R * (frame.surface == .widgetCompact ? DialLayout.thermalArcWidthCompact : DialLayout.thermalArcWidth)
+        let arcFrac: CGFloat = switch frame.surface {
+        case .widgetCompact: DialLayout.thermalArcWidthCompact
+        case .watch: DialLayout.thermalArcWidthWatch
+        default: DialLayout.thermalArcWidth
+        }
+        let w = R * arcFrac
 
         // Subtle dark hairline underlay on pale porcelain day plates keeps frost-silver and champagne crisp.
         if theme.darkness < 0.35, let first = marks.first, let last = marks.last {
@@ -351,9 +356,11 @@ public struct DialRenderer {
         }
     }
     func drawForecastRing(_ ctx: inout GraphicsContext) {
+        guard !(frame.surface == .watch && mono) else { return }
         guard frame.weather.freshness != .unavailable, !frame.weather.forecast.isEmpty else { return }
         let hourDeg = frame.handAngles(settled: true).hour
-        let r = R * DialLayout.forecastRingRadius, w = R * DialLayout.forecastRingWidth
+        let r = R * DialLayout.forecastRingRadius
+        let w = R * (frame.surface == .watch ? DialLayout.forecastRingWidthWatch : DialLayout.forecastRingWidth)
         for mark in frame.weather.forecast {
             let start = hourDeg + Double(mark.hoursAhead) * 30 - 15
             var arc = Path()
@@ -386,30 +393,60 @@ public struct DialRenderer {
         let gold = mono ? Color.white : DialTheme.gold
 
         // Line offsets keep the original vertical rhythm, measured from the block's middle.
-        let lastY = p.language.isChinese ? DialLayout.lunarYChinese
-            : p.solarTerm == nil ? DialLayout.lunarYEnglish : DialLayout.termYEnglish
-        let mid = (DialLayout.gregorianY + lastY) / 2
-        var texts: [(Text, CGFloat)] = [
-            (Text(p.gregorian).font(.system(size: R * DialLayout.gregorianSize, weight: .medium))
-                .foregroundStyle(ink.opacity(0.86)), DialLayout.gregorianY),
-        ]
-        if p.language.isChinese {
-            var line = Text(p.leapPrefix).foregroundStyle(gold) + Text(p.lunar).foregroundStyle(ink.opacity(0.88))
-            if let term = p.solarTerm {
-                line = line + Text(" · ").foregroundStyle(muted.opacity(0.7)) + Text(term).foregroundStyle(gold)
+        let lastY: CGFloat
+        var texts: [(Text, CGFloat)]
+        if frame.surface == .watch {
+            // Watch Dial caps Dial Printing at 2 compact lines (1 line in Always-On mono; spec §8a.1).
+            let y1: CGFloat = 0.36
+            let y2: CGFloat = 0.50
+            lastY = mono ? y1 : y2
+            texts = [
+                (Text(p.gregorian)
+                    .font(.system(size: max(8.5, R * 0.102), weight: .semibold))
+                    .foregroundStyle(ink.opacity(mono ? 0.72 : 0.90)), y1),
+            ]
+            if !mono {
+                let secondary: Text
+                if let term = p.solarTerm {
+                    secondary = Text(term).foregroundStyle(gold)
+                } else {
+                    secondary = Text(p.leapPrefix).foregroundStyle(gold) + Text(p.lunar).foregroundStyle(muted)
+                }
+                #if os(watchOS)
+                let secondaryFont = Font.system(size: max(8.0, R * 0.098), weight: .medium, design: .serif)
+                #else
+                let secondaryFont = p.language.isChinese
+                    ? Font.custom("Songti SC", size: max(8.0, R * 0.098)).weight(.medium)
+                    : Font.system(size: max(8.0, R * 0.098), weight: .medium, design: .serif)
+                #endif
+                texts.append((secondary.font(secondaryFont), y2))
             }
-            texts.append((line.font(Font.custom("Songti SC", size: R * DialLayout.lunarSizeChinese).weight(.medium)),
-                          DialLayout.lunarYChinese))
         } else {
-            let line = Text(p.leapPrefix).foregroundStyle(gold) + Text(p.lunar).foregroundStyle(ink.opacity(0.88))
-            texts.append((line.font(.system(size: R * DialLayout.lunarSizeEnglish, weight: .medium, design: .serif)),
-                          DialLayout.lunarYEnglish))
-            if let term = p.solarTerm {
-                texts.append((Text(term)
-                    .font(.system(size: R * DialLayout.termSizeEnglish, weight: .medium, design: .serif).italic())
-                    .foregroundStyle(gold), DialLayout.termYEnglish))
+            lastY = p.language.isChinese ? DialLayout.lunarYChinese
+                : p.solarTerm == nil ? DialLayout.lunarYEnglish : DialLayout.termYEnglish
+            texts = [
+                (Text(p.gregorian).font(.system(size: R * DialLayout.gregorianSize, weight: .medium))
+                    .foregroundStyle(ink.opacity(0.86)), DialLayout.gregorianY),
+            ]
+            if p.language.isChinese {
+                var line = Text(p.leapPrefix).foregroundStyle(gold) + Text(p.lunar).foregroundStyle(ink.opacity(0.88))
+                if let term = p.solarTerm {
+                    line = line + Text(" · ").foregroundStyle(muted.opacity(0.7)) + Text(term).foregroundStyle(gold)
+                }
+                texts.append((line.font(Font.custom("Songti SC", size: R * DialLayout.lunarSizeChinese).weight(.medium)),
+                              DialLayout.lunarYChinese))
+            } else {
+                let line = Text(p.leapPrefix).foregroundStyle(gold) + Text(p.lunar).foregroundStyle(ink.opacity(0.88))
+                texts.append((line.font(.system(size: R * DialLayout.lunarSizeEnglish, weight: .medium, design: .serif)),
+                              DialLayout.lunarYEnglish))
+                if let term = p.solarTerm {
+                    texts.append((Text(term)
+                        .font(.system(size: R * DialLayout.termSizeEnglish, weight: .medium, design: .serif).italic())
+                        .foregroundStyle(gold), DialLayout.termYEnglish))
+                }
             }
         }
+        let mid = ((frame.surface == .watch ? 0.36 : DialLayout.gregorianY) + lastY) / 2
         let lines = texts.map { text, y in
             let resolved = ctx.resolve(text)
             let size = resolved.measure(in: CGSize(width: R * 2, height: R))
@@ -446,15 +483,25 @@ public struct DialRenderer {
         for line in printing.lines {
             ctx.draw(line.text, at: CGPoint(x: c.x + line.box.offset.x, y: c.y + line.box.offset.y))
         }
-        ctx.fill(circle(printing.placed.divider, R * 0.0045), with: .color((mono ? Color.white : DialTheme.gold).opacity(0.7)))
+        if printing.lines.count > 1 {
+            ctx.fill(circle(printing.placed.divider, R * 0.0045), with: .color((mono ? Color.white : DialTheme.gold).opacity(0.7)))
+        }
     }
 
     /// Keeper size and hand-tip anchor for this surface.
     func keeperGeometry(hourDeg: Double) -> (size: CGFloat, anchor: CGPoint) {
         let compact = frame.surface == .widgetCompact
-        // Big app dials (iPad) and the Large / Extra-Large widgets get a bigger Keeper.
+        // Big app dials (iPad) and the Large / Extra-Large widgets get a bigger Keeper; Watch Dial gets ~1.35× wrist scale.
         let large = (frame.surface == .app && R >= DialLayout.largeDialRadius) || frame.surface == .widgetFull
-        let fraction = compact ? DialLayout.keeperSizeCompact : large ? DialLayout.keeperSizeLarge : DialLayout.keeperSize
+        let fraction: CGFloat = if frame.surface == .watch {
+            DialLayout.keeperSizeWatch
+        } else if compact {
+            DialLayout.keeperSizeCompact
+        } else if large {
+            DialLayout.keeperSizeLarge
+        } else {
+            DialLayout.keeperSize
+        }
         return (R * fraction, polar(compact ? DialLayout.keeperAnchorCompact : DialLayout.keeperAnchor, hourDeg))
     }
 
@@ -483,7 +530,15 @@ public struct DialRenderer {
         let C = CGPoint(x: size.width / 2, y: size.height / 2)
         let compact = surface == .widgetCompact
         let large = surface == .widgetFull || R >= 330
-        let fraction = compact ? DialLayout.keeperSizeCompact : large ? DialLayout.keeperSizeLarge : DialLayout.keeperSize
+        let fraction: CGFloat = if surface == .watch {
+            DialLayout.keeperSizeWatch
+        } else if compact {
+            DialLayout.keeperSizeCompact
+        } else if large {
+            DialLayout.keeperSizeLarge
+        } else {
+            DialLayout.keeperSize
+        }
         let keeperSize = R * fraction
         let r = R * (compact ? DialLayout.keeperAnchorCompact : DialLayout.keeperAnchor)
         let a = (hourDeg - 90) * .pi / 180
@@ -528,7 +583,7 @@ public struct DialRenderer {
         let resident = HourHandResident.resolve(for: frame)
         let carriage = KeeperCarriage(style: frame.handStyle, theme: theme, spine: spine,
                                       mono: mono, compact: compact, frost: look.frost, heat: look.heat,
-                                      form: living)
+                                      form: living, isWatch: frame.surface == .watch)
         let keeper = KeeperRenderer(size: keeperSize,
                                     outfit: frame.weather.outfit, prop: frame.weather.prop,
                                     temperature: frame.weather.temperature, theme: theme, mono: mono,
@@ -551,7 +606,8 @@ public struct DialRenderer {
         carriage.drawRear(in: &ctx, anchor: anchor, size: keeperSize, hourDeg: hourDeg, swingRad: swingRad, hop: pose.hop)
         keeper.draw(in: &ctx, standingOn: anchor)
         carriage.drawFront(in: &ctx, anchor: anchor, size: keeperSize, swingRad: swingRad,
-                           temperature: frame.weather.temperature, showPlaque: !compact)
+                           temperature: frame.weather.temperature,
+                           showPlaque: !compact && !(frame.surface == .watch && (mono || offline)))
         keeper.drawOverLipLegs(in: &ctx, standingOn: anchor)
         keeper.drawPeekPaws(in: &ctx, standingOn: anchor)
 
@@ -586,7 +642,8 @@ public struct DialRenderer {
         }
 
         // 3. Weather Second Hand and active Second-Hand Actor / Rim Cameo.
-        if frame.surface == .app {
+        // Watch Dial draws the stepped second hand when wrist-up (or opportunistic LTPO3 .seconds), omitting Dial Companions.
+        if frame.surface == .app || (frame.surface == .watch && frame.showWatchSecondHand && !frame.isPreview) {
             if let lp {
                 lp.drawSecond(&ctx, deg: secondDeg)
             } else {

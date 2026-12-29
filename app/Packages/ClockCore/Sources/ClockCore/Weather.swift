@@ -204,6 +204,28 @@ public struct WeatherSnapshot: Sendable, Codable, Equatable {
         return .unavailable
     }
 
+    /// Returns a compact watch-trimmed snapshot (default: 2 h past + 36 h ahead hourly, 96 quarter-hours ≈ 24 h)
+    /// to keep WatchConnectivity envelopes tiny (~2 KB zlib) while preserving near-term thermal accuracy (spec §8a.3).
+    public func trimmedForWatch(now: Date = Date(), pastHours: Int = 2, hoursAhead: Int = 36,
+                                quarterHoursAhead: Int = 96) -> WeatherSnapshot {
+        let minHour = now.addingTimeInterval(-Double(pastHours) * 3600)
+        let maxHour = now.addingTimeInterval(Double(hoursAhead) * 3600)
+        let trimmedHours = hours.filter { $0.time >= minHour && $0.time <= maxHour }
+
+        let minQ = now.addingTimeInterval(-3600)
+        let maxQ = now.addingTimeInterval(Double(quarterHoursAhead) * 900)
+        let trimmedQ = quarterHours?.filter { $0.time >= minQ && $0.time <= maxQ }
+
+        return WeatherSnapshot(
+            latitude: latitude,
+            longitude: longitude,
+            fetchedAt: fetchedAt,
+            hours: trimmedHours.isEmpty ? Array(hours.prefix(38)) : trimmedHours,
+            quarterHours: trimmedQ.flatMap { $0.isEmpty ? nil : $0 },
+            elevation: elevation
+        )
+    }
+
     /// The forecast hour containing `date`.
     public func hour(at date: Date) -> HourWeather? {
         guard let i = hours.lastIndex(where: { $0.time <= date }),

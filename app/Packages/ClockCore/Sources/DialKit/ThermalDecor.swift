@@ -37,6 +37,7 @@ extension DialRenderer {
         case .app: 1
         case .widgetFull: 1.6
         case .widgetCompact: 2.4
+        case .watch: 1.65
         }
     }
 

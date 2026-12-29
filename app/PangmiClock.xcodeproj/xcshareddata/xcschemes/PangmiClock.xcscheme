@@ -30,6 +30,34 @@
             buildForAnalyzing = "YES">
             <BuildableReference
                BuildableIdentifier = "primary"
+               BlueprintIdentifier = "782C4D214986EBFFFD57581A"
+               BuildableName = "PangmiClockWatch.app"
+               BlueprintName = "PangmiClockWatch"
+               ReferencedContainer = "container:PangmiClock.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
+               BlueprintIdentifier = "2116416AD7E41EAB07911053"
+               BuildableName = "PangmiClockWatchWidgets.appex"
+               BlueprintName = "PangmiClockWatchWidgets"
+               ReferencedContainer = "container:PangmiClock.xcodeproj">
+            </BuildableReference>
+         </BuildActionEntry>
+         <BuildActionEntry
+            buildForTesting = "YES"
+            buildForRunning = "YES"
+            buildForProfiling = "YES"
+            buildForArchiving = "YES"
+            buildForAnalyzing = "YES">
+            <BuildableReference
+               BuildableIdentifier = "primary"
                BlueprintIdentifier = "00793D1EA3B56B5AAF1A4690"
                BuildableName = "PangmiClockWidgets.appex"
                BlueprintName = "PangmiClockWidgets"

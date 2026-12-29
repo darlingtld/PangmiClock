@@ -8,35 +8,68 @@
 
 /* Begin PBXBuildFile section */
 		03C01B6A25910E679E3151DA /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0A115B221152F751DCEDCA36 /* SwiftUI.framework */; };
+		04FFF85E3227EF2F2E65FEB1 /* SwiftUI.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 0A115B221152F751DCEDCA36 /* SwiftUI.framework */; };
 		0F438A1FB4EDF371877D0F8B /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 315650A91693F8CA2016A1EF /* PrivacyInfo.xcprivacy */; };
 		11AC17D050D4C4D82E40AF98 /* DialKit in Frameworks */ = {isa = PBXBuildFile; productRef = BDEA00FBA8EA062DD49074A4 /* DialKit */; };
 		121E2AAFF45BCC83A44905AD /* ClockModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 148A31B6F3CCFB8914CFAA5D /* ClockModel.swift */; };
 		1780991D35BCCBD9EC43403B /* PangmiClockApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A79068598D9CD3A77507B32 /* PangmiClockApp.swift */; };
 		1FFCF67D05873D5B46C3D7BA /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 3061A8CD307C4350006FF26E /* InfoPlist.strings */; };
+		202D92E6C030533EFB2C62AB /* PangmiClockWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 744F5210709A91CE397EFA4C /* PangmiClockWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		214A61D13B1413F4A569CF54 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 97A37AF591F04E4CFEFD95F9 /* WidgetKit.framework */; };
 		24B7C24B9174EEC73B18862B /* DialWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C93B5B269EA0A3A0A55D254E /* DialWidget.swift */; };
+		2607607DCBFDFCD88A8C2EDB /* WatchDialWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 415A545F0B715CC1FB3AD7A2 /* WatchDialWidgets.swift */; };
+		30045FF7D82394B3E5788DFE /* PangmiClockWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 106CFEDA76767B37BF092B48 /* PangmiClockWatchApp.swift */; };
+		30B6BFAAA01C691CBCA9F628 /* ClockCore in Frameworks */ = {isa = PBXBuildFile; productRef = DF2164A4B6DA960A7353939A /* ClockCore */; };
 		3584C8723CBA49B2624FF9E3 /* ClockCore in Frameworks */ = {isa = PBXBuildFile; productRef = 99CC4E90E75C04140DA9040A /* ClockCore */; };
 		35D59779E2D8FC67775B0D6B /* DialKit in Frameworks */ = {isa = PBXBuildFile; productRef = 9C76AC685923A86F26237D1D /* DialKit */; };
+		3A33E72A5B4E5C5E880D0789 /* WatchSyncBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3DEBDC28314DB31F5E76FFF1 /* WatchSyncBridge.swift */; };
+		41D42FBF3FE0B8F24F7C2972 /* DialKit in Frameworks */ = {isa = PBXBuildFile; productRef = 8F2B82567C980C220C515F1B /* DialKit */; };
+		4938E772EDA1985C3E24BD87 /* ClockCore in Frameworks */ = {isa = PBXBuildFile; productRef = B8250EA6E149FD6C6DB85681 /* ClockCore */; };
 		4EF74EA303B7BA92D2E1EB42 /* PassStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9E60B67819C064E647DE8D /* PassStore.swift */; };
+		52939F51439827CC9439B8CB /* WatchSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B29DE39881F405D14CDA1E8 /* WatchSettingsView.swift */; };
 		5F89DE60433972AF3C7CA457 /* PangmiClockWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6817F953E2C8951A1E18056B /* PangmiClockWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		65C6DA8CA96FC6FACF6355E9 /* PangmiClockWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 0BDBD1C87CD82D90720BD5CF /* PangmiClockWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
+		66056591D3C7DA220E4A889E /* DialKit in Frameworks */ = {isa = PBXBuildFile; productRef = 550C61035F87AA663D6FB2CC /* DialKit */; };
+		6AC2069749BF6035CCFDC20E /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 34F8674763C2BF79E94B163D /* Localizable.strings */; };
+		78E69DAD365F5775902B4314 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 6F8BD2EB23D538CDFE02A5B1 /* InfoPlist.strings */; };
 		7A99B587C60C7B1603CCC0BF /* PlaceStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C59D106E0E4BF42AB74335A /* PlaceStore.swift */; };
+		86A8B7CFE346442AFE56D456 /* WatchPassStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11B09DABFED0FCBF0DC4109 /* WatchPassStore.swift */; };
 		8721A3211A49ACC5D9D58E32 /* SettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3847C1F09D589969D7CB564D /* SettingsView.swift */; };
 		8F3DDE543CEF8B4A100B018C /* TelemetryPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 49BB3B76EA7A5F2C2C0AB2F8 /* TelemetryPanel.swift */; };
 		A7A17B002451DF51D057838D /* ClockScreen.swift in Sources */ = {isa = PBXBuildFile; fileRef = E0A7FEFD8603AEA100A03D58 /* ClockScreen.swift */; };
+		AC21962D028D076F584C0DEC /* WatchClockModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCF98D5660533C5951EED798 /* WatchClockModel.swift */; };
 		AC2746FE76B44F2D2FDA3120 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 509E0D6BB67012F9132F6497 /* AppIcon.icon */; };
 		BD17A6ECD7EF2728F7461599 /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 6F8BD2EB23D538CDFE02A5B1 /* InfoPlist.strings */; };
 		C70990DBAC4524B56EE46ABC /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 34F8674763C2BF79E94B163D /* Localizable.strings */; };
 		CF688D80041BD63FDEBF1114 /* FrameClock.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4497270E636CC1840DFA0DFE /* FrameClock.swift */; };
 		D82F665560A03C19AA58E701 /* ClockCore in Frameworks */ = {isa = PBXBuildFile; productRef = EA4EC236E1E0F020DC7E8822 /* ClockCore */; };
+		E4DB90B8AF3D5280F199A14E /* InfoPlist.strings in Resources */ = {isa = PBXBuildFile; fileRef = 3061A8CD307C4350006FF26E /* InfoPlist.strings */; };
+		E5FF1F8DDD49279EBCDA0628 /* WatchSyncReceiver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2B794AC371384247672740CF /* WatchSyncReceiver.swift */; };
+		E94296A35EB33D2432494BAC /* WatchDialView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6E103B3F3B1E80094F39225F /* WatchDialView.swift */; };
+		EA979F85187B94F9AE2F0074 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 97A37AF591F04E4CFEFD95F9 /* WidgetKit.framework */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
+		0EDE70672B04DA4064AA4F3D /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 414EAA67B2770A8CD183D67A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 782C4D214986EBFFFD57581A;
+			remoteInfo = PangmiClockWatch;
+		};
 		63884DEBFAD9786D41671DEB /* PBXContainerItemProxy */ = {
 			isa = PBXContainerItemProxy;
 			containerPortal = 414EAA67B2770A8CD183D67A /* Project object */;
 			proxyType = 1;
 			remoteGlobalIDString = 00793D1EA3B56B5AAF1A4690;
 			remoteInfo = PangmiClockWidgets;
+		};
+		7DEC6BA9B9FBCB70D5790C36 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 414EAA67B2770A8CD183D67A /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 2116416AD7E41EAB07911053;
+			remoteInfo = PangmiClockWatchWidgets;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -52,15 +85,43 @@
 			name = "Embed Foundation Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		9E03DED5F6A4C9CC55516278 /* Embed Watch Content */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "$(CONTENTS_FOLDER_PATH)/Watch";
+			dstSubfolderSpec = 16;
+			files = (
+				65C6DA8CA96FC6FACF6355E9 /* PangmiClockWatch.app in Embed Watch Content */,
+			);
+			name = "Embed Watch Content";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		B081DA48DF0A3A6B326ECFA3 /* Embed Foundation Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				202D92E6C030533EFB2C62AB /* PangmiClockWatchWidgets.appex in Embed Foundation Extensions */,
+			);
+			name = "Embed Foundation Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
 		0A115B221152F751DCEDCA36 /* SwiftUI.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = SwiftUI.framework; path = System/Library/Frameworks/SwiftUI.framework; sourceTree = SDKROOT; };
+		0BDBD1C87CD82D90720BD5CF /* PangmiClockWatch.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = PangmiClockWatch.app; sourceTree = BUILT_PRODUCTS_DIR; };
+		106CFEDA76767B37BF092B48 /* PangmiClockWatchApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PangmiClockWatchApp.swift; sourceTree = "<group>"; };
 		148A31B6F3CCFB8914CFAA5D /* ClockModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClockModel.swift; sourceTree = "<group>"; };
+		1B29DE39881F405D14CDA1E8 /* WatchSettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSettingsView.swift; sourceTree = "<group>"; };
 		1E1B139D5218ECB13305A712 /* ClockCore */ = {isa = PBXFileReference; lastKnownFileType = folder; name = ClockCore; path = Packages/ClockCore; sourceTree = SOURCE_ROOT; };
+		2B794AC371384247672740CF /* WatchSyncReceiver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSyncReceiver.swift; sourceTree = "<group>"; };
 		315650A91693F8CA2016A1EF /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		3847C1F09D589969D7CB564D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		3C77183657D2C5352F1D9A9F /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		3DEBDC28314DB31F5E76FFF1 /* WatchSyncBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSyncBridge.swift; sourceTree = "<group>"; };
+		415A545F0B715CC1FB3AD7A2 /* WatchDialWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchDialWidgets.swift; sourceTree = "<group>"; };
 		4497270E636CC1840DFA0DFE /* FrameClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameClock.swift; sourceTree = "<group>"; };
 		49BB3B76EA7A5F2C2C0AB2F8 /* TelemetryPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TelemetryPanel.swift; sourceTree = "<group>"; };
 		509E0D6BB67012F9132F6497 /* AppIcon.icon */ = {isa = PBXFileReference; lastKnownFileType = wrapper.icon; path = AppIcon.icon; sourceTree = "<group>"; };
@@ -68,22 +129,46 @@
 		5D9E60B67819C064E647DE8D /* PassStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PassStore.swift; sourceTree = "<group>"; };
 		5F9A358034C5D65C0194E266 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		6817F953E2C8951A1E18056B /* PangmiClockWidgets.appex */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = "wrapper.app-extension"; path = PangmiClockWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		6E103B3F3B1E80094F39225F /* WatchDialView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchDialView.swift; sourceTree = "<group>"; };
+		744F5210709A91CE397EFA4C /* PangmiClockWatchWidgets.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = PangmiClockWatchWidgets.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 		7DB264DF6A7A3F1A6D9A2A12 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		8A79068598D9CD3A77507B32 /* PangmiClockApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PangmiClockApp.swift; sourceTree = "<group>"; };
 		97A37AF591F04E4CFEFD95F9 /* WidgetKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = WidgetKit.framework; path = System/Library/Frameworks/WidgetKit.framework; sourceTree = SDKROOT; };
+		A11B09DABFED0FCBF0DC4109 /* WatchPassStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchPassStore.swift; sourceTree = "<group>"; };
 		A4A2881D2C8D6BE74C3C4137 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/InfoPlist.strings; sourceTree = "<group>"; };
 		A54B7C59AD8E33D4CCFEBD53 /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		BE435F9E642242191BD9F2F6 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/Localizable.strings"; sourceTree = "<group>"; };
 		C8CB30E07464058DF7CC97CB /* PangmiClock.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = PangmiClock.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		C93B5B269EA0A3A0A55D254E /* DialWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DialWidget.swift; sourceTree = "<group>"; };
 		D3C74DF3A5E8C84D03E8CB19 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		DCF98D5660533C5951EED798 /* WatchClockModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchClockModel.swift; sourceTree = "<group>"; };
 		E0A7FEFD8603AEA100A03D58 /* ClockScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClockScreen.swift; sourceTree = "<group>"; };
 		FBBB74E093EB7640682DC5B2 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		FE094C61ED21EDF7DE5AC179 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
-		"TEMP_D42AB099-BCFB-4A69-A97F-49E68B70BD59" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		"TEMP_A960619B-39CE-4B30-B3C4-00E9EF6F37D3" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
+		6E7BD375080338C9064D60AC /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				4938E772EDA1985C3E24BD87 /* ClockCore in Frameworks */,
+				66056591D3C7DA220E4A889E /* DialKit in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		83B18575DC7114D8E85323C4 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				30B6BFAAA01C691CBCA9F628 /* ClockCore in Frameworks */,
+				41D42FBF3FE0B8F24F7C2972 /* DialKit in Frameworks */,
+				EA979F85187B94F9AE2F0074 /* WidgetKit.framework in Frameworks */,
+				04FFF85E3227EF2F2E65FEB1 /* SwiftUI.framework in Frameworks */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		C3D9DD740A949EA64ED81E5E /* Frameworks */ = {
 			isa = PBXFrameworksBuildPhase;
 			buildActionMask = 2147483647;
@@ -115,6 +200,27 @@
 			path = Packages;
 			sourceTree = "<group>";
 		};
+		30F150CCC2F5F682E8DE1361 /* Watch */ = {
+			isa = PBXGroup;
+			children = (
+				106CFEDA76767B37BF092B48 /* PangmiClockWatchApp.swift */,
+				DCF98D5660533C5951EED798 /* WatchClockModel.swift */,
+				6E103B3F3B1E80094F39225F /* WatchDialView.swift */,
+				A11B09DABFED0FCBF0DC4109 /* WatchPassStore.swift */,
+				1B29DE39881F405D14CDA1E8 /* WatchSettingsView.swift */,
+				2B794AC371384247672740CF /* WatchSyncReceiver.swift */,
+			);
+			path = Watch;
+			sourceTree = "<group>";
+		};
+		7DE39B186AE22724AA50FD59 /* WatchWidget */ = {
+			isa = PBXGroup;
+			children = (
+				415A545F0B715CC1FB3AD7A2 /* WatchDialWidgets.swift */,
+			);
+			path = WatchWidget;
+			sourceTree = "<group>";
+		};
 		9AE7A9FF3052EB4388380A31 /* Widget */ = {
 			isa = PBXGroup;
 			children = (
@@ -144,6 +250,8 @@
 			isa = PBXGroup;
 			children = (
 				C8CB30E07464058DF7CC97CB /* PangmiClock.app */,
+				0BDBD1C87CD82D90720BD5CF /* PangmiClockWatch.app */,
+				744F5210709A91CE397EFA4C /* PangmiClockWatchWidgets.appex */,
 				6817F953E2C8951A1E18056B /* PangmiClockWidgets.appex */,
 			);
 			name = Products;
@@ -155,6 +263,8 @@
 				EAF8037988F5F3BB869A1BF1 /* App */,
 				0888879C2F873BA1329E12C8 /* Packages */,
 				F5CFA6D2CA02AD2833A57A0B /* Resources */,
+				30F150CCC2F5F682E8DE1361 /* Watch */,
+				7DE39B186AE22724AA50FD59 /* WatchWidget */,
 				9AE7A9FF3052EB4388380A31 /* Widget */,
 				A83A318B42A2AD0C49B63FA9 /* Frameworks */,
 				C2D4DD61812C2043B5A668B6 /* Products */,
@@ -172,6 +282,7 @@
 				5C59D106E0E4BF42AB74335A /* PlaceStore.swift */,
 				3847C1F09D589969D7CB564D /* SettingsView.swift */,
 				49BB3B76EA7A5F2C2C0AB2F8 /* TelemetryPanel.swift */,
+				3DEBDC28314DB31F5E76FFF1 /* WatchSyncBridge.swift */,
 			);
 			path = App;
 			sourceTree = "<group>";
@@ -196,10 +307,10 @@
 			path = WidgetLocalized;
 			sourceTree = "<group>";
 		};
-		"TEMP_53FA9DD2-050E-4851-B83D-CBE2F1B63449" /* app */ = {
+		"TEMP_13CCF754-985C-4158-BD32-9BF9423E1614" /* app */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_D42AB099-BCFB-4A69-A97F-49E68B70BD59" /* Signing.xcconfig */,
+				"TEMP_A960619B-39CE-4B30-B3C4-00E9EF6F37D3" /* Signing.xcconfig */,
 			);
 			path = app;
 			sourceTree = "<group>";
@@ -228,6 +339,50 @@
 			productReference = 6817F953E2C8951A1E18056B /* PangmiClockWidgets.appex */;
 			productType = "com.apple.product-type.app-extension";
 		};
+		2116416AD7E41EAB07911053 /* PangmiClockWatchWidgets */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 0F872DDAB659D48A393E063D /* Build configuration list for PBXNativeTarget "PangmiClockWatchWidgets" */;
+			buildPhases = (
+				2DCAC0B97CAF1F243BE2A5B6 /* Sources */,
+				524A4B3A6F01AC9C6D781D2E /* Resources */,
+				83B18575DC7114D8E85323C4 /* Frameworks */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = PangmiClockWatchWidgets;
+			packageProductDependencies = (
+				DF2164A4B6DA960A7353939A /* ClockCore */,
+				8F2B82567C980C220C515F1B /* DialKit */,
+			);
+			productName = PangmiClockWatchWidgets;
+			productReference = 744F5210709A91CE397EFA4C /* PangmiClockWatchWidgets.appex */;
+			productType = "com.apple.product-type.app-extension";
+		};
+		782C4D214986EBFFFD57581A /* PangmiClockWatch */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 605CAA22740A48B35686544B /* Build configuration list for PBXNativeTarget "PangmiClockWatch" */;
+			buildPhases = (
+				6B8182BC3AD253D6CBCFC877 /* Sources */,
+				3F44816CD8F5C4AA3D358EBE /* Resources */,
+				6E7BD375080338C9064D60AC /* Frameworks */,
+				B081DA48DF0A3A6B326ECFA3 /* Embed Foundation Extensions */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+				A178C6FBD7889A39F39FB538 /* PBXTargetDependency */,
+			);
+			name = PangmiClockWatch;
+			packageProductDependencies = (
+				B8250EA6E149FD6C6DB85681 /* ClockCore */,
+				550C61035F87AA663D6FB2CC /* DialKit */,
+			);
+			productName = PangmiClockWatch;
+			productReference = 0BDBD1C87CD82D90720BD5CF /* PangmiClockWatch.app */;
+			productType = "com.apple.product-type.application";
+		};
 		FF858C22667693F9395B2CDA /* PangmiClock */ = {
 			isa = PBXNativeTarget;
 			buildConfigurationList = 15B3B7943D14A72DD3D3DB99 /* Build configuration list for PBXNativeTarget "PangmiClock" */;
@@ -236,11 +391,13 @@
 				BE3AA1234F22B0B87D5FE6FC /* Resources */,
 				C3D9DD740A949EA64ED81E5E /* Frameworks */,
 				7F2E2329AA7E9DBDB600A778 /* Embed Foundation Extensions */,
+				9E03DED5F6A4C9CC55516278 /* Embed Watch Content */,
 			);
 			buildRules = (
 			);
 			dependencies = (
 				DE2349CD780484587F957B53 /* PBXTargetDependency */,
+				78B7F310CE778EE7AEDB3ACF /* PBXTargetDependency */,
 			);
 			name = PangmiClock;
 			packageProductDependencies = (
@@ -261,6 +418,14 @@
 				LastUpgradeCheck = 1600;
 				TargetAttributes = {
 					00793D1EA3B56B5AAF1A4690 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					2116416AD7E41EAB07911053 = {
+						DevelopmentTeam = "";
+						ProvisioningStyle = Automatic;
+					};
+					782C4D214986EBFFFD57581A = {
 						DevelopmentTeam = "";
 						ProvisioningStyle = Automatic;
 					};
@@ -291,11 +456,30 @@
 			targets = (
 				FF858C22667693F9395B2CDA /* PangmiClock */,
 				00793D1EA3B56B5AAF1A4690 /* PangmiClockWidgets */,
+				782C4D214986EBFFFD57581A /* PangmiClockWatch */,
+				2116416AD7E41EAB07911053 /* PangmiClockWatchWidgets */,
 			);
 		};
 /* End PBXProject section */
 
 /* Begin PBXResourcesBuildPhase section */
+		3F44816CD8F5C4AA3D358EBE /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				78E69DAD365F5775902B4314 /* InfoPlist.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		524A4B3A6F01AC9C6D781D2E /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				E4DB90B8AF3D5280F199A14E /* InfoPlist.strings in Resources */,
+				6AC2069749BF6035CCFDC20E /* Localizable.strings in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		BE3AA1234F22B0B87D5FE6FC /* Resources */ = {
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -318,6 +502,27 @@
 /* End PBXResourcesBuildPhase section */
 
 /* Begin PBXSourcesBuildPhase section */
+		2DCAC0B97CAF1F243BE2A5B6 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2607607DCBFDFCD88A8C2EDB /* WatchDialWidgets.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		6B8182BC3AD253D6CBCFC877 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				30045FF7D82394B3E5788DFE /* PangmiClockWatchApp.swift in Sources */,
+				AC21962D028D076F584C0DEC /* WatchClockModel.swift in Sources */,
+				E94296A35EB33D2432494BAC /* WatchDialView.swift in Sources */,
+				86A8B7CFE346442AFE56D456 /* WatchPassStore.swift in Sources */,
+				52939F51439827CC9439B8CB /* WatchSettingsView.swift in Sources */,
+				E5FF1F8DDD49279EBCDA0628 /* WatchSyncReceiver.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 		83F9021B1263D11AA4BED8ED /* Sources */ = {
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
@@ -338,12 +543,23 @@
 				7A99B587C60C7B1603CCC0BF /* PlaceStore.swift in Sources */,
 				8721A3211A49ACC5D9D58E32 /* SettingsView.swift in Sources */,
 				8F3DDE543CEF8B4A100B018C /* TelemetryPanel.swift in Sources */,
+				3A33E72A5B4E5C5E880D0789 /* WatchSyncBridge.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXSourcesBuildPhase section */
 
 /* Begin PBXTargetDependency section */
+		78B7F310CE778EE7AEDB3ACF /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 782C4D214986EBFFFD57581A /* PangmiClockWatch */;
+			targetProxy = 0EDE70672B04DA4064AA4F3D /* PBXContainerItemProxy */;
+		};
+		A178C6FBD7889A39F39FB538 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 2116416AD7E41EAB07911053 /* PangmiClockWatchWidgets */;
+			targetProxy = 7DEC6BA9B9FBCB70D5790C36 /* PBXContainerItemProxy */;
+		};
 		DE2349CD780484587F957B53 /* PBXTargetDependency */ = {
 			isa = PBXTargetDependency;
 			target = 00793D1EA3B56B5AAF1A4690 /* PangmiClockWidgets */;
@@ -385,6 +601,21 @@
 /* End PBXVariantGroup section */
 
 /* Begin XCBuildConfiguration section */
+		0D639FB410E684C691CF71D0 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Resources/PangmiClockWatch.entitlements;
+				INFOPLIST_FILE = "Resources/Watch-Info.plist";
+				OPEN_METEO_API_KEY = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.pangmiclock.app.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "DEBUG GRANT_PASS";
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
+		};
 		63F18F4F11AF68915BF89B5D /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
@@ -404,7 +635,7 @@
 		};
 		66CF7A48022642C784FF8F28 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_D42AB099-BCFB-4A69-A97F-49E68B70BD59" /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_A960619B-39CE-4B30-B3C4-00E9EF6F37D3" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -455,13 +686,30 @@
 				MTL_ENABLE_DEBUG_INFO = NO;
 				MTL_FAST_MATH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_COMPILATION_MODE = wholemodule;
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
 			};
 			name = Release;
+		};
+		6DBAB46B3255CAEBCFB1CCD1 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/PangmiClockWatchWidgets.entitlements;
+				INFOPLIST_FILE = "Resources/WatchWidget-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.pangmiclock.app.watchkitapp.widgets;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Debug;
 		};
 		713C088E9540B96384A1FA7D /* Release */ = {
 			isa = XCBuildConfiguration;
@@ -483,7 +731,7 @@
 		};
 		718F94D0C02B6C9C2C8B1E59 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_D42AB099-BCFB-4A69-A97F-49E68B70BD59" /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_A960619B-39CE-4B30-B3C4-00E9EF6F37D3" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -541,13 +789,27 @@
 				MTL_FAST_MATH = YES;
 				ONLY_ACTIVE_ARCH = YES;
 				PRODUCT_NAME = "$(TARGET_NAME)";
-				SDKROOT = iphoneos;
 				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
+				WATCHOS_DEPLOYMENT_TARGET = 11.0;
 			};
 			name = Debug;
+		};
+		8CE1FC7D99FA80C258AC43E3 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = Resources/PangmiClockWatch.entitlements;
+				INFOPLIST_FILE = "Resources/Watch-Info.plist";
+				OPEN_METEO_API_KEY = "";
+				PRODUCT_BUNDLE_IDENTIFIER = com.pangmiclock.app.watchkitapp;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
 		};
 		A88AF2DABC62E0FDBB051AA2 /* Debug */ = {
 			isa = XCBuildConfiguration;
@@ -585,14 +847,49 @@
 			};
 			name = Debug;
 		};
+		B5D5B0153F8FC07573862B7E /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = Resources/PangmiClockWatchWidgets.entitlements;
+				INFOPLIST_FILE = "Resources/WatchWidget-Info.plist";
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				PRODUCT_BUNDLE_IDENTIFIER = com.pangmiclock.app.watchkitapp.widgets;
+				SDKROOT = watchos;
+				SKIP_INSTALL = YES;
+				TARGETED_DEVICE_FAMILY = 4;
+			};
+			name = Release;
+		};
 /* End XCBuildConfiguration section */
 
 /* Begin XCConfigurationList section */
+		0F872DDAB659D48A393E063D /* Build configuration list for PBXNativeTarget "PangmiClockWatchWidgets" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				6DBAB46B3255CAEBCFB1CCD1 /* Debug */,
+				B5D5B0153F8FC07573862B7E /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
 		15B3B7943D14A72DD3D3DB99 /* Build configuration list for PBXNativeTarget "PangmiClock" */ = {
 			isa = XCConfigurationList;
 			buildConfigurations = (
 				B030C995165955DB83D2E5A4 /* Debug */,
 				713C088E9540B96384A1FA7D /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Debug;
+		};
+		605CAA22740A48B35686544B /* Build configuration list for PBXNativeTarget "PangmiClockWatch" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				0D639FB410E684C691CF71D0 /* Debug */,
+				8CE1FC7D99FA80C258AC43E3 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Debug;
@@ -625,6 +922,14 @@
 /* End XCLocalSwiftPackageReference section */
 
 /* Begin XCSwiftPackageProductDependency section */
+		550C61035F87AA663D6FB2CC /* DialKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DialKit;
+		};
+		8F2B82567C980C220C515F1B /* DialKit */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = DialKit;
+		};
 		99CC4E90E75C04140DA9040A /* ClockCore */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = ClockCore;
@@ -633,9 +938,17 @@
 			isa = XCSwiftPackageProductDependency;
 			productName = DialKit;
 		};
+		B8250EA6E149FD6C6DB85681 /* ClockCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ClockCore;
+		};
 		BDEA00FBA8EA062DD49074A4 /* DialKit */ = {
 			isa = XCSwiftPackageProductDependency;
 			productName = DialKit;
+		};
+		DF2164A4B6DA960A7353939A /* ClockCore */ = {
+			isa = XCSwiftPackageProductDependency;
+			productName = ClockCore;
 		};
 		EA4EC236E1E0F020DC7E8822 /* ClockCore */ = {
 			isa = XCSwiftPackageProductDependency;

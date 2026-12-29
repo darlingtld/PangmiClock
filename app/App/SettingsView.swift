@@ -139,6 +139,34 @@ struct SettingsView: View {
                             "默认农历日期跟随当地自然日，生肖年以农历正月初一为界（GB/T 33661-2017）。",
                             "預設農曆日期跟隨當地自然日，生肖年以農曆正月初一為界（GB/T 33661-2017）。"))
                 }
+                if model.watchSync.isPaired {
+                    Section {
+                        ForEach(WatchFacePreset.allCases) { preset in
+                            Button {
+                                Task { await model.watchSync.addPreset(preset, language: lang) }
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading, spacing: 2) {
+                                        Text(preset.title(lang)).foregroundStyle(.primary)
+                                        Text(preset.subtitle(lang)).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                    Spacer()
+                                    Image(systemName: "applewatch.side.right")
+                                        .foregroundStyle(.tint)
+                                }
+                            }
+                        }
+                        if let msg = model.watchSync.watchFaceMessage {
+                            Text(msg).font(.footnote).foregroundStyle(.secondary)
+                        }
+                    } header: {
+                        Text(tr("Apple Watch", "Apple Watch", "Apple Watch"))
+                    } footer: {
+                        Text(tr("To keep the Watch Dial open on your wrist longer, open Watch Settings › General › Return to Clock › PangmiClock › Custom › After 1 Hour.",
+                                "如需让手表表盘更久停留在腕间，请在 Apple Watch「设置 › 通用 › 返回时钟 › PangmiClock › 自定义」中选择「1 小时后」。",
+                                "如需讓手錶錶盤更久停留在腕間，請在 Apple Watch「設定 › 一般 › 返回時鐘 › PangmiClock › 自訂」中選擇「1 小時後」。"))
+                    }
+                }
                 Section(tr("About", "关于", "關於")) {
                     Link(tr("Weather data by Open-Meteo.com (CC BY 4.0)", "天气数据由 Open-Meteo.com 提供（CC BY 4.0）", "天氣資料由 Open-Meteo.com 提供（CC BY 4.0）"),
                          destination: URL(string: "https://open-meteo.com/")!)

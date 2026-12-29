@@ -3,6 +3,7 @@ options:
   bundleIdPrefix: com.pangmiclock
   deploymentTarget:
     iOS: "18.0"
+    watchOS: "11.0"
   createIntermediateGroups: true
 configFiles:
   Debug: Signing.xcconfig
@@ -35,6 +36,8 @@ targets:
       - package: ClockCore
         product: DialKit
       - target: PangmiClockWidgets
+      - target: PangmiClockWatch
+        embed: true
     entitlements:
       path: Resources/PangmiClock.entitlements
       properties:
@@ -97,12 +100,92 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.pangmiclock.app.widgets
         OPEN_METEO_API_KEY: ""
+  PangmiClockWatch:
+    type: application
+    platform: watchOS
+    sources:
+      - Watch
+      - path: Resources/Localized
+        type: group
+        buildPhase: resources
+    dependencies:
+      - package: ClockCore
+        product: ClockCore
+      - package: ClockCore
+        product: DialKit
+      - target: PangmiClockWatchWidgets
+        embed: true
+    entitlements:
+      path: Resources/PangmiClockWatch.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.pangmiclock.shared]
+    info:
+      path: Resources/Watch-Info.plist
+      properties:
+        CFBundleDisplayName: PangmiClock
+        CFBundleLocalizations: [en, zh-Hans, zh-Hant]
+        WKCompanionAppBundleIdentifier: com.pangmiclock.app
+        WKRunsIndependentlyOfCompanionApp: true
+        NSLocationWhenInUseUsageDescription: To place the sun, moon, and weather on your dial for where you are.
+        CFBundleURLTypes:
+          - CFBundleURLSchemes: [pangmiclock]
+        OpenMeteoAPIKey: $(OPEN_METEO_API_KEY)
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pangmiclock.app.watchkitapp
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
+        OPEN_METEO_API_KEY: ""
+      configs:
+        Debug:
+          SWIFT_ACTIVE_COMPILATION_CONDITIONS: DEBUG GRANT_PASS
+  PangmiClockWatchWidgets:
+    type: app-extension
+    platform: watchOS
+    sources:
+      - WatchWidget
+      - path: Resources/WidgetLocalized
+        type: group
+        buildPhase: resources
+    dependencies:
+      - package: ClockCore
+        product: ClockCore
+      - package: ClockCore
+        product: DialKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    entitlements:
+      path: Resources/PangmiClockWatchWidgets.entitlements
+      properties:
+        com.apple.security.application-groups: [group.com.pangmiclock.shared]
+    info:
+      path: Resources/WatchWidget-Info.plist
+      properties:
+        CFBundleDisplayName: PangmiClock
+        CFBundleLocalizations: [en, zh-Hans, zh-Hant]
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.pangmiclock.app.watchkitapp.widgets
+        TARGETED_DEVICE_FAMILY: "4"
+        SKIP_INSTALL: YES
 schemes:
   PangmiClock:
     build:
       targets:
         PangmiClock: all
         PangmiClockWidgets: all
+        PangmiClockWatch: all
+        PangmiClockWatchWidgets: all
+    run:
+      config: Debug
+      storeKitConfiguration: Resources/Pass.storekit
+  PangmiClockWatch:
+    build:
+      targets:
+        PangmiClockWatch: all
+        PangmiClockWatchWidgets: all
     run:
       config: Debug
       storeKitConfiguration: Resources/Pass.storekit

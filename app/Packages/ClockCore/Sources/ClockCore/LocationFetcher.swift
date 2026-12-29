@@ -39,10 +39,15 @@ public final class LocationFetcher: NSObject, CLLocationManagerDelegate {
     /// Reuses a fresh OS-cached `manager.location` first to avoid unnecessary radio wakes.
     public func fetch(timeout: TimeInterval = 4.0, isWidget: Bool = false) async -> Fix? {
         if isWidget {
+            #if os(iOS)
             guard manager.isAuthorizedForWidgetUpdates else { return nil }
+            #else
+            // watchOS WidgetKit extensions lack isAuthorizedForWidgetUpdates (spec §8a.2); read cached App Group place only.
+            return nil
+            #endif
         } else {
             let status = manager.authorizationStatus
-            #if os(iOS)
+            #if os(iOS) || os(watchOS)
             guard status == .authorizedWhenInUse || status == .authorizedAlways else { return nil }
             #else
             guard status == .authorizedAlways else { return nil }
@@ -148,7 +153,7 @@ public enum PlaceGeocoder {
         let loc = CLLocation(latitude: latitude, longitude: longitude)
         let locale = Locale(identifier: languageRaw)
         #if canImport(MapKit)
-        if #available(iOS 26, macOS 26, *) {
+        if #available(iOS 26, macOS 26, watchOS 26, *) {
             guard let request = MKReverseGeocodingRequest(location: loc) else { return nil }
             request.preferredLocale = locale
             guard let item = try? await request.mapItems.first else { return nil }
@@ -168,6 +173,7 @@ public enum PlaceGeocoder {
 
     @available(iOS, deprecated: 26.0)
     @available(macOS, deprecated: 26.0)
+    @available(watchOS, deprecated: 26.0)
     private static func performLegacyGeocode(loc: CLLocation, locale: Locale) async -> Result? {
         guard let mark = try? await CLGeocoder().reverseGeocodeLocation(loc, preferredLocale: locale).first else {
             return nil

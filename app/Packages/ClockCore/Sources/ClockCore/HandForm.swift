@@ -13,6 +13,14 @@ public enum LivingHand: String, Sendable, Codable, CaseIterable, Identifiable {
 
     public var id: String { rawValue }
 
+    /// True for the four geometric/silhouette Living Hands that stay legible at 40mm–49mm Watch Dial scale (spec §8a.1).
+    public var isWatchLegible: Bool {
+        switch self {
+        case .starStream, .livingBranch, .koiStream, .brassExpress: true
+        case .marchingCrowd, .pangmiParade, .windLeaves: false
+        }
+    }
+
     public func name(_ language: DialLanguage) -> String {
         switch (self, language) {
         case (.marchingCrowd, .english): "Marching Crowd"
@@ -48,6 +56,20 @@ public enum HandForm: Hashable, Sendable, Codable, CaseIterable, Identifiable, R
 
     public static var allCases: [HandForm] {
         [.classic, .ambient] + LivingHand.allCases.map { .living($0) }
+    }
+
+    /// Forms exposed in Watch Settings: Classic (default) plus the four wrist-legible Living Hands (spec §8a.1).
+    public static var watchCases: [HandForm] {
+        [.classic] + LivingHand.allCases.filter(\.isWatchLegible).map { .living($0) }
+    }
+
+    /// Clamps any unsupported form (or `.ambient`) cleanly to `.classic` on Apple Watch.
+    public var watchResolved: HandForm {
+        switch self {
+        case .classic: .classic
+        case .ambient: .classic
+        case .living(let h): h.isWatchLegible ? .living(h) : .classic
+        }
     }
 
     public init?(rawValue: String) {
