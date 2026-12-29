@@ -12,7 +12,7 @@ settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "1.0"
-    CURRENT_PROJECT_VERSION: "1"
+    CURRENT_PROJECT_VERSION: "2"
     CODE_SIGN_STYLE: Automatic
     TARGETED_DEVICE_FAMILY: "1,2"
 packages:
@@ -46,6 +46,8 @@ targets:
       path: Resources/App-Info.plist
       properties:
         CFBundleDisplayName: PangmiClock
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         UILaunchScreen: {}
         UIApplicationSceneManifest:
           UIApplicationSupportsMultipleScenes: true
@@ -90,6 +92,8 @@ targets:
       path: Resources/Widget-Info.plist
       properties:
         CFBundleDisplayName: PangmiClock
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
@@ -105,7 +109,7 @@ targets:
     platform: watchOS
     sources:
       - Watch
-      - path: Resources/AppIcon.icon
+      - path: Resources/WatchAssets.xcassets
       - path: Resources/Localized
         type: group
         buildPhase: resources
@@ -124,6 +128,8 @@ targets:
       path: Resources/Watch-Info.plist
       properties:
         CFBundleDisplayName: PangmiClock
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         WKApplication: true
         WKCompanionAppBundleIdentifier: com.pangmiclock.app
@@ -165,6 +171,8 @@ targets:
       path: Resources/WatchWidget-Info.plist
       properties:
         CFBundleDisplayName: PangmiClock
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
         CFBundleLocalizations: [en, zh-Hans, zh-Hant]
         NSExtension:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension

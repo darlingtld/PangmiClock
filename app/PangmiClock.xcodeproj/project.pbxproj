@@ -17,6 +17,7 @@
 		202D92E6C030533EFB2C62AB /* PangmiClockWatchWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 744F5210709A91CE397EFA4C /* PangmiClockWatchWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		214A61D13B1413F4A569CF54 /* WidgetKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 97A37AF591F04E4CFEFD95F9 /* WidgetKit.framework */; };
 		24B7C24B9174EEC73B18862B /* DialWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = C93B5B269EA0A3A0A55D254E /* DialWidget.swift */; };
+		256D9CBDD8F8B01B1F2980A7 /* WatchAssets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 3DCD5C338C44FC5782399C0E /* WatchAssets.xcassets */; };
 		2607607DCBFDFCD88A8C2EDB /* WatchDialWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 415A545F0B715CC1FB3AD7A2 /* WatchDialWidgets.swift */; };
 		30045FF7D82394B3E5788DFE /* PangmiClockWatchApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 106CFEDA76767B37BF092B48 /* PangmiClockWatchApp.swift */; };
 		30B6BFAAA01C691CBCA9F628 /* ClockCore in Frameworks */ = {isa = PBXBuildFile; productRef = DF2164A4B6DA960A7353939A /* ClockCore */; };
@@ -28,7 +29,6 @@
 		4EF74EA303B7BA92D2E1EB42 /* PassStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D9E60B67819C064E647DE8D /* PassStore.swift */; };
 		52939F51439827CC9439B8CB /* WatchSettingsView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B29DE39881F405D14CDA1E8 /* WatchSettingsView.swift */; };
 		5F89DE60433972AF3C7CA457 /* PangmiClockWidgets.appex in Embed Foundation Extensions */ = {isa = PBXBuildFile; fileRef = 6817F953E2C8951A1E18056B /* PangmiClockWidgets.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
-		627BF452305F6A9F7445FB19 /* AppIcon.icon in Resources */ = {isa = PBXBuildFile; fileRef = 509E0D6BB67012F9132F6497 /* AppIcon.icon */; };
 		65C6DA8CA96FC6FACF6355E9 /* PangmiClockWatch.app in Embed Watch Content */ = {isa = PBXBuildFile; fileRef = 0BDBD1C87CD82D90720BD5CF /* PangmiClockWatch.app */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 		66056591D3C7DA220E4A889E /* DialKit in Frameworks */ = {isa = PBXBuildFile; productRef = 550C61035F87AA663D6FB2CC /* DialKit */; };
 		6AC2069749BF6035CCFDC20E /* Localizable.strings in Resources */ = {isa = PBXBuildFile; fileRef = 34F8674763C2BF79E94B163D /* Localizable.strings */; };
@@ -121,6 +121,7 @@
 		315650A91693F8CA2016A1EF /* PrivacyInfo.xcprivacy */ = {isa = PBXFileReference; path = PrivacyInfo.xcprivacy; sourceTree = "<group>"; };
 		3847C1F09D589969D7CB564D /* SettingsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsView.swift; sourceTree = "<group>"; };
 		3C77183657D2C5352F1D9A9F /* zh-Hant */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hant"; path = "zh-Hant.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
+		3DCD5C338C44FC5782399C0E /* WatchAssets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = WatchAssets.xcassets; sourceTree = "<group>"; };
 		3DEBDC28314DB31F5E76FFF1 /* WatchSyncBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchSyncBridge.swift; sourceTree = "<group>"; };
 		415A545F0B715CC1FB3AD7A2 /* WatchDialWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WatchDialWidgets.swift; sourceTree = "<group>"; };
 		4497270E636CC1840DFA0DFE /* FrameClock.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FrameClock.swift; sourceTree = "<group>"; };
@@ -146,7 +147,7 @@
 		E0A7FEFD8603AEA100A03D58 /* ClockScreen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ClockScreen.swift; sourceTree = "<group>"; };
 		FBBB74E093EB7640682DC5B2 /* zh-Hans */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = "zh-Hans"; path = "zh-Hans.lproj/InfoPlist.strings"; sourceTree = "<group>"; };
 		FE094C61ED21EDF7DE5AC179 /* en */ = {isa = PBXFileReference; lastKnownFileType = text.plist.strings; name = en; path = en.lproj/Localizable.strings; sourceTree = "<group>"; };
-		"TEMP_18E5DC9B-24A5-41ED-9518-B7A970DAF5A4" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
+		"TEMP_254EB4F9-CBB0-4F2C-AA16-6B0B720D9A89" /* Signing.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Signing.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -293,6 +294,7 @@
 			children = (
 				509E0D6BB67012F9132F6497 /* AppIcon.icon */,
 				315650A91693F8CA2016A1EF /* PrivacyInfo.xcprivacy */,
+				3DCD5C338C44FC5782399C0E /* WatchAssets.xcassets */,
 				9CA49973C9355CCB4D0117E7 /* Localized */,
 				FB0210D8DBC643EED0324431 /* WidgetLocalized */,
 			);
@@ -308,10 +310,10 @@
 			path = WidgetLocalized;
 			sourceTree = "<group>";
 		};
-		"TEMP_9B6785BD-FDFE-4B99-8C2D-2B303BD9FD54" /* app */ = {
+		"TEMP_5025835F-3B50-4AAB-9F71-474C9EDD1709" /* app */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_18E5DC9B-24A5-41ED-9518-B7A970DAF5A4" /* Signing.xcconfig */,
+				"TEMP_254EB4F9-CBB0-4F2C-AA16-6B0B720D9A89" /* Signing.xcconfig */,
 			);
 			path = app;
 			sourceTree = "<group>";
@@ -468,8 +470,8 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				627BF452305F6A9F7445FB19 /* AppIcon.icon in Resources */,
 				78E69DAD365F5775902B4314 /* InfoPlist.strings in Resources */,
+				256D9CBDD8F8B01B1F2980A7 /* WatchAssets.xcassets in Resources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -637,7 +639,7 @@
 		};
 		66CF7A48022642C784FF8F28 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_18E5DC9B-24A5-41ED-9518-B7A970DAF5A4" /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_254EB4F9-CBB0-4F2C-AA16-6B0B720D9A89" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -671,7 +673,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";
 				ENABLE_NS_ASSERTIONS = NO;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
@@ -733,7 +735,7 @@
 		};
 		718F94D0C02B6C9C2C8B1E59 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_18E5DC9B-24A5-41ED-9518-B7A970DAF5A4" /* Signing.xcconfig */;
+			baseConfigurationReference = "TEMP_254EB4F9-CBB0-4F2C-AA16-6B0B720D9A89" /* Signing.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ANALYZER_NONNULL = YES;
@@ -767,7 +769,7 @@
 				CLANG_WARN__DUPLICATE_METHOD_MATCH = YES;
 				CODE_SIGN_STYLE = Automatic;
 				COPY_PHASE_STRIP = NO;
-				CURRENT_PROJECT_VERSION = 1;
+				CURRENT_PROJECT_VERSION = 2;
 				DEBUG_INFORMATION_FORMAT = dwarf;
 				ENABLE_STRICT_OBJC_MSGSEND = YES;
 				ENABLE_TESTABILITY = YES;
