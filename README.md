@@ -19,16 +19,23 @@ An analog clock for iPad and iPhone that wears the weather. The dial, the hands,
 
 ## Install on iPhone or iPad
 
-PangmiClock is not on the App Store yet, so you build and install it onto your own device from Xcode. A **free Apple Account** works fine. You do not need a paid Apple Developer membership.
+PangmiClock is not on the App Store yet. You can install the prebuilt `.ipa` from [GitHub Releases](https://github.com/darlingtld/PangmiClock/releases) without a Mac or Xcode, or build from source in Xcode. A **free Apple Account** works for both methods.
 
-### Requirements
+### Option 1: Install the prebuilt `.ipa` (no Mac or Xcode required)
 
-- A Mac with **Xcode 16 or later** (free from the Mac App Store)
-- An iPhone or iPad running **iOS 15 / iPadOS 15 or later** and a USB cable
-- An Apple Account signed into Xcode
-- Optional: [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) if you edit `app/project.yml` instead of changing signing in Xcode's UI
+Download `PangmiClock-v1.0.0.ipa` from the latest [GitHub Release](https://github.com/darlingtld/PangmiClock/releases/latest) (supports **iOS 15 / iPadOS 15 or later**; includes Home Screen widgets and live weather unlocked, with the Watch bundle omitted to stay within Apple's 3-App-ID free-account limit), then install it with any standard sideloading tool:
 
-### Option 1: Install with Xcode (recommended)
+- **[Sideloadly](https://sideloadly.io/)** (Windows or macOS): Connect your iPhone or iPad by USB, drag `PangmiClock-v1.0.0.ipa` into Sideloadly, enter your Apple Account, and click **Start**.
+- **[AltStore](https://altstore.io/)** / **[SideStore](https://sidestore.io/)**: Download the `.ipa` on your iPhone or iPad, tap **+** in My Apps, and choose `PangmiClock-v1.0.0.ipa` (auto-renews in the background on Wi-Fi and remaps the App Group automatically so widgets share cities and weather).
+- **[TrollStore](https://github.com/opa334/TrollStore)** (compatible devices): Share the `.ipa` to TrollStore for permanent installation with no 7-day renewal.
+
+On first launch with a free Apple Account, open **Settings > General > VPN & Device Management** on your device, tap your Apple Account, and tap **Trust** (on iOS 16+, also enable **Settings > Privacy & Security > Developer Mode**).
+
+> **Building the sideload `.ipa` yourself**: run `./app/Scripts/build_sideload_ipa.sh --version v1.0.0` on a Mac with Xcode. Outputs land in `app/build-release/` (gitignored).
+
+### Option 2: Install with Xcode (includes Apple Watch app)
+
+Requirements: a Mac with **Xcode 16 or later**, an iPhone or iPad running **iOS 15 / iPadOS 15 or later** (and optional Apple Watch running **watchOS 11+**), a USB cable, and a free Apple Account (optional: `brew install xcodegen`).
 
 1. **Clone the repository and open the project**:
 
@@ -62,7 +69,7 @@ PangmiClock is not on the App Store yet, so you build and install it onto your o
 
 > **Free Apple Account renewal**: Profiles signed with a free Personal Team expire after 7 days. When the app stops opening a week later, reconnect your device and press **Cmd + R** in Xcode to renew it (your saved places and settings stay intact).
 
-### Option 2: Install from the command line
+### Option 3: Install from the command line
 
 After configuring your team and bundle IDs in `app/project.yml` (and running `cd app && xcodegen generate`):
 

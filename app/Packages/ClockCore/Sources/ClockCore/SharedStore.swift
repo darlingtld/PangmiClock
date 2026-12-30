@@ -20,9 +20,13 @@ public struct SharedStore: Sendable {
     }
 
     private static let cachedShared: SharedStore = {
-        if let defaults = UserDefaults(suiteName: appGroup),
-           let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup) {
-            return SharedStore(defaults: defaults, directory: dir)
+        // AltStore / SideStore inject remapped App Group IDs under `ALTAppGroups` when re-signing with a personal team.
+        let candidates = [appGroup] + ((Bundle.main.object(forInfoDictionaryKey: "ALTAppGroups") as? [String]) ?? [])
+        for groupID in candidates {
+            if let defaults = UserDefaults(suiteName: groupID),
+               let dir = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: groupID) {
+                return SharedStore(defaults: defaults, directory: dir)
+            }
         }
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("PangmiClockShared", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
