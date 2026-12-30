@@ -4,8 +4,9 @@ import DialKit
 import SwiftUI
 import WidgetKit
 
-// MARK: Configuration (spec §8: per-widget city binding)
+// MARK: Configuration (spec §8: per-widget city binding on iOS 17+, active app city on iOS 15-16)
 
+@available(iOS 17.0, *)
 struct CityEntity: AppEntity {
     static let typeDisplayRepresentation: TypeDisplayRepresentation = "City"
     static let defaultQuery = CityQuery()
@@ -27,6 +28,7 @@ struct CityEntity: AppEntity {
     var displayRepresentation: DisplayRepresentation { DisplayRepresentation(title: "\(name)") }
 }
 
+@available(iOS 17.0, *)
 struct CityQuery: EntityQuery {
     func entities(for identifiers: [String]) async throws -> [CityEntity] {
         try await suggestedEntities().filter { identifiers.contains($0.id) }
@@ -41,6 +43,7 @@ struct CityQuery: EntityQuery {
     func defaultResult() async -> CityEntity? { .currentLocation }
 }
 
+@available(iOS 17.0, *)
 struct DialWidgetIntent: WidgetConfigurationIntent {
     static let title: LocalizedStringResource = "Dial"
     static let description = IntentDescription("Shows the observatory dial for a city.")
@@ -57,26 +60,8 @@ struct DialEntry: TimelineEntry {
     let settings: SharedPlaces.Settings
 }
 
-struct DialProvider: AppIntentTimelineProvider {
-    func placeholder(in context: Context) -> DialEntry {
-        DialEntry(date: Date(), place: nil, snapshot: nil, settings: .init())
-    }
-
-    func snapshot(for configuration: DialWidgetIntent, in context: Context) async -> DialEntry {
-        DialEntry(date: Date(), place: place(for: configuration), snapshot: nil, settings: SharedPlaces.settings())
-    }
-
-    func timeline(for configuration: DialWidgetIntent, in context: Context) async -> Timeline<DialEntry> {
-        let settings = SharedPlaces.settings()
-        let chosen = configuration.city ?? .currentLocation
-        let place: SharedPlaces.Place?
-        if chosen.id == CityEntity.currentLocation.id {
-            place = context.isPreview
-                ? SharedPlaces.currentLocation()
-                : await resolveWidgetCurrentLocation(language: settings.language)
-        } else {
-            place = SharedPlaces.saved().first { $0.id == chosen.id }
-        }
+enum DialWidgetCore {
+    static func buildTimeline(place: SharedPlaces.Place?, settings: SharedPlaces.Settings) async -> Timeline<DialEntry> {
         let store = SharedStore.shared()
         let apiKey = Bundle.main.object(forInfoDictionaryKey: "OpenMeteoAPIKey") as? String
         var snapshot: WeatherSnapshot?
@@ -97,14 +82,33 @@ struct DialProvider: AppIntentTimelineProvider {
         return Timeline(entries: entries, policy: .after(start.addingTimeInterval(1800)))
     }
 
-    private func place(for configuration: DialWidgetIntent) -> SharedPlaces.Place? {
-        let chosen = configuration.city ?? .currentLocation
-        if chosen.id == CityEntity.currentLocation.id { return SharedPlaces.currentLocation() }
-        return SharedPlaces.saved().first { $0.id == chosen.id }
+    static func activeAppPlace() -> SharedPlaces.Place? {
+        SharedPlaces.resolveActivePlace(
+            selectedID: SharedPlaces.selectedID(),
+            saved: SharedPlaces.saved(),
+            current: SharedPlaces.currentLocation()
+        )
+    }
+
+    static func makeFrame(entry: DialEntry, family: WidgetFamily, mono: Bool) -> DialFrame {
+        let place = entry.place
+        let surface: DialSurface = [.systemLarge, .systemExtraLarge].contains(family) ? .widgetFull : .widgetCompact
+        return DialFrame.make(
+            at: entry.date,
+            observer: Observer(latitude: place?.latitude ?? 39.9, longitude: place?.longitude ?? 116.4),
+            timeZone: place.flatMap { TimeZone(identifier: $0.timeZoneID) } ?? .current,
+            snapshot: entry.snapshot, language: entry.settings.language, surface: surface,
+            ink: mono ? .monochrome : .fullColor, alwaysDark: entry.settings.alwaysDark,
+            strictBeijingTime: entry.settings.strictBeijingTime,
+            // Each timeline entry gets its own particle positions, so snow and rain move between refreshes.
+            ambientPhase: entry.date.timeIntervalSince1970.truncatingRemainder(dividingBy: 3600) / 7,
+            handStyle: entry.settings.handStyle, handForm: entry.settings.handForm,
+            handRotationCadence: entry.settings.handRotationCadence
+        )
     }
 
     /// Bounded 4 s CoreLocation lookup inside WidgetKit (`NSWidgetWantsLocation = true`, spec §7.4).
-    private func resolveWidgetCurrentLocation(language: DialLanguage) async -> SharedPlaces.Place? {
+    static func resolveWidgetCurrentLocation(language: DialLanguage) async -> SharedPlaces.Place? {
         let existing = SharedPlaces.currentLocation()
         guard let fix = await MainActor.run(body: { LocationFetcher() }).fetch(timeout: 4.0, isWidget: true) else {
             return existing
@@ -142,34 +146,92 @@ struct DialProvider: AppIntentTimelineProvider {
     }
 }
 
+@available(iOS 17.0, *)
+struct DialProvider: AppIntentTimelineProvider {
+    func placeholder(in context: Context) -> DialEntry {
+        DialEntry(date: Date(), place: nil, snapshot: nil, settings: .init())
+    }
+
+    func snapshot(for configuration: DialWidgetIntent, in context: Context) async -> DialEntry {
+        DialEntry(date: Date(), place: place(for: configuration), snapshot: nil, settings: SharedPlaces.settings())
+    }
+
+    func timeline(for configuration: DialWidgetIntent, in context: Context) async -> Timeline<DialEntry> {
+        let settings = SharedPlaces.settings()
+        let chosen = configuration.city ?? .currentLocation
+        let place: SharedPlaces.Place?
+        if chosen.id == CityEntity.currentLocation.id {
+            place = context.isPreview
+                ? SharedPlaces.currentLocation()
+                : await DialWidgetCore.resolveWidgetCurrentLocation(language: settings.language)
+        } else {
+            place = SharedPlaces.saved().first { $0.id == chosen.id }
+        }
+        return await DialWidgetCore.buildTimeline(place: place, settings: settings)
+    }
+
+    private func place(for configuration: DialWidgetIntent) -> SharedPlaces.Place? {
+        let chosen = configuration.city ?? .currentLocation
+        if chosen.id == CityEntity.currentLocation.id { return SharedPlaces.currentLocation() }
+        return SharedPlaces.saved().first { $0.id == chosen.id }
+    }
+}
+
+/// Active-city `TimelineProvider` for iOS / iPadOS 15-16 (follows the city selected in the app).
+struct LegacyDialProvider: TimelineProvider {
+    func placeholder(in context: Context) -> DialEntry {
+        DialEntry(date: Date(), place: nil, snapshot: nil, settings: .init())
+    }
+
+    func getSnapshot(in context: Context, completion: @escaping @Sendable (DialEntry) -> Void) {
+        completion(DialEntry(date: Date(), place: DialWidgetCore.activeAppPlace(), snapshot: nil, settings: SharedPlaces.settings()))
+    }
+
+    func getTimeline(in context: Context, completion: @escaping @Sendable (Timeline<DialEntry>) -> Void) {
+        let isPreview = context.isPreview
+        Task {
+            let settings = SharedPlaces.settings()
+            let place: SharedPlaces.Place?
+            if let id = SharedPlaces.selectedID(), let saved = SharedPlaces.saved().first(where: { $0.id == id }) {
+                place = saved
+            } else {
+                place = isPreview
+                    ? (SharedPlaces.currentLocation() ?? SharedPlaces.saved().first)
+                    : (await DialWidgetCore.resolveWidgetCurrentLocation(language: settings.language) ?? SharedPlaces.saved().first)
+            }
+            let timeline = await DialWidgetCore.buildTimeline(place: place, settings: settings)
+            completion(timeline)
+        }
+    }
+}
+
 // MARK: View
 
-struct DialWidgetView: View {
+private struct DialWidgetContent: View {
     let entry: DialEntry
-    @Environment(\.widgetFamily) private var family
-    @Environment(\.widgetRenderingMode) private var renderingMode
-    @Environment(\.isLuminanceReduced) private var luminanceReduced
-    @Environment(\.showsWidgetContainerBackground) private var showsBackground
+    let frame: DialFrame
+    let family: WidgetFamily
+    let showsBackground: Bool
+    let accentable: Bool
 
     var body: some View {
-        let frame = makeFrame()
         Group {
             switch family {
             case .systemMedium:
                 HStack(spacing: 14) {
-                    DialCanvas(frame: frame).widgetAccentable()
+                    DialCanvas(frame: frame).dialWidgetAccentable(accentable)
                     InfoColumn(frame: frame, snapshot: entry.snapshot)
                 }
                 .padding(10)
             case .systemExtraLarge:
                 HStack(spacing: 24) {
-                    DialCanvas(frame: frame).widgetAccentable()
+                    DialCanvas(frame: frame).dialWidgetAccentable(accentable)
                     ExtraLargePanel(frame: frame, snapshot: entry.snapshot, place: entry.place)
                 }
                 .padding(18)
             default:
                 ZStack(alignment: .bottom) {
-                    DialCanvas(frame: frame).widgetAccentable()
+                    DialCanvas(frame: frame).dialWidgetAccentable(accentable)
                         .padding(showsBackground ? 6 : 0)
                     if !showsBackground, let p = frame.printing {
                         // StandBy: one-line date (spec §8).
@@ -181,35 +243,55 @@ struct DialWidgetView: View {
         }
         // The surround behind the dial is dark at every hour, so text must be light.
         .environment(\.colorScheme, .dark)
-        .containerBackground(for: .widget) {
-            DialTheme(altitude: frame.sky.sunAltitude, rising: frame.sky.sunRising, cooling: 0,
-                      alwaysDark: entry.settings.alwaysDark).surround
-        }
         .widgetURL(URL(string: "pangmiclock://place/\(entry.place?.id ?? "current")"))
-    }
-
-    private func makeFrame() -> DialFrame {
-        let place = entry.place
-        let mono = renderingMode != .fullColor || luminanceReduced
-        let surface: DialSurface = [.systemLarge, .systemExtraLarge].contains(family) ? .widgetFull : .widgetCompact
-        return DialFrame.make(
-            at: entry.date,
-            observer: Observer(latitude: place?.latitude ?? 39.9, longitude: place?.longitude ?? 116.4),
-            timeZone: place.flatMap { TimeZone(identifier: $0.timeZoneID) } ?? .current,
-            snapshot: entry.snapshot, language: entry.settings.language, surface: surface,
-            ink: mono ? .monochrome : .fullColor, alwaysDark: entry.settings.alwaysDark,
-            strictBeijingTime: entry.settings.strictBeijingTime,
-            // Each timeline entry gets its own particle positions, so snow and rain move between refreshes.
-            ambientPhase: entry.date.timeIntervalSince1970.truncatingRemainder(dividingBy: 3600) / 7,
-            handStyle: entry.settings.handStyle, handForm: entry.settings.handForm,
-            handRotationCadence: entry.settings.handRotationCadence
-        )
     }
 
     private func dayNumber(_ f: DialFrame) -> Int {
         var c = Calendar(identifier: .gregorian)
         c.timeZone = f.timeZone
         return c.component(.day, from: f.date)
+    }
+}
+
+@available(iOS 17.0, *)
+struct ModernDialWidgetView: View {
+    let entry: DialEntry
+    @Environment(\.widgetFamily) private var family
+    @Environment(\.widgetRenderingMode) private var renderingMode
+    @Environment(\.isLuminanceReduced) private var luminanceReduced
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
+
+    var body: some View {
+        let frame = DialWidgetCore.makeFrame(entry: entry, family: family, mono: renderingMode != .fullColor || luminanceReduced)
+        let surround = DialTheme(altitude: frame.sky.sunAltitude, rising: frame.sky.sunRising, cooling: 0,
+                                 alwaysDark: entry.settings.alwaysDark).surround
+        DialWidgetContent(entry: entry, frame: frame, family: family, showsBackground: showsBackground, accentable: true)
+            .containerBackground(for: .widget) { surround }
+    }
+}
+
+struct LegacyDialWidgetView: View {
+    let entry: DialEntry
+    @Environment(\.widgetFamily) private var family
+
+    var body: some View {
+        let frame = DialWidgetCore.makeFrame(entry: entry, family: family, mono: false)
+        let surround = DialTheme(altitude: frame.sky.sunAltitude, rising: frame.sky.sunRising, cooling: 0,
+                                 alwaysDark: entry.settings.alwaysDark).surround
+        DialWidgetContent(entry: entry, frame: frame, family: family, showsBackground: true, accentable: false)
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+            .background(surround)
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func dialWidgetAccentable(_ enabled: Bool) -> some View {
+        if enabled, #available(iOS 16.0, *) {
+            widgetAccentable()
+        } else {
+            self
+        }
     }
 }
 
@@ -230,7 +312,7 @@ struct InfoColumn: View {
         VStack(alignment: .leading, spacing: 3) {
             if let p = frame.printing {
                 Text(p.gregorian).font(.caption.weight(.semibold))
-                (Text(p.leapPrefix).foregroundStyle(DialTheme.gold) + Text(p.lunar))
+                (Text(p.leapPrefix).dialColor(DialTheme.gold) + Text(p.lunar))
                     .font(p.language.isChinese ? .custom("Songti SC", size: 15) : .system(.footnote, design: .serif))
                 if let term = p.solarTerm {
                     Text(term).font(.caption2).foregroundStyle(DialTheme.gold)
@@ -288,8 +370,8 @@ struct ExtraLargePanel: View {
         return VStack(alignment: .leading, spacing: 0) {
             if let p = frame.printing {
                 Text(p.gregorian).font(.subheadline.weight(.semibold))
-                (Text(p.leapPrefix).foregroundStyle(DialTheme.gold) + Text(p.lunar)
-                    + Text(p.solarTerm.map { " · \($0)" } ?? "").foregroundStyle(DialTheme.gold))
+                (Text(p.leapPrefix).dialColor(DialTheme.gold) + Text(p.lunar)
+                    + Text(p.solarTerm.map { " · \($0)" } ?? "").dialColor(DialTheme.gold))
                     .font(zh ? .custom("Songti SC", size: 19) : .system(.callout, design: .serif))
                     .padding(.top, 2)
             }
@@ -313,26 +395,18 @@ struct ExtraLargePanel: View {
                 extraLargeHourlyStrip(next8, calendar: cal)
             }
             Spacer(minLength: 8)
-            Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 6) {
+            VStack(alignment: .leading, spacing: 6) {
                 if let s = snapshot, let h = s.hour(at: frame.date) {
                     let feels = frame.weather.feelsLike ?? h.apparentTemperature
-                    GridRow {
-                        cell(tr("Feels", "体感", "體感"), "\(Int(feels.rounded()))°")
-                        cell(tr("Humidity", "湿度", "濕度"), "\(Int(h.humidity.rounded()))%")
-                    }
-                    GridRow {
-                        cell(tr("Wind", "风速", "風速"), "\(Int(h.windSpeed.rounded())) km/h")
-                        cell(tr("Rain", "降水", "降水"), "\(Int(h.precipitationProbability.rounded()))%")
-                    }
+                    pairRow(cell(tr("Feels", "体感", "體感"), "\(Int(feels.rounded()))°"),
+                            cell(tr("Humidity", "湿度", "濕度"), "\(Int(h.humidity.rounded()))%"))
+                    pairRow(cell(tr("Wind", "风速", "風速"), "\(Int(h.windSpeed.rounded())) km/h"),
+                            cell(tr("Rain", "降水", "降水"), "\(Int(h.precipitationProbability.rounded()))%"))
                 }
-                GridRow {
-                    cell(tr("Sunrise", "日出", "日出"), time(day.sunrise))
-                    cell(tr("Sunset", "日落", "日落"), time(day.sunset))
-                }
-                GridRow {
-                    cell(tr("Moonrise", "月出", "月出"), time(day.moonrise))
-                    cell(tr("Moon", "月相", "月相"), "\(Int((frame.sky.moonIllumination * 100).rounded()))%")
-                }
+                pairRow(cell(tr("Sunrise", "日出", "日出"), time(day.sunrise)),
+                        cell(tr("Sunset", "日落", "日落"), time(day.sunset)))
+                pairRow(cell(tr("Moonrise", "月出", "月出"), time(day.moonrise)),
+                        cell(tr("Moon", "月相", "月相"), "\(Int((frame.sky.moonIllumination * 100).rounded()))%"))
             }
             Spacer(minLength: 8)
             if snapshot != nil {
@@ -385,6 +459,13 @@ struct ExtraLargePanel: View {
         }
     }
 
+    private func pairRow<L: View, R: View>(_ left: L, _ right: R) -> some View {
+        HStack(spacing: 14) {
+            left.frame(maxWidth: .infinity, alignment: .leading)
+            right.frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
     private func cell(_ label: String, _ value: String) -> some View {
         HStack(spacing: 8) {
             Text(label).foregroundStyle(.secondary).frame(minWidth: 56, alignment: .leading)
@@ -400,16 +481,28 @@ struct ExtraLargePanel: View {
     }
 }
 
+@available(iOS 17.0, *)
 struct DialWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "DialWidget", intent: DialWidgetIntent.self, provider: DialProvider()) { entry in
-            DialWidgetView(entry: entry)
+            ModernDialWidgetView(entry: entry)
         }
         .configurationDisplayName("PangmiClock")
         .description("The dial with the Temperature Keeper.")
         .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
         .containerBackgroundRemovable(true)
         .contentMarginsDisabled()
+    }
+}
+
+struct LegacyDialWidget: Widget {
+    var body: some WidgetConfiguration {
+        StaticConfiguration(kind: "DialWidget", provider: LegacyDialProvider()) { entry in
+            LegacyDialWidgetView(entry: entry)
+        }
+        .configurationDisplayName("PangmiClock")
+        .description("The dial with the Temperature Keeper.")
+        .supportedFamilies([.systemSmall, .systemMedium, .systemLarge, .systemExtraLarge])
     }
 }
 
@@ -437,7 +530,22 @@ private func widgetConditionSymbol(_ c: WeatherCategory) -> String {
     case .storm: "cloud.bolt.rain.fill"
     }
 }
-@main
-struct PangmiClockWidgets: WidgetBundle {
+@available(iOS 17.0, *)
+struct ModernPangmiClockWidgets: WidgetBundle {
     var body: some Widget { DialWidget() }
+}
+
+struct LegacyPangmiClockWidgets: WidgetBundle {
+    var body: some Widget { LegacyDialWidget() }
+}
+
+@main
+enum PangmiClockWidgetsEntry {
+    static func main() {
+        if #available(iOS 17.0, *) {
+            ModernPangmiClockWidgets.main()
+        } else {
+            LegacyPangmiClockWidgets.main()
+        }
+    }
 }

@@ -27,8 +27,8 @@ extension DialRenderer {
         let rising = frame.sky.sunRising
         // Dawn rose gold, dusk amber; deepest when the Sun is just below the horizon.
         let deep = 1 - smoothstep(-3, 4, altitude)
-        let hot = rising ? Color(hex: 0xFF9A7A).mix(with: Color(hex: 0xFF6F61), by: deep * 0.6)
-                         : Color(hex: 0xFFA640).mix(with: Color(hex: 0xF0602A), by: deep * 0.6)
+        let hot = rising ? Color(hex: 0xFF9A7A).blended(with: Color(hex: 0xFF6F61), by: deep * 0.6)
+                         : Color(hex: 0xFFA640).blended(with: Color(hex: 0xF0602A), by: deep * 0.6)
         let light = rising ? Color(hex: 0xFFD9B8) : Color(hex: 0xFFD27A)
         let pale = theme.darkness < 0.35
         let sun = skyPoint(hourAngle: frame.sky.sunHourAngle, radius: DialLayout.orbitRadius)

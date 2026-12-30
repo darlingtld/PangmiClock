@@ -105,7 +105,7 @@ extension DialRenderer {
             sh.translateBy(x: s * 0.18, y: s * 0.3)
             sh.fill(leaf, with: .color(.black.opacity(theme.isDark ? 0.4 : 0.18)))
         }
-        lc.fill(leaf, with: .linearGradient(Gradient(colors: [color, color.mix(with: .black, by: 0.25)]),
+        lc.fill(leaf, with: .linearGradient(Gradient(colors: [color, color.blended(with: .black, by: 0.25)]),
                                             startPoint: CGPoint(x: 0, y: -s * 0.6), endPoint: CGPoint(x: 0, y: s * 0.6)))
         lc.stroke(leaf, with: .color(.black.opacity(0.22)), lineWidth: max(0.5, s * 0.05))
         // Midrib, side veins, and a short stem.

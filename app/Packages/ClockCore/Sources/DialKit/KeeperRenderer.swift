@@ -779,7 +779,7 @@ struct KeeperRenderer {
     func label(_ p: Pen) {
         let text = temperature.map { "\(Int($0.rounded()))°" } ?? "--°"
         let color = mono ? Color.white : theme.isDark ? Color(hex: 0xAAB6C8) : Color(hex: 0x5E6673)
-        p.ctx.draw(Text(text).font(.system(size: size * 0.26, weight: .semibold).monospacedDigit()).foregroundStyle(color),
+        p.ctx.draw(Text(text).font(.system(size: size * 0.26, weight: .semibold).monospacedDigit()).dialColor(color),
                    at: p.pt(0, 0.88))
     }
 }
@@ -830,8 +830,8 @@ struct Pen {
     }
 
     func color(_ c: Color) -> Color {
-        let base = style == .inkBrush ? c.mix(with: Color(hex: dark ? 0xD8D0C0 : 0x524B42), by: 0.10) : c
-        return tint > 0 ? base.mix(with: Color(hex: 0x8C96A6), by: tint) : base
+        let base = style == .inkBrush ? c.blended(with: Color(hex: dark ? 0xD8D0C0 : 0x524B42), by: 0.10) : c
+        return tint > 0 ? base.blended(with: Color(hex: 0x8C96A6), by: tint) : base
     }
 
     private var styleStroke: (color: Color, width: CGFloat)? {

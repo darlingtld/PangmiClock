@@ -1,7 +1,9 @@
 import ClockCore
+import Combine
 import CoreLocation
 import Foundation
 import MapKit
+import WidgetKit
 
 typealias Place = SharedPlaces.Place
 
@@ -16,15 +18,14 @@ extension SharedPlaces.Place {
 
 /// When-In-Use location (spec §7.4) plus up to six saved cities (spec §6.8), stored in the App Group.
 @MainActor
-@Observable
-final class PlaceStore: NSObject, CLLocationManagerDelegate {
+final class PlaceStore: NSObject, ObservableObject, CLLocationManagerDelegate {
     static let maxSaved = 6
 
-    private(set) var current: Place? = SharedPlaces.currentLocation()
-    private(set) var saved: [Place] = SharedPlaces.saved()
-    private(set) var selectedID: String? = SharedPlaces.selectedID()
-    private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
-    private(set) var isReducedAccuracy: Bool = false
+    @Published private(set) var current: Place? = SharedPlaces.currentLocation()
+    @Published private(set) var saved: [Place] = SharedPlaces.saved()
+    @Published private(set) var selectedID: String? = SharedPlaces.selectedID()
+    @Published private(set) var authorizationStatus: CLAuthorizationStatus = .notDetermined
+    @Published private(set) var isReducedAccuracy: Bool = false
 
     private let manager = CLLocationManager()
     private let fetcher = LocationFetcher()
@@ -159,11 +160,13 @@ final class PlaceStore: NSObject, CLLocationManagerDelegate {
     func selectCurrentLocation() {
         selectedID = nil
         SharedPlaces.setSelectedID(nil)
+        WidgetCenter.shared.reloadTimelines(ofKind: "DialWidget")
     }
 
     func select(_ place: Place) {
         selectedID = place.id
         SharedPlaces.setSelectedID(place.id)
+        WidgetCenter.shared.reloadTimelines(ofKind: "DialWidget")
     }
 
     func cycle() {
@@ -193,7 +196,11 @@ final class PlaceStore: NSObject, CLLocationManagerDelegate {
     func remove(_ place: Place) {
         saved.removeAll { $0.id == place.id }
         SharedPlaces.setSaved(saved)
-        if selectedID == place.id { select(current ?? saved.first ?? .fallback) }
+        if selectedID == place.id {
+            select(current ?? saved.first ?? .fallback)
+        } else {
+            WidgetCenter.shared.reloadTimelines(ofKind: "DialWidget")
+        }
     }
 
     // MARK: CLLocationManagerDelegate

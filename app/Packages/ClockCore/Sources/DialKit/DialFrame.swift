@@ -1,6 +1,5 @@
 import ClockCore
 import Foundation
-import os
 
 /// Which surface is drawing the dial (spec §8).
 public enum DialSurface: Sendable, Equatable {
@@ -185,7 +184,7 @@ public struct DialFrame: Sendable {
     /// Seconds the minute hand takes to settle after it jumps.
     static let settleDuration = 0.9
 
-    private static let calendarCache = OSAllocatedUnfairLock<[String: Calendar]>(initialState: [:])
+    private static let calendarCache = LockedBox<[String: Calendar]>([:])
 
     private static func gregorianCalendar(for timeZone: TimeZone) -> Calendar {
         let id = timeZone.identifier

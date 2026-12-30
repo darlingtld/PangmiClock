@@ -615,4 +615,32 @@ struct SettingsTests {
         #expect(!KeepAwake.always.throttles(charging: true))
         #expect(!KeepAwake.whileCharging.throttles(charging: false))
     }
+
+    @Test("LockedBox serializes concurrent mutations safely")
+    func lockedBoxConcurrency() async {
+        let box = LockedBox<Int>(0)
+        await withTaskGroup(of: Void.self) { group in
+            for _ in 0..<8 {
+                group.addTask {
+                    for _ in 0..<250 {
+                        box.withLock { $0 += 1 }
+                    }
+                }
+            }
+        }
+        #expect(box.withLock { $0 } == 2_000)
+    }
+
+    @Test("SharedPlaces.resolveActivePlace selects saved city, then current location, then first saved")
+    func activePlaceResolution() {
+        let tokyo = SharedPlaces.Place(id: "tokyo", name: "Tokyo", latitude: 35.68, longitude: 139.69, timeZoneID: "Asia/Tokyo")
+        let paris = SharedPlaces.Place(id: "paris", name: "Paris", latitude: 48.85, longitude: 2.35, timeZoneID: "Europe/Paris")
+        let gps = SharedPlaces.Place(id: nil, name: "Cupertino", latitude: 37.33, longitude: -122.01, timeZoneID: "America/Los_Angeles")
+
+        #expect(SharedPlaces.resolveActivePlace(selectedID: "paris", saved: [tokyo, paris], current: gps) == paris)
+        #expect(SharedPlaces.resolveActivePlace(selectedID: nil, saved: [tokyo, paris], current: gps) == gps)
+        #expect(SharedPlaces.resolveActivePlace(selectedID: "deleted", saved: [tokyo, paris], current: gps) == gps)
+        #expect(SharedPlaces.resolveActivePlace(selectedID: nil, saved: [tokyo, paris], current: nil) == tokyo)
+        #expect(SharedPlaces.resolveActivePlace(selectedID: nil, saved: [], current: nil) == nil)
+    }
 }

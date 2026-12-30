@@ -1,5 +1,4 @@
 import Foundation
-import Synchronization
 
 /// A date in the Chinese lunisolar calendar.
 public struct LunarDate: Sendable, Hashable {
@@ -98,7 +97,7 @@ public enum LunisolarEngine {
         var labels: [MonthLabel]
     }
 
-    static let cycles = Mutex<[Int: Cycle]>([:])
+    static let cycles = LockedBox<[Int: Cycle]>([:])
 
     static func cycle(solsticeYear y: Int) -> Cycle? {
         if let cached = cycles.withLock({ $0[y] }) { return cached }

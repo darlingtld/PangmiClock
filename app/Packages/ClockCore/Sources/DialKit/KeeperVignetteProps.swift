@@ -95,7 +95,7 @@ extension KeeperRenderer {
                 let glyph = (vignette == .boredSleep && age > 0.55) ? "Z" : "z"
                 zc.ctx.draw(
                     Text(glyph).font(.system(size: max(7, size * (0.14 + age * 0.10)), weight: .bold))
-                        .foregroundStyle(zColor),
+                        .dialColor(zColor),
                     at: pt
                 )
             }
@@ -111,7 +111,7 @@ extension KeeperRenderer {
                 nc.ctx.draw(
                     Text(k.isMultiple(of: 2) ? "♪" : "♫")
                         .font(.system(size: max(8, size * (0.20 + Double(k) * 0.04)), weight: .bold))
-                        .foregroundStyle(noteColor),
+                        .dialColor(noteColor),
                     at: pt
                 )
             }

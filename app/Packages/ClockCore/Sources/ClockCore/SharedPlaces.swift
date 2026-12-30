@@ -234,6 +234,14 @@ public enum SharedPlaces {
     public static func selectedID() -> String? { defaults.string(forKey: "places.selected") }
     public static func setSelectedID(_ id: String?) { defaults.set(id, forKey: "places.selected") }
 
+    /// Pure active-place resolution shared by the app and iOS 15-16 `StaticConfiguration` widgets.
+    public static func resolveActivePlace(selectedID: String?, saved: [Place], current: Place?) -> Place? {
+        if let selectedID, let match = saved.first(where: { $0.id == selectedID }) {
+            return match
+        }
+        return current ?? saved.first
+    }
+
     // MARK: Watch-local overrides (spec §8a.3)
 
     /// Watch-only presentation overrides that never push back to overwrite iPhone or iPad preferences.

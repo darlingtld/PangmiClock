@@ -1,5 +1,10 @@
 import ClockCore
 import SwiftUI
+#if canImport(UIKit)
+import UIKit
+#elseif canImport(AppKit)
+import AppKit
+#endif
 
 /// Colors for one frame, resolved from solar altitude (spec §3.1).
 public struct DialTheme: Sendable {
@@ -128,4 +133,59 @@ struct RGB {
 
 public extension Color {
     init(hex: UInt32) { self = RGB(hex).color }
+
+    /// Blends two colors across iOS 15+, delegating to `Color.mix(with:by:)` on iOS 18+ / macOS 15+ / watchOS 11+.
+    func blended(with rhs: Color, by fraction: Double) -> Color {
+        if #available(iOS 18.0, macOS 15.0, watchOS 11.0, *) {
+            return self.mix(with: rhs, by: fraction)
+        }
+        return Self.blendedLegacyRGBA(self, with: rhs, by: fraction)
+    }
+
+    /// sRGB linear interpolation fallback for iOS 15-17 (exposed `internal` for unit tests).
+    internal static func blendedLegacyRGBA(_ lhs: Color, with rhs: Color, by fraction: Double) -> Color {
+        let k = min(1, max(0, fraction))
+        #if canImport(UIKit) || canImport(AppKit)
+        let (r1, g1, b1, a1) = rgbaComponents(lhs)
+        let (r2, g2, b2, a2) = rgbaComponents(rhs)
+        return Color(.sRGB,
+                     red: r1 + (r2 - r1) * k,
+                     green: g1 + (g2 - g1) * k,
+                     blue: b1 + (b2 - b1) * k,
+                     opacity: a1 + (a2 - a1) * k)
+        #else
+        return k < 0.5 ? lhs : rhs
+        #endif
+    }
+
+    #if canImport(UIKit)
+    internal static func rgbaComponents(_ color: Color) -> (Double, Double, Double, Double) {
+        let ui = UIColor(color)
+        var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+        if ui.getRed(&r, green: &g, blue: &b, alpha: &a) {
+            return (Double(r), Double(g), Double(b), Double(a))
+        }
+        var w: CGFloat = 0
+        if ui.getWhite(&w, alpha: &a) {
+            return (Double(w), Double(w), Double(w), Double(a))
+        }
+        return (0, 0, 0, 1)
+    }
+    #elseif canImport(AppKit)
+    internal static func rgbaComponents(_ color: Color) -> (Double, Double, Double, Double) {
+        let ns = NSColor(color).usingColorSpace(.sRGB) ?? NSColor(color)
+        return (Double(ns.redComponent), Double(ns.greenComponent),
+                Double(ns.blueComponent), Double(ns.alphaComponent))
+    }
+    #endif
+}
+
+public extension Text {
+    /// Applies a text foreground color while returning `Text` on iOS 15+.
+    func dialColor(_ color: Color) -> Text {
+        if #available(iOS 17.0, macOS 14.0, watchOS 10.0, *) {
+            return foregroundStyle(color)
+        }
+        return foregroundColor(color)
+    }
 }

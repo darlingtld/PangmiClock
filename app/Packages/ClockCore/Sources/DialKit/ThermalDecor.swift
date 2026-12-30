@@ -52,14 +52,14 @@ extension DialRenderer {
         if look.frost > 0 {
             let (a, b) = theme.isDark ? (Color(hex: 0x17284C), Color(hex: 0x0B1631))
                                       : (Color(hex: 0xDCEAF8), Color(hex: 0xC4D8EE))
-            top = top.mix(with: a, by: min(1, look.frost * 0.6 * tintStrength))
-            bottom = bottom.mix(with: b, by: min(1, look.frost * 0.6 * tintStrength))
+            top = top.blended(with: a, by: min(1, look.frost * 0.6 * tintStrength))
+            bottom = bottom.blended(with: b, by: min(1, look.frost * 0.6 * tintStrength))
         }
         if look.heat > 0 {
             let (a, b) = theme.isDark ? (Color(hex: 0x2E1D15), Color(hex: 0x1E130D))
                                       : (Color(hex: 0xF8DAB0), Color(hex: 0xF0C08E))
-            top = top.mix(with: a, by: min(1, look.heat * 0.55 * tintStrength))
-            bottom = bottom.mix(with: b, by: min(1, look.heat * 0.55 * tintStrength))
+            top = top.blended(with: a, by: min(1, look.heat * 0.55 * tintStrength))
+            bottom = bottom.blended(with: b, by: min(1, look.heat * 0.55 * tintStrength))
         }
         return (top, bottom)
     }
@@ -143,8 +143,8 @@ extension DialRenderer {
     /// Baton gradient pulled toward ice in the cold and copper in the heat.
     func thermalTint(_ color: Color, _ look: ThermalLook) -> Color {
         var c = color
-        if look.frost > 0 { c = c.mix(with: Color(hex: 0xA9C9EA), by: look.frost * 0.45) }
-        if look.heat > 0 { c = c.mix(with: ThermalLook.copper, by: look.heat * 0.5) }
+        if look.frost > 0 { c = c.blended(with: Color(hex: 0xA9C9EA), by: look.frost * 0.45) }
+        if look.heat > 0 { c = c.blended(with: ThermalLook.copper, by: look.heat * 0.5) }
         return c
     }
 

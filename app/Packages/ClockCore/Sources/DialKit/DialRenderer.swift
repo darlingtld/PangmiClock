@@ -242,7 +242,7 @@ public struct DialRenderer {
             for h in 1...12 {
                 let text = Text(String(format: "%02d", h * 5))
                     .font(.system(size: R * DialLayout.numeralSize, weight: .medium).monospacedDigit())
-                    .foregroundStyle((mono ? Color.white : theme.inkMuted).opacity(0.85))
+                    .dialColor((mono ? Color.white : theme.inkMuted).opacity(0.85))
                 ctx.draw(text, at: polar(DialLayout.numeralRadius, Double(h) * 30))
             }
         }
@@ -403,14 +403,14 @@ public struct DialRenderer {
             texts = [
                 (Text(p.gregorian)
                     .font(.system(size: max(8.5, R * 0.102), weight: .semibold))
-                    .foregroundStyle(ink.opacity(mono ? 0.72 : 0.90)), y1),
+                    .dialColor(ink.opacity(mono ? 0.72 : 0.90)), y1),
             ]
             if !mono {
                 let secondary: Text
                 if let term = p.solarTerm {
-                    secondary = Text(term).foregroundStyle(gold)
+                    secondary = Text(term).dialColor(gold)
                 } else {
-                    secondary = Text(p.leapPrefix).foregroundStyle(gold) + Text(p.lunar).foregroundStyle(muted)
+                    secondary = Text(p.leapPrefix).dialColor(gold) + Text(p.lunar).dialColor(muted)
                 }
                 #if os(watchOS)
                 let secondaryFont = Font.system(size: max(8.0, R * 0.098), weight: .medium, design: .serif)
@@ -426,23 +426,23 @@ public struct DialRenderer {
                 : p.solarTerm == nil ? DialLayout.lunarYEnglish : DialLayout.termYEnglish
             texts = [
                 (Text(p.gregorian).font(.system(size: R * DialLayout.gregorianSize, weight: .medium))
-                    .foregroundStyle(ink.opacity(0.86)), DialLayout.gregorianY),
+                    .dialColor(ink.opacity(0.86)), DialLayout.gregorianY),
             ]
             if p.language.isChinese {
-                var line = Text(p.leapPrefix).foregroundStyle(gold) + Text(p.lunar).foregroundStyle(ink.opacity(0.88))
+                var line = Text(p.leapPrefix).dialColor(gold) + Text(p.lunar).dialColor(ink.opacity(0.88))
                 if let term = p.solarTerm {
-                    line = line + Text(" · ").foregroundStyle(muted.opacity(0.7)) + Text(term).foregroundStyle(gold)
+                    line = line + Text(" · ").dialColor(muted.opacity(0.7)) + Text(term).dialColor(gold)
                 }
                 texts.append((line.font(Font.custom("Songti SC", size: R * DialLayout.lunarSizeChinese).weight(.medium)),
                               DialLayout.lunarYChinese))
             } else {
-                let line = Text(p.leapPrefix).foregroundStyle(gold) + Text(p.lunar).foregroundStyle(ink.opacity(0.88))
+                let line = Text(p.leapPrefix).dialColor(gold) + Text(p.lunar).dialColor(ink.opacity(0.88))
                 texts.append((line.font(.system(size: R * DialLayout.lunarSizeEnglish, weight: .medium, design: .serif)),
                               DialLayout.lunarYEnglish))
                 if let term = p.solarTerm {
                     texts.append((Text(term)
                         .font(.system(size: R * DialLayout.termSizeEnglish, weight: .medium, design: .serif).italic())
-                        .foregroundStyle(gold), DialLayout.termYEnglish))
+                        .dialColor(gold), DialLayout.termYEnglish))
                 }
             }
         }
@@ -521,6 +521,15 @@ public struct DialRenderer {
         return hypot(point.x - closest.x, point.y - closest.y) <= max(22, R * 0.085)
     }
 
+    /// Circular approximation of the Minute Hand outer-shaft hit zone for iOS 15 tap overlay.
+    public static func minuteTipHitTarget(in size: CGSize, frame: DialFrame) -> (center: CGPoint, radius: CGFloat) {
+        let R = Self.dialRadius(in: size, surface: frame.surface)
+        let C = CGPoint(x: size.width / 2, y: size.height / 2)
+        let a = (frame.handAngles(settled: true).minute - 90) * .pi / 180
+        let center = CGPoint(x: C.x + R * 0.63 * cos(a), y: C.y + R * 0.63 * sin(a))
+        return (center, max(24, R * 0.14))
+    }
+
     public static func keeperHitTarget(in size: CGSize, frame: DialFrame) -> (center: CGPoint, radius: CGFloat) {
         keeperHitTarget(in: size, hourDeg: frame.handAngles(settled: true).hour, surface: frame.surface)
     }
@@ -552,7 +561,7 @@ public struct DialRenderer {
         let angles = frame.handAngles()
         let hourDeg = angles.hour, minuteDeg = angles.minute
         let spine = mono ? Color.black : frame.weather.band.color(dark: theme.isDark)
-            .mix(with: ThermalBand.neutral.color(dark: theme.isDark), by: frame.weather.desaturation)
+            .blended(with: ThermalBand.neutral.color(dark: theme.isDark), by: frame.weather.desaturation)
 
         let compact = frame.surface == .widgetCompact
         let offline = frame.weather.freshness == .unavailable

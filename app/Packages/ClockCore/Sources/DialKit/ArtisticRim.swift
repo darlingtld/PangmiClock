@@ -232,7 +232,7 @@ extension DialRenderer {
             var tc = ctx
             tc.translateBy(x: p.x, y: p.y)
             tc.rotate(by: .degrees(deg))
-            tc.draw(Text(terms[i]).font(termFont).foregroundStyle(termColor), at: .zero)
+            tc.draw(Text(terms[i]).font(termFont).dialColor(termColor), at: .zero)
         }
 
         if liveSec {

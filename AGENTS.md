@@ -56,6 +56,6 @@ Delete the old PNGs before every run. If the files didn't change, you were looki
 
 ## Conventions
 
-- Swift 6 with strict concurrency, iOS 18. The app has no backend: the app and the widgets call Open-Meteo directly and respect the call budget in `SharedStore`.
+- Swift 6 with strict concurrency, iOS 15+ (watchOS 11+). The app has no backend: the app and the widgets call Open-Meteo directly and respect the call budget in `SharedStore`.
 - Any text the user sees has English, Simplified Chinese, and Traditional Chinese versions.
 - This repository is public. Never commit device IDs, personal coordinates, API keys, or anything Apple-internal.

@@ -5,11 +5,11 @@ import UIKit
 
 /// The full-screen timepiece (spec §6).
 struct ClockScreen: View {
-    @Environment(ClockModel.self) private var model
+    @EnvironmentObject private var model: ClockModel
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.horizontalSizeClass) private var hSize
-    @State private var clock = FrameClock()
+    @StateObject private var clock = FrameClock()
     @State private var chromeVisible = true
     @State private var chromeHideTask: Task<Void, Never>?
     @State private var showTelemetry = false
@@ -59,8 +59,8 @@ struct ClockScreen: View {
                     }
                 }
                 .frame(width: geo.size.width, height: geo.size.height)
-                .animation(.smooth(duration: 0.35), value: marginVisible)
-                .onChange(of: canShowMargin, initial: true) { _, nowSupports in
+                .animation(marginAnimation, value: marginVisible)
+                .onValueChange(of: canShowMargin, initial: true) { nowSupports in
                     supportsMargin = nowSupports
                     if nowSupports && showTelemetry {
                         showTelemetry = false
@@ -96,57 +96,59 @@ struct ClockScreen: View {
         }
         .background(theme.surround.ignoresSafeArea())
         .background(FrameClockAnchor(clock: clock).allowsHitTesting(false))
-        .persistentSystemOverlays(.hidden)
+        .hidePersistentSystemOverlays()
         .statusBarHidden(!chromeVisible)
         .sheet(isPresented: $showTelemetry) {
             telemetry(frame, layout: .sheet)
-                .presentationDetents([.medium, .large])
-                .presentationBackground(Color(hex: 0x15171C))
+                .telemetrySheetStyle()
         }
-        .sheet(isPresented: $showSettings) { SettingsView() }
+        .sheet(isPresented: $showSettings) { SettingsView().environmentObject(model) }
         .onAppear {
             clock.reduceMotion = reduceMotion
             revealChrome()
             model.places.requestLocation()
         }
-        .onChange(of: scenePhase, initial: true) { clock.isActive = (scenePhase == .active) }
-        .onChange(of: reduceMotion, initial: true) { clock.reduceMotion = reduceMotion }
-        .onChange(of: model.batteryThrottle, initial: true) { clock.batteryThrottle = model.batteryThrottle }
-        .onChange(of: model.places.active.locationKey) {
+        .onValueChange(of: scenePhase, initial: true) { newPhase in clock.isActive = (newPhase == .active) }
+        .onValueChange(of: reduceMotion, initial: true) { newReduce in clock.reduceMotion = newReduce }
+        .onValueChange(of: model.batteryThrottle, initial: true) { throttle in clock.batteryThrottle = throttle }
+        .onValueChange(of: model.places.active.locationKey) { _ in
             Task { await model.refreshWeather(isTravelMove: model.places.active.id == nil) }
         }
-        .onChange(of: model.places.active.id) {
+        .onValueChange(of: model.places.active.id) { _ in
             Task { await model.refreshWeather(isTravelMove: false) }
         }
-        .onChange(of: clock.now) { model.expireScrubIfIdle(now: clock.now) }
+        .onValueChange(of: clock.now) { now in model.expireScrubIfIdle(now: now) }
         .task {
             while !Task.isCancelled {
                 await model.refreshLocationAndWeather(force: false, isTravelMove: true)
-                try? await Task.sleep(for: .seconds(30 * 60))
+                try? await Task.sleep(nanoseconds: 30 * 60 * 1_000_000_000)
             }
         }
-        .focusable()
-        .onKeyPress(.leftArrow, phases: .down) { key in
-            key.modifiers.contains(.shift) ? model.almanacStep(days: -1) : model.scrub(by: -15 * 60); return .handled
+        .clockKeyboardShortcuts(enabled: !showTelemetry && !showSettings) { action in handleKeyAction(action) }
+    }
+
+    private var marginAnimation: Animation {
+        if #available(iOS 17.0, *) {
+            return .smooth(duration: 0.35)
         }
-        .onKeyPress(.rightArrow, phases: .down) { key in
-            key.modifiers.contains(.shift) ? model.almanacStep(days: 1) : model.scrub(by: 15 * 60); return .handled
-        }
-        .onKeyPress(.escape) { model.returnToLive(); return .handled }
-        .onKeyPress("0") { model.returnToLive(); return .handled }
-        .onKeyPress("t") { toggleTelemetry(); return .handled }
-        .onKeyPress("c") { model.places.cycle(); return .handled }
-        .onKeyPress("r") {
+        return .spring(response: 0.35, dampingFraction: 1.0)
+    }
+
+    private func handleKeyAction(_ action: ClockKeyAction) {
+        switch action {
+        case .scrubBack: model.scrub(by: -15 * 60)
+        case .scrubForward: model.scrub(by: 15 * 60)
+        case .almanacBack: model.almanacStep(days: -1)
+        case .almanacForward: model.almanacStep(days: 1)
+        case .returnLive: model.returnToLive()
+        case .toggleTelemetry: toggleTelemetry()
+        case .cycleCity: model.places.cycle()
+        case .rerollSecond:
             model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
-            return .handled
-        }
-        .onKeyPress("m") {
+        case .pokeMinute:
             model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
-            return .handled
-        }
-        .onKeyPress("k") {
+        case .swapResident:
             model.swapHourHandResident(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
-            return .handled
         }
     }
 
@@ -213,46 +215,69 @@ struct ClockScreen: View {
     private func dial(_ frame: DialFrame, size: CGSize) -> some View {
         let side = min(size.width, size.height) * 0.99
         let dialR = DialRenderer.dialRadius(in: CGSize(width: side, height: side), surface: .app)
-        let doubleTap = SpatialTapGesture(count: 2, coordinateSpace: .local).onEnded { _ in
+        let doubleTap = TapGesture(count: 2).onEnded {
             if model.isPreview {
                 model.returnToLive()
             } else {
                 model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
             }
         }
-        let singleTap = SpatialTapGesture(count: 1, coordinateSpace: .local).onEnded { value in
-            let location = value.location
-            if !model.isPreview, model.settings.companionsEnabled, clock.motion == .live {
-                let local = CGPoint(x: location.x - (size.width - side) / 2,
-                                    y: location.y - (size.height - side) / 2)
-                let hit = DialRenderer.keeperHitTarget(in: CGSize(width: side, height: side), frame: frame)
-                if hypot(local.x - hit.center.x, local.y - hit.center.y) <= hit.radius {
-                    model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
-                    return
-                }
-                if DialRenderer.isInsideMinuteTipHitTarget(local, in: CGSize(width: side, height: side), frame: frame) {
-                    model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
-                    return
-                }
-            }
-            revealChrome()
-        }
         let keeperSingleTap = TapGesture(count: 1).onEnded {
             model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+        }
+        let minuteSingleTap = TapGesture(count: 1).onEnded {
+            model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
         }
         let lang = model.settings.language
         let keeperHit = DialRenderer.keeperHitTarget(in: CGSize(width: side, height: side), frame: frame)
         let keeperCenter = CGPoint(x: keeperHit.center.x + (size.width - side) / 2,
                                    y: keeperHit.center.y + (size.height - side) / 2)
+        let minuteHit = DialRenderer.minuteTipHitTarget(in: CGSize(width: side, height: side), frame: frame)
+        let minuteCenter = CGPoint(x: minuteHit.center.x + (size.width - side) / 2,
+                                   y: minuteHit.center.y + (size.height - side) / 2)
+        let minuteDiameter = minuteHit.radius * 2
+        let liveCompanions = !model.isPreview && model.settings.companionsEnabled && clock.motion == .live
+        let hapticTriggers = DialHapticTriggers(
+            scrubDetent: Int(model.scrubOffset / 900),
+            rerollCount: model.rerollCount,
+            keeperTapCount: model.keeperTapCount,
+            residentSwapCount: model.residentSwapCount,
+            minuteTapCount: model.minuteTapCount,
+            sunAboveHorizon: crossedSunEvent(frame)
+        )
         return ZStack {
             DialCanvas(frame: frame)
                 .frame(width: side, height: side)
                 .frame(width: size.width, height: size.height)
                 .contentShape(Circle().inset(by: (min(size.width, size.height) - side) / 2))
-                .gesture(rehautDrag(center: CGPoint(x: size.width / 2, y: size.height / 2), radius: dialR))
-                .gesture(doubleTap.exclusively(before: singleTap))
+                .dialCanvasTap(doubleTap: doubleTap) { location in
+                    if let location, liveCompanions {
+                        let local = CGPoint(x: location.x - (size.width - side) / 2,
+                                            y: location.y - (size.height - side) / 2)
+                        if hypot(local.x - keeperHit.center.x, local.y - keeperHit.center.y) <= keeperHit.radius {
+                            model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+                            return
+                        }
+                        if DialRenderer.isInsideMinuteTipHitTarget(local, in: CGSize(width: side, height: side), frame: frame) {
+                            model.pokeMinuteMover(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
+                            return
+                        }
+                    }
+                    revealChrome()
+                }
 
-            if !model.isPreview, model.settings.companionsEnabled, clock.motion == .live {
+            if liveCompanions {
+                // iOS 15 lacks SpatialTapGesture; dedicated Minute-Hand outer-shaft hit target sits below the Keeper zone.
+                if #unavailable(iOS 16.0) {
+                    Circle()
+                        .fill(.clear)
+                        .frame(width: minuteDiameter, height: minuteDiameter)
+                        .contentShape(Circle())
+                        .position(minuteCenter)
+                        .gesture(doubleTap.exclusively(before: minuteSingleTap))
+                        .accessibilityHidden(true)
+                }
+
                 // Dedicated Carriage hit zone supporting single-tap (vignette), double-tap (second hand), and 0.45 s long-press (swap resident).
                 Circle()
                     .fill(.clear)
@@ -269,6 +294,8 @@ struct ClockScreen: View {
             }
         }
         .frame(width: size.width, height: size.height)
+        // Attach Rehaut scrubbing on the outer ZStack so drags starting over the iOS 15 Minute-Hand zone still scrub.
+        .simultaneousGesture(rehautDrag(center: CGPoint(x: size.width / 2, y: size.height / 2), radius: dialR))
         .accessibilityAction(named: actionLabel(.pokeKeeper, lang)) {
             model.pokeKeeper(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
         }
@@ -281,13 +308,8 @@ struct ClockScreen: View {
         .accessibilityAction(named: actionLabel(.rerollSecond, lang)) {
             model.rerollSecondHandActor(now: clock.now, ambientPhase: clock.phase, beat: clock.beat, motion: clock.motion)
         }
-        .onScrollGesture { model.scrub(by: $0 * 60) }
-        .sensoryFeedback(.selection, trigger: Int(model.scrubOffset / 900))
-        .sensoryFeedback(.selection, trigger: model.rerollCount)
-        .sensoryFeedback(.impact(weight: .light), trigger: model.keeperTapCount)
-        .sensoryFeedback(.impact(weight: .medium), trigger: model.residentSwapCount)
-        .sensoryFeedback(.impact(weight: .light), trigger: model.minuteTapCount)
-        .sensoryFeedback(.impact(weight: .medium), trigger: crossedSunEvent(frame))
+        .onScrollGesture(enabled: !showTelemetry && !showSettings) { model.scrub(by: $0 * 60) }
+        .dialHaptics(hapticTriggers)
     }
 
     /// Circular drag on the Rehaut: one revolution = 12 hours (spec §6.2).
@@ -455,20 +477,116 @@ struct ClockScreen: View {
         chromeVisible = true
         chromeHideTask?.cancel()
         chromeHideTask = Task {
-            try? await Task.sleep(for: .seconds(4))
+            try? await Task.sleep(nanoseconds: 4 * 1_000_000_000)
             if !Task.isCancelled { chromeVisible = false }
         }
     }
 }
 
 extension View {
+    /// Cross-version `onChange(of:)` supporting `initial: true` down to iOS 15 without deprecation warnings.
+    @ViewBuilder
+    func onValueChange<V: Equatable>(of value: V, initial: Bool = false, _ action: @escaping (V) -> Void) -> some View {
+        if #available(iOS 17.0, *) {
+            onChange(of: value, initial: initial) { _, newValue in action(newValue) }
+        } else {
+            onChange(of: value, perform: action)
+                .onAppear {
+                    if initial { action(value) }
+                }
+        }
+    }
+
+    @ViewBuilder
+    func hidePersistentSystemOverlays() -> some View {
+        if #available(iOS 16.0, *) {
+            persistentSystemOverlays(.hidden)
+        } else {
+            self
+        }
+    }
+
+    @ViewBuilder
+    func clockKeyboardShortcuts(enabled: Bool, _ handle: @escaping (ClockKeyAction) -> Void) -> some View {
+        if #available(iOS 17.0, *) {
+            focusable()
+                .onKeyPress(.leftArrow, phases: .down) { key in
+                    handle(key.modifiers.contains(.shift) ? .almanacBack : .scrubBack); return .handled
+                }
+                .onKeyPress(.rightArrow, phases: .down) { key in
+                    handle(key.modifiers.contains(.shift) ? .almanacForward : .scrubForward); return .handled
+                }
+                .onKeyPress(.escape) { handle(.returnLive); return .handled }
+                .onKeyPress("0") { handle(.returnLive); return .handled }
+                .onKeyPress("t") { handle(.toggleTelemetry); return .handled }
+                .onKeyPress("c") { handle(.cycleCity); return .handled }
+                .onKeyPress("r") { handle(.rerollSecond); return .handled }
+                .onKeyPress("m") { handle(.pokeMinute); return .handled }
+                .onKeyPress("k") { handle(.swapResident); return .handled }
+        } else {
+            background(LegacyKeyboardHost(enabled: enabled, onKey: handle).allowsHitTesting(false))
+        }
+    }
+
+    @ViewBuilder
+    func dialCanvasTap<G: Gesture>(doubleTap: G, onSingleTap: @escaping (CGPoint?) -> Void) -> some View {
+        if #available(iOS 16.0, *) {
+            gesture(doubleTap.exclusively(before: SpatialTapGesture(count: 1, coordinateSpace: .local).onEnded {
+                onSingleTap($0.location)
+            }))
+        } else {
+            gesture(doubleTap.exclusively(before: TapGesture(count: 1).onEnded {
+                onSingleTap(nil)
+            }))
+        }
+    }
+
+    @ViewBuilder
+    func dialHaptics(_ triggers: DialHapticTriggers) -> some View {
+        if #available(iOS 17.0, *) {
+            sensoryFeedback(.selection, trigger: triggers.scrubDetent)
+                .sensoryFeedback(.selection, trigger: triggers.rerollCount)
+                .sensoryFeedback(.impact(weight: .light), trigger: triggers.keeperTapCount)
+                .sensoryFeedback(.impact(weight: .medium), trigger: triggers.residentSwapCount)
+                .sensoryFeedback(.impact(weight: .light), trigger: triggers.minuteTapCount)
+                .sensoryFeedback(.impact(weight: .medium), trigger: triggers.sunAboveHorizon)
+        } else {
+            onValueChange(of: triggers.scrubDetent) { _ in UISelectionFeedbackGenerator().selectionChanged() }
+                .onValueChange(of: triggers.rerollCount) { _ in UISelectionFeedbackGenerator().selectionChanged() }
+                .onValueChange(of: triggers.keeperTapCount) { _ in UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                .onValueChange(of: triggers.residentSwapCount) { _ in UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+                .onValueChange(of: triggers.minuteTapCount) { _ in UIImpactFeedbackGenerator(style: .light).impactOccurred() }
+                .onValueChange(of: triggers.sunAboveHorizon) { _ in UIImpactFeedbackGenerator(style: .medium).impactOccurred() }
+        }
+    }
+
+    @ViewBuilder
+    func telemetrySheetStyle() -> some View {
+        if #available(iOS 16.4, *) {
+            presentationDetents([.medium, .large])
+                .presentationBackground(Color(hex: 0x15171C))
+        } else if #available(iOS 16.0, *) {
+            background(Color(hex: 0x15171C).ignoresSafeArea())
+                .presentationDetents([.medium, .large])
+        } else {
+            background(Color(hex: 0x15171C).ignoresSafeArea())
+                .background(LegacySheetDetentsConfigurator().allowsHitTesting(false))
+        }
+    }
+
     /// Two-finger trackpad / mouse-wheel scroll (iPad), delta in minutes per point.
-    func onScrollGesture(_ action: @escaping (Double) -> Void) -> some View {
-        gesture(ScrollWheelGesture(action: action))
+    @ViewBuilder
+    func onScrollGesture(enabled: Bool = true, _ action: @escaping (Double) -> Void) -> some View {
+        if #available(iOS 18.0, *) {
+            gesture(ScrollWheelGesture(action: action))
+        } else {
+            background(LegacyScrollBridge(enabled: enabled, action: action).allowsHitTesting(false))
+        }
     }
 }
 
-/// Trackpad scroll as a gesture via `UIPanGestureRecognizer` with discrete scroll types.
+/// Trackpad scroll as a gesture via `UIPanGestureRecognizer` with discrete scroll types (iOS 18+).
+@available(iOS 18.0, *)
 struct ScrollWheelGesture: UIGestureRecognizerRepresentable {
     let action: (Double) -> Void
 
@@ -483,5 +601,223 @@ struct ScrollWheelGesture: UIGestureRecognizerRepresentable {
         let t = recognizer.translation(in: recognizer.view)
         recognizer.setTranslation(.zero, in: recognizer.view)
         action(Double(-t.y + t.x))
+    }
+}
+
+/// Hardware keyboard actions handled via `onKeyPress` (iOS 17+) or `UIKeyCommand` (iOS 15-16).
+enum ClockKeyAction {
+    case scrubBack, scrubForward, almanacBack, almanacForward, returnLive, toggleTelemetry, cycleCity
+    case rerollSecond, pokeMinute, swapResident
+}
+
+/// Bundled haptic feedback triggers for the dial.
+struct DialHapticTriggers: Equatable {
+    let scrubDetent: Int
+    let rerollCount: Int
+    let keeperTapCount: Int
+    let residentSwapCount: Int
+    let minuteTapCount: Int
+    let sunAboveHorizon: Bool
+}
+
+/// Captures hardware keyboard shortcuts via `UIKeyCommand` on iOS 15-16, retrying first responder after sheet dismissal.
+private struct LegacyKeyboardHost: UIViewControllerRepresentable {
+    let enabled: Bool
+    let onKey: (ClockKeyAction) -> Void
+
+    func makeUIViewController(context: Context) -> KeyboardHostController {
+        let vc = KeyboardHostController()
+        vc.acceptsKeyCommands = enabled
+        vc.onKey = onKey
+        return vc
+    }
+
+    func updateUIViewController(_ uiViewController: KeyboardHostController, context: Context) {
+        uiViewController.acceptsKeyCommands = enabled
+        uiViewController.onKey = onKey
+        uiViewController.syncFirstResponder()
+    }
+
+    final class KeyboardHostController: UIViewController {
+        var acceptsKeyCommands = true
+        var onKey: ((ClockKeyAction) -> Void)?
+
+        override var canBecomeFirstResponder: Bool { acceptsKeyCommands }
+
+        override var keyCommands: [UIKeyCommand]? {
+            guard acceptsKeyCommands else { return nil }
+            let items: [(String, UIKeyModifierFlags, Selector)] = [
+                (UIKeyCommand.inputLeftArrow, [], #selector(handleScrubBack)),
+                (UIKeyCommand.inputRightArrow, [], #selector(handleScrubForward)),
+                (UIKeyCommand.inputLeftArrow, .shift, #selector(handleAlmanacBack)),
+                (UIKeyCommand.inputRightArrow, .shift, #selector(handleAlmanacForward)),
+                (UIKeyCommand.inputEscape, [], #selector(handleReturnLive)),
+                ("0", [], #selector(handleReturnLive)),
+                ("t", [], #selector(handleToggleTelemetry)),
+                ("c", [], #selector(handleCycleCity)),
+                ("r", [], #selector(handleRerollSecond)),
+                ("m", [], #selector(handlePokeMinute)),
+                ("k", [], #selector(handleSwapResident)),
+            ]
+            return items.map { input, flags, sel in
+                let cmd = UIKeyCommand(input: input, modifierFlags: flags, action: sel)
+                cmd.wantsPriorityOverSystemBehavior = true
+                return cmd
+            }
+        }
+
+        override func loadView() {
+            let v = UIView()
+            v.isUserInteractionEnabled = false
+            v.backgroundColor = .clear
+            view = v
+        }
+
+        override func viewDidAppear(_ animated: Bool) {
+            super.viewDidAppear(animated)
+            syncFirstResponder()
+        }
+
+        func syncFirstResponder() {
+            guard let window = view.window else { return }
+            if acceptsKeyCommands {
+                if isFirstResponder { return }
+                if becomeFirstResponder() { return }
+                // A dismissing modal sheet may still hold responder status during its transition; retry once finished.
+                let root = window.rootViewController
+                if let coordinator = root?.presentedViewController?.transitionCoordinator ?? root?.transitionCoordinator {
+                    coordinator.animate(alongsideTransition: nil) { [weak self] _ in
+                        self?.syncFirstResponder()
+                    }
+                } else if root?.presentedViewController != nil {
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.15) { [weak self] in
+                        self?.syncFirstResponder()
+                    }
+                }
+            } else if isFirstResponder {
+                resignFirstResponder()
+            }
+        }
+
+        @objc private func handleScrubBack() { onKey?(.scrubBack) }
+        @objc private func handleScrubForward() { onKey?(.scrubForward) }
+        @objc private func handleAlmanacBack() { onKey?(.almanacBack) }
+        @objc private func handleAlmanacForward() { onKey?(.almanacForward) }
+        @objc private func handleReturnLive() { onKey?(.returnLive) }
+        @objc private func handleToggleTelemetry() { onKey?(.toggleTelemetry) }
+        @objc private func handleCycleCity() { onKey?(.cycleCity) }
+        @objc private func handleRerollSecond() { onKey?(.rerollSecond) }
+        @objc private func handlePokeMinute() { onKey?(.pokeMinute) }
+        @objc private func handleSwapResident() { onKey?(.swapResident) }
+    }
+}
+
+/// Attaches a scroll-only `UIPanGestureRecognizer` scoped to the dial bounds on iOS 15-17 without intercepting touches.
+private struct LegacyScrollBridge: UIViewRepresentable {
+    let enabled: Bool
+    let action: (Double) -> Void
+
+    func makeCoordinator() -> Coordinator { Coordinator(action: action) }
+
+    func makeUIView(context: Context) -> WindowObserverView {
+        let v = WindowObserverView()
+        v.isUserInteractionEnabled = false
+        v.backgroundColor = .clear
+        context.coordinator.hostView = v
+        v.onWindowChange = { [weak coordinator = context.coordinator] window in
+            coordinator?.attach(to: window)
+        }
+        return v
+    }
+
+    func updateUIView(_ uiView: WindowObserverView, context: Context) {
+        context.coordinator.hostView = uiView
+        context.coordinator.action = action
+        context.coordinator.setEnabled(enabled)
+        context.coordinator.attach(to: uiView.window)
+    }
+
+    static func dismantleUIView(_ uiView: WindowObserverView, coordinator: Coordinator) {
+        coordinator.detach()
+    }
+
+    final class WindowObserverView: UIView {
+        var onWindowChange: ((UIWindow?) -> Void)?
+        override func didMoveToWindow() {
+            super.didMoveToWindow()
+            onWindowChange?(window)
+        }
+    }
+
+    @MainActor
+    final class Coordinator: NSObject, UIGestureRecognizerDelegate {
+        var action: (Double) -> Void
+        weak var hostView: UIView?
+        private lazy var recognizer: UIPanGestureRecognizer = {
+            let g = UIPanGestureRecognizer(target: self, action: #selector(handlePan(_:)))
+            g.allowedScrollTypesMask = .all
+            g.allowedTouchTypes = []
+            g.cancelsTouchesInView = false
+            g.delegate = self
+            return g
+        }()
+        private weak var attachedWindow: UIWindow?
+
+        init(action: @escaping (Double) -> Void) { self.action = action }
+
+        func setEnabled(_ enabled: Bool) {
+            recognizer.isEnabled = enabled
+        }
+
+        func attach(to window: UIWindow?) {
+            guard attachedWindow !== window else { return }
+            detach()
+            guard let window else { return }
+            window.addGestureRecognizer(recognizer)
+            attachedWindow = window
+        }
+
+        func detach() {
+            if let attachedWindow {
+                attachedWindow.removeGestureRecognizer(recognizer)
+                self.attachedWindow = nil
+            }
+        }
+
+        func gestureRecognizerShouldBegin(_ gestureRecognizer: UIGestureRecognizer) -> Bool {
+            guard let hostView else { return false }
+            return hostView.bounds.contains(gestureRecognizer.location(in: hostView))
+        }
+
+        @objc private func handlePan(_ g: UIPanGestureRecognizer) {
+            let t = g.translation(in: g.view)
+            g.setTranslation(.zero, in: g.view)
+            action(Double(-t.y + t.x))
+        }
+    }
+}
+
+/// Configures medium and large sheet detents once via `UISheetPresentationController` on iOS 15.
+private struct LegacySheetDetentsConfigurator: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> DetentHostController { DetentHostController() }
+    func updateUIViewController(_ uiViewController: DetentHostController, context: Context) {
+        uiViewController.applyDetentsIfNeeded()
+    }
+
+    final class DetentHostController: UIViewController {
+        private var didConfigure = false
+
+        override func viewWillAppear(_ animated: Bool) {
+            super.viewWillAppear(animated)
+            applyDetentsIfNeeded()
+        }
+
+        func applyDetentsIfNeeded() {
+            guard !didConfigure,
+                  let sheet = parent?.sheetPresentationController ?? sheetPresentationController else { return }
+            didConfigure = true
+            sheet.detents = [.medium(), .large()]
+            sheet.prefersGrabberVisible = true
+        }
     }
 }

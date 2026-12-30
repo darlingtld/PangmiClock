@@ -59,7 +59,7 @@ struct TelemetryPanel: View, Equatable {
 
     var body: some View {
         let sections = [weatherSection(), skySection(), almanacSection()]
-        ScrollView {
+        ScrollView(showsIndicators: false) {
             if layout == .row {
                 VStack(spacing: 10) {
                     HStack(alignment: .top, spacing: 14) { ForEach(sections) { card($0) } }
@@ -75,8 +75,7 @@ struct TelemetryPanel: View, Equatable {
                 .padding(layout == .sheet ? 20 : 0)
             }
         }
-        .scrollIndicators(.hidden)
-        .scrollBounceBehavior(.basedOnSize)
+        .telemetryScrollBounce()
         .environment(\.colorScheme, .dark)
     }
 
@@ -398,6 +397,17 @@ struct TelemetryPanel: View, Equatable {
         case .traditionalChinese: ["新月", "蛾眉月", "上弦月", "盈凸月", "滿月", "虧凸月", "下弦月", "殘月"]
         }
         return names[min(i, 7)]
+    }
+}
+
+private extension View {
+    @ViewBuilder
+    func telemetryScrollBounce() -> some View {
+        if #available(iOS 16.4, *) {
+            scrollBounceBehavior(.basedOnSize)
+        } else {
+            self
+        }
     }
 }
 

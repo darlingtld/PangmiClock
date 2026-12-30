@@ -1,4 +1,5 @@
 import ClockCore
+import Combine
 import DialKit
 import Foundation
 import SwiftUI
@@ -6,18 +7,18 @@ import WidgetKit
 
 /// App state: place, weather, settings, and the Time-Scrubbing offset.
 @MainActor
-@Observable
-final class ClockModel {
+final class ClockModel: ObservableObject {
     let places = PlaceStore()
     let shared = SharedStore.shared()
     let pass: PassStore
     let watchSync = WatchSyncBridge()
     private let weather: WeatherService
+    private var cancellables: Set<AnyCancellable> = []
 
-    private(set) var snapshot: WeatherSnapshot?
+    @Published private(set) var snapshot: WeatherSnapshot?
     /// Recorded weather for the past year, read past the forecast window when scrubbing.
-    private(set) var archive: WeatherSnapshot?
-    var settings = SharedPlaces.settings() {
+    @Published private(set) var archive: WeatherSnapshot?
+    @Published var settings = SharedPlaces.settings() {
         didSet {
             SharedPlaces.setSettings(settings)
             let affectsWidgets = settings.language != oldValue.language
@@ -38,30 +39,30 @@ final class ClockModel {
     }
 
     /// True while Keep Screen On is Always and the iPad is on battery: the clock drops to a 1 Hz tick.
-    var batteryThrottle = false
+    @Published var batteryThrottle = false
 
     /// Preview offset in seconds while scrubbing; 0 = live.
-    private(set) var scrubOffset: TimeInterval = 0
+    @Published private(set) var scrubOffset: TimeInterval = 0
     private var lastScrubTouch = Date.distantPast
     static let scrubRange: ClosedRange<TimeInterval> = -24 * 3600 ... 72 * 3600
 
     /// Deterministic cast seed minted on cold launch, >30s background return, or manual re-roll (spec §2.4).
-    private(set) var castSeed: UInt64 = UInt64.random(in: 1...UInt64.max)
-    private(set) var castAnchorMinute: Int = Int(floor(Date().timeIntervalSince1970 / 60))
+    @Published private(set) var castSeed: UInt64 = UInt64.random(in: 1...UInt64.max)
+    @Published private(set) var castAnchorMinute: Int = Int(floor(Date().timeIntervalSince1970 / 60))
     private(set) var castExcludedFirst: SecondHandActor?
     private var backgroundedAt: Date?
     private var manualRelayState: (from: SecondHandActor, to: SecondHandActor, startedAt: Date)?
     /// Incremented on every accepted live re-roll to drive `.selection` haptic feedback.
-    private(set) var rerollCount = 0
+    @Published private(set) var rerollCount = 0
     private var keeperTapState: (vignette: KeeperVignette, startedAt: Date)?
     /// Incremented on every accepted direct Keeper tap to drive `.impact(.light)` haptic feedback.
-    private(set) var keeperTapCount = 0
+    @Published private(set) var keeperTapCount = 0
     private var minuteTapState: (mover: MinuteHandMover, startedAt: Date)?
     /// Incremented on every accepted live Minute-Hand tip tap to drive `.impact(.light)` haptic feedback.
-    private(set) var minuteTapCount = 0
+    @Published private(set) var minuteTapCount = 0
     private var residentOverride: HourHandResident?
     /// Incremented on manual Hour-Hand Resident swap (long-press Carriage or `k`) to drive `.impact(.medium)`.
-    private(set) var residentSwapCount = 0
+    @Published private(set) var residentSwapCount = 0
 
     init() {
         #if DEBUG
@@ -73,6 +74,9 @@ final class ClockModel {
         weather = WeatherService(store: shared,
                                  provider: OpenMeteoProvider(apiKey: Bundle.main.object(forInfoDictionaryKey: "OpenMeteoAPIKey")
                                      .flatMap { $0 as? String }.flatMap { $0.isEmpty ? nil : $0 }))
+        places.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
+        pass.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
+        watchSync.objectWillChange.sink { [weak self] _ in self?.objectWillChange.send() }.store(in: &cancellables)
         #if DEBUG
         if let lang = args.string(forKey: "debugLanguage").flatMap(DialLanguage.init(rawValue:)) { settings.language = lang }
         if let style = args.string(forKey: "debugHandStyle").flatMap(HandStyleMode.init(rawValue:)) { settings.handStyle = style }

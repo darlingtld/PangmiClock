@@ -24,7 +24,7 @@ PangmiClock is not on the App Store yet, so you build and install it onto your o
 ### Requirements
 
 - A Mac with **Xcode 16 or later** (free from the Mac App Store)
-- An iPhone or iPad running **iOS 18 / iPadOS 18 or later** and a USB cable
+- An iPhone or iPad running **iOS 15 / iPadOS 15 or later** and a USB cable
 - An Apple Account signed into Xcode
 - Optional: [XcodeGen](https://github.com/yonaskolb/XcodeGen) (`brew install xcodegen`) if you edit `app/project.yml` instead of changing signing in Xcode's UI
 

@@ -1,13 +1,14 @@
 import ClockCore
+import Combine
 import MapKit
 import StoreKit
 import SwiftUI
 
 struct SettingsView: View {
-    @Environment(ClockModel.self) private var model
+    @EnvironmentObject private var model: ClockModel
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openURL) private var openURL
-    @State private var search = CitySearch()
+    @StateObject private var search = CitySearch()
 
     private var lang: DialLanguage { model.settings.language }
 
@@ -20,20 +21,31 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        @Bindable var model = model
-        NavigationStack {
-            Form {
-                Section(tr("Observatory Pass", "观星通行证", "觀星通行證")) {
-                    if model.pass.isActive {
-                        Label(tr("Active", "已激活", "已啟用"), systemImage: "checkmark.seal.fill")
-                    } else {
+        if #available(iOS 16.0, *) {
+            NavigationStack { settingsForm }
+        } else {
+            NavigationView { settingsForm }
+                .navigationViewStyle(.stack)
+        }
+    }
+
+    private var settingsForm: some View {
+        Form {
+            Section(tr("Observatory Pass", "观星通行证", "觀星通行證")) {
+                if model.pass.isActive {
+                    Label(tr("Active", "已激活", "已啟用"), systemImage: "checkmark.seal.fill")
+                } else {
+                    if #available(iOS 17.0, *) {
                         SubscriptionStoreView(groupID: PassStore.subscriptionGroupID)
                             .frame(minHeight: 280)
-                        Button(tr("Restore Purchases", "恢复购买", "恢復購買")) {
-                            Task { try? await AppStore.sync(); await model.pass.refresh() }
-                        }
+                    } else {
+                        legacyPassStoreSection
+                    }
+                    Button(tr("Restore Purchases", "恢复购买", "恢復購買")) {
+                        Task { try? await AppStore.sync(); await model.pass.refresh() }
                     }
                 }
+            }
                 Section(tr("Cities", "城市", "城市")) {
                     Button {
                         model.places.selectCurrentLocation()
@@ -176,6 +188,58 @@ struct SettingsView: View {
             }
             .navigationTitle(tr("Settings", "设置", "設定"))
             .toolbar { Button(tr("Done", "完成", "完成")) { dismiss() } }
+    }
+
+    @ViewBuilder
+    private var legacyPassStoreSection: some View {
+        Group {
+            if model.pass.isLoadingProducts && model.pass.products.isEmpty {
+                HStack {
+                    Spacer()
+                    ProgressView()
+                    Spacer()
+                }
+                .padding(.vertical, 8)
+            } else if model.pass.products.isEmpty {
+                HStack {
+                    Text(tr("Unable to load plans right now.", "暂时无法加载方案。", "暫時無法載入方案。"))
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(tr("Try Again", "重试", "重試")) {
+                        Task { await model.pass.loadProducts() }
+                    }
+                }
+            } else {
+                ForEach(model.pass.products, id: \.id) { product in
+                    Button {
+                        Task { await model.pass.purchase(product) }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(product.displayName).foregroundStyle(.primary)
+                                if !product.description.isEmpty {
+                                    Text(product.description).font(.caption).foregroundStyle(.secondary)
+                                }
+                            }
+                            Spacer()
+                            if model.pass.purchasingID == product.id {
+                                ProgressView()
+                            } else {
+                                Text(product.displayPrice)
+                                    .font(.subheadline.weight(.semibold))
+                                    .foregroundStyle(.tint)
+                            }
+                        }
+                    }
+                    .disabled(model.pass.purchasingID != nil)
+                }
+            }
+        }
+        .task {
+            if model.pass.products.isEmpty {
+                await model.pass.loadProducts()
+            }
         }
     }
 
@@ -219,10 +283,9 @@ struct SettingsView: View {
 
 /// City search through MapKit autocomplete (spec §7.4).
 @MainActor
-@Observable
-final class CitySearch: NSObject, MKLocalSearchCompleterDelegate {
-    var query = "" { didSet { completer.queryFragment = query } }
-    private(set) var results: [MKLocalSearchCompletion] = []
+final class CitySearch: NSObject, ObservableObject, MKLocalSearchCompleterDelegate {
+    @Published var query = "" { didSet { completer.queryFragment = query } }
+    @Published private(set) var results: [MKLocalSearchCompletion] = []
     private let completer = MKLocalSearchCompleter()
 
     override init() {

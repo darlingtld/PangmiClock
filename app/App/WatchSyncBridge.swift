@@ -1,5 +1,6 @@
 import ClockCore
 import ClockKit
+import Combine
 import Foundation
 import os
 #if canImport(WatchConnectivity)
@@ -53,11 +54,10 @@ enum WatchFacePreset: String, CaseIterable, Identifiable {
 /// Bridges iPhone's App Group state & trimmed weather snapshots to Apple Watch over WatchConnectivity
 /// and handles curated `.watchface` preset installation via `CLKWatchFaceLibrary` (spec §8a.2, §8a.3).
 @MainActor
-@Observable
-final class WatchSyncBridge: NSObject {
-    private(set) var isPaired = false
-    private(set) var isWatchAppInstalled = false
-    private(set) var watchFaceMessage: String?
+final class WatchSyncBridge: NSObject, ObservableObject {
+    @Published private(set) var isPaired = false
+    @Published private(set) var isWatchAppInstalled = false
+    @Published private(set) var watchFaceMessage: String?
 
     override init() {
         super.init()

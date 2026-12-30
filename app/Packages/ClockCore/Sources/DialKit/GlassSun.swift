@@ -19,7 +19,7 @@ extension DialRenderer {
         let scale = min(thermalScale, 1.8)
         // Golden at low sun, near white at noon.
         let low = 1 - smoothstep(4, 25, altitude)
-        let warm = Color(hex: 0xFFF4D6).mix(with: Color(hex: 0xFFB54A), by: low * 0.7)
+        let warm = Color(hex: 0xFFF4D6).blended(with: Color(hex: 0xFFB54A), by: low * 0.7)
         let live = frame.motion == .live
         let t = live ? frame.ambientPhase : 0
         let sun = skyPoint(hourAngle: frame.sky.sunHourAngle, radius: DialLayout.orbitRadius)
@@ -33,7 +33,7 @@ extension DialRenderer {
         // Adding light to a near-white day plate shows nothing, so by day the glare is painted in
         // saturated gold over the plate; on darker plates it is added as light.
         let pale = theme.darkness < 0.35
-        let gold = Color(hex: 0xFFC93C).mix(with: Color(hex: 0xFF9A2E), by: low * 0.6)
+        let gold = Color(hex: 0xFFC93C).blended(with: Color(hex: 0xFF9A2E), by: low * 0.6)
         let amber = Color(hex: 0xD98A1C)
 
         var c = ctx

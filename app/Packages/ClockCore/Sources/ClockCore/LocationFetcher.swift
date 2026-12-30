@@ -71,7 +71,7 @@ public final class LocationFetcher: NSObject, CLLocationManagerDelegate {
                 self.cancelInFlight()
                 self.continuation = cont
                 self.timeoutTask = Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: .seconds(effectiveTimeout))
+                    try? await Task.sleep(nanoseconds: UInt64(max(0, effectiveTimeout) * 1_000_000_000))
                     self?.cancelInFlight()
                 }
                 self.manager.requestLocation()
@@ -140,7 +140,7 @@ public enum PlaceGeocoder {
                 await Self.performGeocode(latitude: latitude, longitude: longitude, languageRaw: languageRaw)
             }
             group.addTask {
-                try? await Task.sleep(for: .seconds(timeout))
+                try? await Task.sleep(nanoseconds: UInt64(max(0, timeout) * 1_000_000_000))
                 return nil
             }
             let first = await group.next() ?? nil

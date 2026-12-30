@@ -4,7 +4,7 @@ import PackageDescription
 let package = Package(
     name: "ClockCore",
     defaultLocalization: "en",
-    platforms: [.iOS(.v18), .macOS(.v15), .watchOS(.v11)],
+    platforms: [.iOS(.v15), .macOS(.v15), .watchOS(.v11)],
     products: [
         .library(name: "ClockCore", targets: ["ClockCore"]),
         .library(name: "DialKit", targets: ["DialKit"]),

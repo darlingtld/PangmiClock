@@ -1,6 +1,5 @@
 import ClockCore
 import Foundation
-import os
 import SwiftUI
 
 // MARK: Minute-Hand Movers Domain Model & Director (spec §2.4)
@@ -153,7 +152,7 @@ public enum MinuteMoverDirector {
         let handStyle: HandStyle
     }
 
-    private static let moverCache = OSAllocatedUnfairLock<[MoverCacheKey: MinuteHandMover]>(initialState: [:])
+    private static let moverCache = LockedBox<[MoverCacheKey: MinuteHandMover]>([:])
 
     /// Context-eligible movers and their positive weights for `frame` at civil minute `minuteOfHour`.
     public static func eligibleWeights(for frame: DialFrame, minuteOfHour: Int) -> [(MinuteHandMover, Double)] {

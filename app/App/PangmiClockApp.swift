@@ -4,13 +4,13 @@ import UIKit
 
 @main
 struct PangmiClockApp: App {
-    @State private var model = ClockModel()
+    @StateObject private var model = ClockModel()
     @Environment(\.scenePhase) private var scenePhase
 
     var body: some Scene {
         WindowGroup {
             ClockScreen()
-                .environment(model)
+                .environmentObject(model)
                 .onOpenURL { url in
                     // pangmiclock://place/<id> from a widget tap (spec §8).
                     if url.host == "place", let id = url.pathComponents.dropFirst().first,
@@ -18,8 +18,8 @@ struct PangmiClockApp: App {
                         model.places.select(p)
                     }
                 }
-                .onChange(of: scenePhase) {
-                    model.handleScenePhase(scenePhase)
+                .onValueChange(of: scenePhase) { newPhase in
+                    model.handleScenePhase(newPhase)
                     updatePower()
                 }
                 .onReceive(NotificationCenter.default.publisher(for: UIDevice.batteryStateDidChangeNotification)) { _ in
@@ -32,7 +32,7 @@ struct PangmiClockApp: App {
                     UIDevice.current.isBatteryMonitoringEnabled = true
                     updatePower()
                 }
-                .onChange(of: model.settings.keepAwake) { updatePower() }
+                .onValueChange(of: model.settings.keepAwake) { _ in updatePower() }
         }
     }
 

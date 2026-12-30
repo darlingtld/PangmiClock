@@ -443,7 +443,7 @@ struct KeeperCarriage {
         let fontSize: CGFloat = isWatch ? max(7.5, min(10.5, size * 0.56)) : max(7, size * 0.23)
         let rendered = Text(text)
             .font(.system(size: fontSize, weight: isWatch ? .bold : .semibold).monospacedDigit())
-            .foregroundStyle(fg)
+            .dialColor(fg)
         let resolved = c.resolve(rendered)
 
         let pw: CGFloat
