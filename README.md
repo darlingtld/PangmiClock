@@ -19,17 +19,41 @@ An analog clock for iPad and iPhone that wears the weather. The dial, the hands,
 
 ## Install on iPhone or iPad
 
-PangmiClock is not on the App Store yet. You can install the prebuilt `.ipa` from [GitHub Releases](https://github.com/darlingtld/PangmiClock/releases) without a Mac or Xcode, or build from source in Xcode. A **free Apple Account** works for both methods.
+PangmiClock is not on the App Store yet. You can install the prebuilt `.ipa` from [GitHub Releases](https://github.com/darlingtld/PangmiClock/releases) without Xcode, or build from source. A **free Apple Account** is enough either way.
 
-### Option 1: Install the prebuilt `.ipa` (no Mac or Xcode required)
+### Option 1: Install the prebuilt `.ipa` (no Xcode required)
 
-Download `PangmiClock-v1.0.0.ipa` from the latest [GitHub Release](https://github.com/darlingtld/PangmiClock/releases/latest) (supports **iOS 15 / iPadOS 15 or later**; includes Home Screen widgets and live weather unlocked, with the Watch bundle omitted to stay within Apple's 3-App-ID free-account limit), then install it with any standard sideloading tool:
+You need an iPhone or iPad on **iOS 15 / iPadOS 15 or later**. Download `PangmiClock-v1.0.0.ipa` from the latest [GitHub Release](https://github.com/darlingtld/PangmiClock/releases/latest). It includes the Home Screen widgets and live weather, but not the Apple Watch app (use Option 2 for that).
 
-- **[Sideloadly](https://sideloadly.io/)** (Windows or macOS): Connect your iPhone or iPad by USB, drag `PangmiClock-v1.0.0.ipa` into Sideloadly, enter your Apple Account, and click **Start**.
-- **[AltStore](https://altstore.io/)** / **[SideStore](https://sidestore.io/)**: Download the `.ipa` on your iPhone or iPad, tap **+** in My Apps, and choose `PangmiClock-v1.0.0.ipa` (auto-renews in the background on Wi-Fi and remaps the App Group automatically so widgets share cities and weather).
-- **[TrollStore](https://github.com/opa334/TrollStore)** (compatible devices): Share the `.ipa` to TrollStore for permanent installation with no 7-day renewal.
+An `.ipa` cannot be opened directly on the device. Pick one of these tools to sign and install it:
 
-On first launch with a free Apple Account, open **Settings > General > VPN & Device Management** on your device, tap your Apple Account, and tap **Trust** (on iOS 16+, also enable **Settings > Privacy & Security > Developer Mode**).
+| Tool | Computer needed | Renewal with a free Apple Account |
+|---|---|---|
+| [Sideloadly](https://sideloadly.io/) | Windows or Mac, for every install | Every 7 days, from the computer |
+| [AltStore](https://altstore.io/) | Windows or Mac running AltServer | Every 7 days, over Wi-Fi while AltServer is reachable |
+| [SideStore](https://sidestore.io/) | Windows, Mac, or Linux, first setup only | Every 7 days, on the device |
+| [TrollStore](https://github.com/opa334/TrollStore) | Depends on how you install TrollStore | Never |
+
+**Sideloadly**
+
+1. Install Sideloadly on your computer and connect the device by USB. Tap **Trust** on the device if asked.
+2. Drag `PangmiClock-v1.0.0.ipa` into Sideloadly.
+3. Enter your Apple Account and click **Start**.
+
+**AltStore or SideStore**
+
+1. Set up the tool once by following the [AltStore guide](https://faq.altstore.io/) or the [SideStore guide](https://docs.sidestore.io/docs/installation/prerequisites).
+2. Download `PangmiClock-v1.0.0.ipa` on your iPhone or iPad.
+3. Open AltStore or SideStore, go to **My Apps**, tap **+**, and choose the file. AltStore needs AltServer running on the same network. SideStore needs its VPN turned on.
+
+**TrollStore** (only iOS 15.0 to 16.6.1, 16.7 RC, and 17.0): share the `.ipa` to TrollStore and tap **Install**. You can skip the steps below.
+
+**Before the first launch** (Sideloadly, AltStore, SideStore):
+
+- Open **Settings > General > VPN & Device Management**, tap your Apple Account, and tap **Trust**.
+- On iOS 16 or later, turn on **Settings > Privacy & Security > Developer Mode** and restart when asked.
+
+**Renewing and updating**: a free Apple Account signature expires after 7 days, and the app stops opening until you renew it. Renew it, or update to a newer release, by installing over the existing app with the same tool and Apple Account. Don't delete the app first, so your places and settings are kept. A free account also allows only 3 sideloaded apps per device, and AltStore or SideStore counts as one of them.
 
 > **Building the sideload `.ipa` yourself**: run `./app/Scripts/build_sideload_ipa.sh --version v1.0.0` on a Mac with Xcode. Outputs land in `app/build-release/` (gitignored).
 
