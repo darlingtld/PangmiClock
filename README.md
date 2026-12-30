@@ -1,6 +1,8 @@
 # PangmiClock · 胖咪时钟
 
-An analog clock for iPad and iPhone that wears the weather. The dial, the hands, the outer rim, and a small automaton called the Temperature Keeper show the time, the sky, the season, and how it feels outside without adding boxed gauges.
+An analog clock for iPad, iPhone, Apple Watch, and the browser that wears the weather. The dial, the hands, the outer rim, and a small automaton called the Temperature Keeper show the time, the sky, the season, and how it feels outside without adding boxed gauges.
+
+**[Live Web Dial · 在线预览](https://darlingtld.github.io/PangmiClock/)** — try it directly in any desktop or mobile browser (installable offline PWA, live Open-Meteo weather, Rehaut time-scrubbing, no install or account required).
 
 ## What is on the dial
 
@@ -161,6 +163,7 @@ Weather comes from [Open-Meteo](https://open-meteo.com): the forecast API for cu
 | `app/App` | SwiftUI app: clock screen, settings, places, telemetry, Observatory Pass |
 | `app/Widget` | WidgetKit extension for Home Screen and StandBy |
 | `app/Packages/ClockCore` | Swift package. `ClockCore`: weather, astronomy, lunar calendar, settings. `DialKit`: the dial, hands, Keeper Carriage, artistic rim, and companions renderer. `CAstronomy`: Astronomy Engine |
+| `web/` | Standalone browser **Web Dial** PWA (`TypeScript`, `astronomy-engine`, Canvas 2D, Preact), auto-deployed to GitHub Pages and Cloudflare Workers |
 | `spec/SPEC.md` | Build-ready product and technical specification |
 | `GLOSSARY.md` | Domain vocabulary |
 | `research/` | Background research: weather providers, WidgetKit and StandBy limits, astronomy and lunar algorithms |
