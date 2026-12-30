@@ -20,6 +20,10 @@ _Avoid_: Native dial, stock clock, Apple dial
 A PangmiClock glanceable slot embedded on a System Watch Face or in the watchOS Smart Stack (circular, corner, rectangular, or inline) that surfaces live temperature, sky, Keeper, or calendar cues and launches directly into the Watch Dial on tap.
 _Avoid_: Watch widget, mini face, slot badge
 
+**Web Dial**:
+The browser-hosted, installable PWA presentation of PangmiClock's Dial, adapted for responsive desktop, tablet, and mobile viewports, pointer and keyboard Time-Scrubbing, Screen Wake Lock, and zero-install live sharing without native Apple widgets or StandBy.
+_Avoid_: Web widget, browser demo, mini clock page, web wrapper
+
 **Main Hands**:
 The primary hour, minute, and sweep-second pointers that indicate civil local time while subtly carrying live temperature and sky-condition cues.
 _Avoid_: Clock needles, extra gauge hands

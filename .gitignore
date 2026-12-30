@@ -11,3 +11,6 @@ DerivedData/
 **/*.xcworkspace/xcuserdata/
 app/LocalSigning.xcconfig
 launch-output/
+# Web Dial build artifacts
+web/node_modules/
+web/dist/

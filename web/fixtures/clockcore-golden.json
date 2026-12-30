@@ -1,0 +1,1356 @@
+{
+  "ephemerisCases" : [
+    {
+      "civilDawnISO" : "2026-12-30T22:25:45.745Z",
+      "civilDuskISO" : "2026-12-30T09:27:30.682Z",
+      "id" : "shanghai-winter-noon",
+      "isoDate" : "2026-12-30T04:00:00Z",
+      "latitude" : 31.23,
+      "longitude" : 121.47,
+      "moonAltitude" : -11.174354703601324,
+      "moonBrightLimbZenithAngle" : 55.19103861265564,
+      "moonHourAngle" : 6.760701506705676,
+      "moonIllumination" : 0.5672487514421588,
+      "moonPhaseAngle" : 262.4050272472484,
+      "moonriseISO" : "2026-12-30T15:55:06.095Z",
+      "moonsetISO" : "2026-12-30T03:07:47.000Z",
+      "sunAltitude" : 35.61673118015873,
+      "sunHourAngle" : 0.05921921465395741,
+      "sunLongitude" : 278.45188774571915,
+      "sunRising" : false,
+      "sunriseISO" : "2026-12-30T22:52:26.177Z",
+      "sunsetISO" : "2026-12-30T09:00:49.222Z"
+    },
+    {
+      "civilDawnISO" : "2026-06-21T20:22:41.382Z",
+      "civilDuskISO" : "2026-06-21T11:29:15.374Z",
+      "id" : "shanghai-summer-sunset",
+      "isoDate" : "2026-06-21T11:00:00Z",
+      "latitude" : 31.23,
+      "longitude" : 121.47,
+      "moonAltitude" : 52.25026992904986,
+      "moonBrightLimbZenithAngle" : -98.1219756538568,
+      "moonHourAngle" : 1.473478545628911,
+      "moonIllumination" : 0.4539685567344277,
+      "moonPhaseAngle" : 84.56968343397791,
+      "moonriseISO" : "2026-06-21T03:14:11.892Z",
+      "moonsetISO" : "2026-06-21T15:38:12.751Z",
+      "sunAltitude" : -0.01381693585781818,
+      "sunHourAngle" : 7.068036947214134,
+      "sunLongitude" : 90.10273116868777,
+      "sunRising" : false,
+      "sunriseISO" : "2026-06-21T20:50:40.785Z",
+      "sunsetISO" : "2026-06-21T11:01:15.931Z"
+    },
+    {
+      "civilDawnISO" : "2026-03-20T21:49:58.346Z",
+      "civilDuskISO" : "2026-03-20T10:52:54.430Z",
+      "id" : "beijing-spring-dawn",
+      "isoDate" : "2026-03-20T22:15:00Z",
+      "latitude" : 39.9,
+      "longitude" : 116.41,
+      "moonAltitude" : -8.843838644842705,
+      "moonBrightLimbZenithAngle" : -72.39590280417242,
+      "moonHourAngle" : -7.58932261274699,
+      "moonIllumination" : 0.0468791733481807,
+      "moonPhaseAngle" : 24.679504188381863,
+      "moonriseISO" : "2026-03-20T23:04:04.161Z",
+      "moonsetISO" : "2026-03-20T12:01:34.434Z",
+      "sunAltitude" : -0.5575722961269776,
+      "sunHourAngle" : -6.111315228557082,
+      "sunLongitude" : 0.310172501518846,
+      "sunRising" : true,
+      "sunriseISO" : "2026-03-20T22:16:55.168Z",
+      "sunsetISO" : "2026-03-20T10:25:54.916Z"
+    },
+    {
+      "civilDawnISO" : "2026-09-23T20:05:01.699Z",
+      "civilDuskISO" : "2026-09-23T09:02:57.388Z",
+      "id" : "tokyo-autumn-night",
+      "isoDate" : "2026-09-23T14:30:00Z",
+      "latitude" : 35.68,
+      "longitude" : 139.65,
+      "moonAltitude" : 29.832176957704313,
+      "moonBrightLimbZenithAngle" : -142.32558269060365,
+      "moonHourAngle" : 2.286753196619866,
+      "moonIllumination" : 0.8977662648853261,
+      "moonPhaseAngle" : 142.61857819725068,
+      "moonriseISO" : "2026-09-23T06:48:31.593Z",
+      "moonsetISO" : "2026-09-23T17:39:33.916Z",
+      "sunAltitude" : -54.28669160838862,
+      "sunHourAngle" : 11.937760724936886,
+      "sunLongitude" : 180.58721960673998,
+      "sunRising" : false,
+      "sunriseISO" : "2026-09-23T20:30:30.650Z",
+      "sunsetISO" : "2026-09-23T08:37:30.575Z"
+    },
+    {
+      "civilDawnISO" : "2026-12-21T07:23:25.748Z",
+      "civilDuskISO" : "2026-12-21T16:33:43.924Z",
+      "id" : "london-winter-twilight",
+      "isoDate" : "2026-12-21T16:15:00Z",
+      "latitude" : 51.51,
+      "longitude" : -0.13,
+      "moonAltitude" : 24.771670828679163,
+      "moonBrightLimbZenithAngle" : -54.95531399191725,
+      "moonHourAngle" : -5.290001049218912,
+      "moonIllumination" : 0.9150032700953301,
+      "moonPhaseAngle" : 146.35920519505217,
+      "moonriseISO" : "2026-12-21T13:08:53.773Z",
+      "moonsetISO" : "2026-12-21T05:07:07.123Z",
+      "sunAltitude" : -2.913805773578943,
+      "sunHourAngle" : 4.272232082323789,
+      "sunLongitude" : 269.8053274092338,
+      "sunRising" : false,
+      "sunriseISO" : "2026-12-21T08:03:44.318Z",
+      "sunsetISO" : "2026-12-21T15:53:25.366Z"
+    },
+    {
+      "civilDawnISO" : "2026-03-20T10:32:02.714Z",
+      "civilDuskISO" : "2026-03-20T23:35:31.952Z",
+      "id" : "newyork-vernal-noon",
+      "isoDate" : "2026-03-20T17:00:00Z",
+      "latitude" : 40.71,
+      "longitude" : -74.01,
+      "moonAltitude" : 55.822607032252215,
+      "moonBrightLimbZenithAngle" : -92.33106337000982,
+      "moonHourAngle" : -1.32452283807784,
+      "moonIllumination" : 0.03668235937127878,
+      "moonPhaseAngle" : 21.752944049934104,
+      "moonriseISO" : "2026-03-20T11:31:56.256Z",
+      "moonsetISO" : "2026-03-20T00:09:20.482Z",
+      "sunAltitude" : 49.33249588729795,
+      "sunHourAngle" : -0.056934087052731286,
+      "sunLongitude" : 0.09276747525806028,
+      "sunRising" : true,
+      "sunriseISO" : "2026-03-20T10:59:18.844Z",
+      "sunsetISO" : "2026-03-20T23:08:12.289Z"
+    },
+    {
+      "civilDawnISO" : "2026-01-15T18:32:09.451Z",
+      "civilDuskISO" : "2026-01-15T09:37:15.355Z",
+      "id" : "sydney-southern-summer",
+      "isoDate" : "2026-01-15T02:00:00Z",
+      "latitude" : -33.87,
+      "longitude" : 151.21,
+      "moonAltitude" : 50.67243391309593,
+      "moonBrightLimbZenithAngle" : -18.868033838568792,
+      "moonHourAngle" : 3.0271176710639836,
+      "moonIllumination" : 0.12954996968573418,
+      "moonPhaseAngle" : 318.16851183627557,
+      "moonriseISO" : "2026-01-15T16:06:30.588Z",
+      "moonsetISO" : "2026-01-15T06:32:08.287Z",
+      "sunAltitude" : 77.24123046412974,
+      "sunHourAngle" : -0.07343608670284496,
+      "sunLongitude" : 294.91790414286123,
+      "sunRising" : true,
+      "sunriseISO" : "2026-01-15T19:00:24.951Z",
+      "sunsetISO" : "2026-01-15T09:08:59.938Z"
+    },
+    {
+      "civilDawnISO" : "2026-06-21T20:32:26.778Z",
+      "civilDuskISO" : "2026-06-21T07:21:32.252Z",
+      "id" : "sydney-southern-winter-night",
+      "isoDate" : "2026-06-21T12:00:00Z",
+      "latitude" : -33.87,
+      "longitude" : 151.21,
+      "moonAltitude" : 18.781426147328958,
+      "moonBrightLimbZenithAngle" : -192.79017502792433,
+      "moonHourAngle" : 4.454923452381248,
+      "moonIllumination" : 0.4583142480103089,
+      "moonPhaseAngle" : 85.06955564088129,
+      "moonriseISO" : "2026-06-21T01:24:58.544Z",
+      "moonsetISO" : "2026-06-21T13:38:53.021Z",
+      "sunAltitude" : -62.222333043648035,
+      "sunHourAngle" : 10.050479142659583,
+      "sunLongitude" : 90.14249877875507,
+      "sunRising" : false,
+      "sunriseISO" : "2026-06-21T21:00:12.028Z",
+      "sunsetISO" : "2026-06-21T06:53:46.977Z"
+    },
+    {
+      "civilDawnISO" : "2026-03-20T22:48:00.904Z",
+      "civilDuskISO" : "2026-03-20T11:36:09.252Z",
+      "id" : "singapore-equatorial",
+      "isoDate" : "2026-03-20T05:00:00Z",
+      "latitude" : 1.35,
+      "longitude" : 103.82,
+      "moonAltitude" : 72.4126704300226,
+      "moonBrightLimbZenithAngle" : -9.935324423256171,
+      "moonHourAngle" : -1.0692312934787829,
+      "moonIllumination" : 0.018032320601452545,
+      "moonPhaseAngle" : 15.095052107304468,
+      "moonsetISO" : "2026-03-20T12:17:59.160Z",
+      "sunAltitude" : 86.5877597053007,
+      "sunHourAngle" : -0.20406032350086534,
+      "sunLongitude" : 359.59573704729104,
+      "sunRising" : true,
+      "sunriseISO" : "2026-03-20T23:08:40.769Z",
+      "sunsetISO" : "2026-03-20T11:15:29.339Z"
+    },
+    {
+      "id" : "reykjavik-high-lat-june",
+      "isoDate" : "2026-06-21T23:30:00Z",
+      "latitude" : 64.15,
+      "longitude" : -21.94,
+      "moonAltitude" : 8.958470160410315,
+      "moonBrightLimbZenithAngle" : -89.22955808303834,
+      "moonHourAngle" : 4.055124042866861,
+      "moonIllumination" : 0.5080120329431231,
+      "moonPhaseAngle" : 90.77238597227132,
+      "moonriseISO" : "2026-06-21T13:13:35.747Z",
+      "moonsetISO" : "2026-06-21T01:11:17.266Z",
+      "sunAltitude" : 1.0402294799967393,
+      "sunHourAngle" : 10.005370459339446,
+      "sunLongitude" : 90.59980057014121,
+      "sunRising" : false,
+      "sunriseISO" : "2026-06-21T02:55:13.372Z",
+      "sunsetISO" : "2026-06-21T00:03:43.819Z"
+    },
+    {
+      "id" : "tromso-midnight-sun",
+      "isoDate" : "2026-06-21T00:00:00Z",
+      "latitude" : 69.65,
+      "longitude" : 18.96,
+      "moonAltitude" : -7.127440893112876,
+      "moonBrightLimbZenithAngle" : -84.35454134412488,
+      "moonHourAngle" : 7.961786971662459,
+      "moonIllumination" : 0.40607030520037396,
+      "moonPhaseAngle" : 79.02662468242625,
+      "moonriseISO" : "2026-06-21T10:17:48.174Z",
+      "moonsetISO" : "2026-06-21T22:13:37.833Z",
+      "sunAltitude" : 4.223332887808795,
+      "sunHourAngle" : -10.764455670403485,
+      "sunLongitude" : 89.6652634395152,
+      "sunRising" : true
+    },
+    {
+      "civilDawnISO" : "2026-12-21T08:31:15.344Z",
+      "civilDuskISO" : "2026-12-21T12:53:07.554Z",
+      "id" : "tromso-polar-night",
+      "isoDate" : "2026-12-21T11:00:00Z",
+      "latitude" : 69.65,
+      "longitude" : 18.96,
+      "moonAltitude" : 7.569957445749679,
+      "moonBrightLimbZenithAngle" : -85.2775733207837,
+      "moonHourAngle" : -9.027914212100075,
+      "moonIllumination" : 0.9000548919386787,
+      "moonPhaseAngle" : 143.36032433945485,
+      "sunAltitude" : -2.5135728566450695,
+      "sunHourAngle" : 0.2966085020621456,
+      "sunLongitude" : 269.58264329980136,
+      "sunRising" : false
+    }
+  ],
+  "keeperCases" : [
+    {
+      "band" : "neutral",
+      "id" : "offline",
+      "outfit" : "offline",
+      "prop" : "none"
+    },
+    {
+      "band" : "frost",
+      "category" : "snow",
+      "feelsLike" : -15,
+      "id" : "extreme-cold-snow",
+      "outfit" : "snowman",
+      "prop" : "snowDusting",
+      "warmth" : 0,
+      "wmoCode" : 75
+    },
+    {
+      "band" : "frost",
+      "category" : "snow",
+      "feelsLike" : -5,
+      "id" : "snowman-boundary",
+      "outfit" : "snowman",
+      "prop" : "snowDusting",
+      "warmth" : 0.18867924528301888,
+      "wmoCode" : 71
+    },
+    {
+      "band" : "frost",
+      "category" : "overcast",
+      "feelsLike" : -4.9,
+      "id" : "parka-just-above",
+      "outfit" : "parka",
+      "prop" : "none",
+      "warmth" : 0.19056603773584904,
+      "wmoCode" : 3
+    },
+    {
+      "band" : "frost",
+      "category" : "partlyCloudy",
+      "feelsLike" : -0.1,
+      "id" : "frost-band-below-zero",
+      "outfit" : "parka",
+      "prop" : "none",
+      "warmth" : 0.2811320754716981,
+      "wmoCode" : 2
+    },
+    {
+      "band" : "cool",
+      "category" : "clear",
+      "feelsLike" : 0,
+      "id" : "cool-band-at-zero",
+      "outfit" : "parka",
+      "prop" : "none",
+      "warmth" : 0.2830188679245283,
+      "wmoCode" : 0
+    },
+    {
+      "band" : "cool",
+      "category" : "mist",
+      "feelsLike" : 4.9,
+      "id" : "parka-upper-edge",
+      "outfit" : "parka",
+      "prop" : "none",
+      "warmth" : 0.3754716981132075,
+      "wmoCode" : 45
+    },
+    {
+      "band" : "cool",
+      "category" : "rain",
+      "feelsLike" : 5,
+      "id" : "bundled-at-5",
+      "outfit" : "bundled",
+      "prop" : "umbrella",
+      "warmth" : 0.37735849056603776,
+      "wmoCode" : 61
+    },
+    {
+      "band" : "cool",
+      "category" : "storm",
+      "feelsLike" : 13,
+      "id" : "content-at-13",
+      "outfit" : "content",
+      "prop" : "umbrellaInsideOut",
+      "warmth" : 0.5283018867924528,
+      "wmoCode" : 95
+    },
+    {
+      "band" : "mild",
+      "category" : "clear",
+      "feelsLike" : 15,
+      "id" : "mild-band-at-15",
+      "outfit" : "content",
+      "prop" : "none",
+      "warmth" : 0.5660377358490566,
+      "wmoCode" : 0
+    },
+    {
+      "band" : "mild",
+      "category" : "clear",
+      "feelsLike" : 22,
+      "id" : "summer-at-22",
+      "outfit" : "summer",
+      "prop" : "none",
+      "warmth" : 0.6981132075471698,
+      "wmoCode" : 0
+    },
+    {
+      "band" : "warm",
+      "category" : "clear",
+      "feelsLike" : 26,
+      "id" : "sunglasses-clear-26",
+      "outfit" : "summer",
+      "prop" : "sunglasses",
+      "warmth" : 0.7735849056603774,
+      "wmoCode" : 0
+    },
+    {
+      "band" : "warm",
+      "category" : "clear",
+      "feelsLike" : 30,
+      "id" : "melting-at-30",
+      "outfit" : "melting",
+      "prop" : "sunglasses",
+      "warmth" : 0.8490566037735849,
+      "wmoCode" : 1
+    },
+    {
+      "band" : "hot",
+      "category" : "clear",
+      "feelsLike" : 32,
+      "id" : "hot-band-at-32",
+      "outfit" : "melting",
+      "prop" : "sunglasses",
+      "warmth" : 0.8867924528301887,
+      "wmoCode" : 0
+    }
+  ],
+  "lunisolarCases" : [
+    {
+      "id" : "2025-leap6-day1",
+      "isLeapMonth" : true,
+      "isoDate" : "2025-07-25T04:00:00Z",
+      "lunarDay" : 1,
+      "lunarMonth" : 6,
+      "lunarYear" : 2025,
+      "pillarsLichun" : [
+        "乙巳",
+        "癸未",
+        "乙未",
+        "壬午"
+      ],
+      "pillarsLunarNewYear" : [
+        "乙巳",
+        "癸未",
+        "乙未",
+        "壬午"
+      ],
+      "printingEN" : {
+        "gregorian" : "FRI · JUL 25",
+        "leapPrefix" : "Leap ",
+        "lunar" : "6th Mo · 1"
+      },
+      "printingHans" : {
+        "gregorian" : "周五 · 7月25日",
+        "leapPrefix" : "闰",
+        "lunar" : "六月初一"
+      },
+      "printingHant" : {
+        "gregorian" : "週五 · 7月25日",
+        "leapPrefix" : "閏",
+        "lunar" : "六月初一"
+      },
+      "solarTermEntryDay" : false,
+      "solarTermIndex" : 11,
+      "solarTermInstantISO" : "2025-07-22T13:29:20.779Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2025-leap6-mid",
+      "isLeapMonth" : true,
+      "isoDate" : "2025-08-10T04:00:00Z",
+      "lunarDay" : 17,
+      "lunarMonth" : 6,
+      "lunarYear" : 2025,
+      "pillarsLichun" : [
+        "乙巳",
+        "甲申",
+        "辛亥",
+        "甲午"
+      ],
+      "pillarsLunarNewYear" : [
+        "乙巳",
+        "甲申",
+        "辛亥",
+        "甲午"
+      ],
+      "printingEN" : {
+        "gregorian" : "SUN · AUG 10",
+        "leapPrefix" : "Leap ",
+        "lunar" : "6th Mo · 17"
+      },
+      "printingHans" : {
+        "gregorian" : "周日 · 8月10日",
+        "leapPrefix" : "闰",
+        "lunar" : "六月十七"
+      },
+      "printingHant" : {
+        "gregorian" : "週日 · 8月10日",
+        "leapPrefix" : "閏",
+        "lunar" : "六月十七"
+      },
+      "solarTermEntryDay" : false,
+      "solarTermIndex" : 12,
+      "solarTermInstantISO" : "2025-08-07T05:51:16.773Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-xiaohan",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-01-05T08:00:00Z",
+      "lunarDay" : 17,
+      "lunarMonth" : 11,
+      "lunarYear" : 2025,
+      "pillarsLichun" : [
+        "乙巳",
+        "戊子",
+        "己卯",
+        "壬申"
+      ],
+      "pillarsLunarNewYear" : [
+        "乙巳",
+        "戊子",
+        "己卯",
+        "壬申"
+      ],
+      "printingEN" : {
+        "gregorian" : "MON · JAN 5",
+        "leapPrefix" : "",
+        "lunar" : "11th Mo · 17",
+        "solarTerm" : "Minor Cold"
+      },
+      "printingHans" : {
+        "gregorian" : "周一 · 1月5日",
+        "leapPrefix" : "",
+        "lunar" : "冬月十七",
+        "solarTerm" : "小寒"
+      },
+      "printingHant" : {
+        "gregorian" : "週一 · 1月5日",
+        "leapPrefix" : "",
+        "lunar" : "冬月十七",
+        "solarTerm" : "小寒"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 22,
+      "solarTermInstantISO" : "2026-01-05T08:23:03.114Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-dahan",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-01-20T08:00:00Z",
+      "lunarDay" : 2,
+      "lunarMonth" : 12,
+      "lunarYear" : 2025,
+      "pillarsLichun" : [
+        "乙巳",
+        "己丑",
+        "甲午",
+        "壬申"
+      ],
+      "pillarsLunarNewYear" : [
+        "乙巳",
+        "己丑",
+        "甲午",
+        "壬申"
+      ],
+      "printingEN" : {
+        "gregorian" : "TUE · JAN 20",
+        "leapPrefix" : "",
+        "lunar" : "12th Mo · 2",
+        "solarTerm" : "Major Cold"
+      },
+      "printingHans" : {
+        "gregorian" : "周二 · 1月20日",
+        "leapPrefix" : "",
+        "lunar" : "腊月初二",
+        "solarTerm" : "大寒"
+      },
+      "printingHant" : {
+        "gregorian" : "週二 · 1月20日",
+        "leapPrefix" : "",
+        "lunar" : "臘月初二",
+        "solarTerm" : "大寒"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 23,
+      "solarTermInstantISO" : "2026-01-20T01:44:42.360Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-lichun",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-02-04T08:00:00Z",
+      "lunarDay" : 17,
+      "lunarMonth" : 12,
+      "lunarYear" : 2025,
+      "pillarsLichun" : [
+        "丙午",
+        "庚寅",
+        "己酉",
+        "壬申"
+      ],
+      "pillarsLunarNewYear" : [
+        "乙巳",
+        "庚寅",
+        "己酉",
+        "壬申"
+      ],
+      "printingEN" : {
+        "gregorian" : "WED · FEB 4",
+        "leapPrefix" : "",
+        "lunar" : "12th Mo · 17",
+        "solarTerm" : "Start of Spring"
+      },
+      "printingHans" : {
+        "gregorian" : "周三 · 2月4日",
+        "leapPrefix" : "",
+        "lunar" : "腊月十七",
+        "solarTerm" : "立春"
+      },
+      "printingHant" : {
+        "gregorian" : "週三 · 2月4日",
+        "leapPrefix" : "",
+        "lunar" : "臘月十七",
+        "solarTerm" : "立春"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 0,
+      "solarTermInstantISO" : "2026-02-03T20:01:54.541Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-lny-eve",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-02-16T08:00:00Z",
+      "lunarDay" : 29,
+      "lunarMonth" : 12,
+      "lunarYear" : 2025,
+      "pillarsLichun" : [
+        "丙午",
+        "庚寅",
+        "辛酉",
+        "丙申"
+      ],
+      "pillarsLunarNewYear" : [
+        "乙巳",
+        "庚寅",
+        "辛酉",
+        "丙申"
+      ],
+      "printingEN" : {
+        "gregorian" : "MON · FEB 16",
+        "leapPrefix" : "",
+        "lunar" : "12th Mo · 29"
+      },
+      "printingHans" : {
+        "gregorian" : "周一 · 2月16日",
+        "leapPrefix" : "",
+        "lunar" : "腊月廿九"
+      },
+      "printingHant" : {
+        "gregorian" : "週一 · 2月16日",
+        "leapPrefix" : "",
+        "lunar" : "臘月廿九"
+      },
+      "solarTermEntryDay" : false,
+      "solarTermIndex" : 0,
+      "solarTermInstantISO" : "2026-02-03T20:01:54.541Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-lny-day1",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-02-17T08:00:00Z",
+      "lunarDay" : 1,
+      "lunarMonth" : 1,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "庚寅",
+        "壬戌",
+        "戊申"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "庚寅",
+        "壬戌",
+        "戊申"
+      ],
+      "printingEN" : {
+        "gregorian" : "TUE · FEB 17",
+        "leapPrefix" : "",
+        "lunar" : "1st Mo · 1"
+      },
+      "printingHans" : {
+        "gregorian" : "周二 · 2月17日",
+        "leapPrefix" : "",
+        "lunar" : "正月初一"
+      },
+      "printingHant" : {
+        "gregorian" : "週二 · 2月17日",
+        "leapPrefix" : "",
+        "lunar" : "正月初一"
+      },
+      "solarTermEntryDay" : false,
+      "solarTermIndex" : 0,
+      "solarTermInstantISO" : "2026-02-03T20:01:54.541Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-yushui",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-02-18T12:00:00Z",
+      "lunarDay" : 2,
+      "lunarMonth" : 1,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "庚寅",
+        "癸亥",
+        "壬戌"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "庚寅",
+        "癸亥",
+        "壬戌"
+      ],
+      "printingEN" : {
+        "gregorian" : "WED · FEB 18",
+        "leapPrefix" : "",
+        "lunar" : "1st Mo · 2",
+        "solarTerm" : "Rain Water"
+      },
+      "printingHans" : {
+        "gregorian" : "周三 · 2月18日",
+        "leapPrefix" : "",
+        "lunar" : "正月初二",
+        "solarTerm" : "雨水"
+      },
+      "printingHant" : {
+        "gregorian" : "週三 · 2月18日",
+        "leapPrefix" : "",
+        "lunar" : "正月初二",
+        "solarTerm" : "雨水"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 1,
+      "solarTermInstantISO" : "2026-02-18T15:51:32.390Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-jingzhe",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-03-05T12:00:00Z",
+      "lunarDay" : 17,
+      "lunarMonth" : 1,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "庚寅",
+        "戊寅",
+        "壬戌"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "庚寅",
+        "戊寅",
+        "壬戌"
+      ],
+      "printingEN" : {
+        "gregorian" : "THU · MAR 5",
+        "leapPrefix" : "",
+        "lunar" : "1st Mo · 17",
+        "solarTerm" : "Awakening of Insects"
+      },
+      "printingHans" : {
+        "gregorian" : "周四 · 3月5日",
+        "leapPrefix" : "",
+        "lunar" : "正月十七",
+        "solarTerm" : "惊蛰"
+      },
+      "printingHant" : {
+        "gregorian" : "週四 · 3月5日",
+        "leapPrefix" : "",
+        "lunar" : "正月十七",
+        "solarTerm" : "驚蟄"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 2,
+      "solarTermInstantISO" : "2026-03-05T13:58:43.972Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-chunfen",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-03-20T12:00:00Z",
+      "lunarDay" : 2,
+      "lunarMonth" : 2,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "辛卯",
+        "癸巳",
+        "壬戌"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "辛卯",
+        "癸巳",
+        "壬戌"
+      ],
+      "printingEN" : {
+        "gregorian" : "FRI · MAR 20",
+        "leapPrefix" : "",
+        "lunar" : "2nd Mo · 2",
+        "solarTerm" : "Spring Equinox"
+      },
+      "printingHans" : {
+        "gregorian" : "周五 · 3月20日",
+        "leapPrefix" : "",
+        "lunar" : "二月初二",
+        "solarTerm" : "春分"
+      },
+      "printingHant" : {
+        "gregorian" : "週五 · 3月20日",
+        "leapPrefix" : "",
+        "lunar" : "二月初二",
+        "solarTerm" : "春分"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 3,
+      "solarTermInstantISO" : "2026-03-20T14:45:36.044Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-qingming",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-04-05T08:00:00Z",
+      "lunarDay" : 18,
+      "lunarMonth" : 2,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "壬辰",
+        "己酉",
+        "壬申"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "壬辰",
+        "己酉",
+        "壬申"
+      ],
+      "printingEN" : {
+        "gregorian" : "SUN · APR 5",
+        "leapPrefix" : "",
+        "lunar" : "2nd Mo · 18",
+        "solarTerm" : "Pure Brightness"
+      },
+      "printingHans" : {
+        "gregorian" : "周日 · 4月5日",
+        "leapPrefix" : "",
+        "lunar" : "二月十八",
+        "solarTerm" : "清明"
+      },
+      "printingHant" : {
+        "gregorian" : "週日 · 4月5日",
+        "leapPrefix" : "",
+        "lunar" : "二月十八",
+        "solarTerm" : "清明"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 4,
+      "solarTermInstantISO" : "2026-04-04T18:39:59.162Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-guyu",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-04-20T08:00:00Z",
+      "lunarDay" : 4,
+      "lunarMonth" : 3,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "壬辰",
+        "甲子",
+        "壬申"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "壬辰",
+        "甲子",
+        "壬申"
+      ],
+      "printingEN" : {
+        "gregorian" : "MON · APR 20",
+        "leapPrefix" : "",
+        "lunar" : "3rd Mo · 4",
+        "solarTerm" : "Grain Rain"
+      },
+      "printingHans" : {
+        "gregorian" : "周一 · 4月20日",
+        "leapPrefix" : "",
+        "lunar" : "三月初四",
+        "solarTerm" : "谷雨"
+      },
+      "printingHant" : {
+        "gregorian" : "週一 · 4月20日",
+        "leapPrefix" : "",
+        "lunar" : "三月初四",
+        "solarTerm" : "穀雨"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 5,
+      "solarTermInstantISO" : "2026-04-20T01:39:09.898Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-lixia",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-05-05T12:00:00Z",
+      "lunarDay" : 19,
+      "lunarMonth" : 3,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "癸巳",
+        "己卯",
+        "甲戌"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "癸巳",
+        "己卯",
+        "甲戌"
+      ],
+      "printingEN" : {
+        "gregorian" : "TUE · MAY 5",
+        "leapPrefix" : "",
+        "lunar" : "3rd Mo · 19",
+        "solarTerm" : "Start of Summer"
+      },
+      "printingHans" : {
+        "gregorian" : "周二 · 5月5日",
+        "leapPrefix" : "",
+        "lunar" : "三月十九",
+        "solarTerm" : "立夏"
+      },
+      "printingHant" : {
+        "gregorian" : "週二 · 5月5日",
+        "leapPrefix" : "",
+        "lunar" : "三月十九",
+        "solarTerm" : "立夏"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 6,
+      "solarTermInstantISO" : "2026-05-05T11:49:09.476Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-xiazhi",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-06-21T08:00:00Z",
+      "lunarDay" : 7,
+      "lunarMonth" : 5,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "甲午",
+        "丙寅",
+        "丙申"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "甲午",
+        "丙寅",
+        "丙申"
+      ],
+      "printingEN" : {
+        "gregorian" : "SUN · JUN 21",
+        "leapPrefix" : "",
+        "lunar" : "5th Mo · 7",
+        "solarTerm" : "Summer Solstice"
+      },
+      "printingHans" : {
+        "gregorian" : "周日 · 6月21日",
+        "leapPrefix" : "",
+        "lunar" : "五月初七",
+        "solarTerm" : "夏至"
+      },
+      "printingHant" : {
+        "gregorian" : "週日 · 6月21日",
+        "leapPrefix" : "",
+        "lunar" : "五月初七",
+        "solarTerm" : "夏至"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 9,
+      "solarTermInstantISO" : "2026-06-21T08:25:00.317Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-qiufen",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-09-23T08:00:00Z",
+      "lunarDay" : 13,
+      "lunarMonth" : 8,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "丁酉",
+        "庚子",
+        "甲申"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "丁酉",
+        "庚子",
+        "甲申"
+      ],
+      "printingEN" : {
+        "gregorian" : "WED · SEP 23",
+        "leapPrefix" : "",
+        "lunar" : "8th Mo · 13",
+        "solarTerm" : "Autumn Equinox"
+      },
+      "printingHans" : {
+        "gregorian" : "周三 · 9月23日",
+        "leapPrefix" : "",
+        "lunar" : "八月十三",
+        "solarTerm" : "秋分"
+      },
+      "printingHant" : {
+        "gregorian" : "週三 · 9月23日",
+        "leapPrefix" : "",
+        "lunar" : "八月十三",
+        "solarTerm" : "秋分"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 15,
+      "solarTermInstantISO" : "2026-09-23T00:05:38.617Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-dongzhi",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-12-22T08:00:00Z",
+      "lunarDay" : 14,
+      "lunarMonth" : 11,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "庚子",
+        "庚午",
+        "甲申"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "庚子",
+        "庚午",
+        "甲申"
+      ],
+      "printingEN" : {
+        "gregorian" : "TUE · DEC 22",
+        "leapPrefix" : "",
+        "lunar" : "11th Mo · 14",
+        "solarTerm" : "Winter Solstice"
+      },
+      "printingHans" : {
+        "gregorian" : "周二 · 12月22日",
+        "leapPrefix" : "",
+        "lunar" : "冬月十四",
+        "solarTerm" : "冬至"
+      },
+      "printingHant" : {
+        "gregorian" : "週二 · 12月22日",
+        "leapPrefix" : "",
+        "lunar" : "冬月十四",
+        "solarTerm" : "冬至"
+      },
+      "solarTermEntryDay" : true,
+      "solarTermIndex" : 21,
+      "solarTermInstantISO" : "2026-12-21T20:50:22.187Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2026-dec30",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-12-30T04:00:00Z",
+      "lunarDay" : 22,
+      "lunarMonth" : 11,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "庚子",
+        "戊寅",
+        "戊午"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "庚子",
+        "戊寅",
+        "戊午"
+      ],
+      "printingEN" : {
+        "gregorian" : "WED · DEC 30",
+        "leapPrefix" : "",
+        "lunar" : "11th Mo · 22"
+      },
+      "printingHans" : {
+        "gregorian" : "周三 · 12月30日",
+        "leapPrefix" : "",
+        "lunar" : "冬月廿二"
+      },
+      "printingHant" : {
+        "gregorian" : "週三 · 12月30日",
+        "leapPrefix" : "",
+        "lunar" : "冬月廿二"
+      },
+      "solarTermEntryDay" : false,
+      "solarTermIndex" : 21,
+      "solarTermInstantISO" : "2026-12-21T20:50:22.187Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "2028-leap5-day1",
+      "isLeapMonth" : true,
+      "isoDate" : "2028-06-23T04:00:00Z",
+      "lunarDay" : 1,
+      "lunarMonth" : 5,
+      "lunarYear" : 2028,
+      "pillarsLichun" : [
+        "戊申",
+        "戊午",
+        "己卯",
+        "庚午"
+      ],
+      "pillarsLunarNewYear" : [
+        "戊申",
+        "戊午",
+        "己卯",
+        "庚午"
+      ],
+      "printingEN" : {
+        "gregorian" : "FRI · JUN 23",
+        "leapPrefix" : "Leap ",
+        "lunar" : "5th Mo · 1"
+      },
+      "printingHans" : {
+        "gregorian" : "周五 · 6月23日",
+        "leapPrefix" : "闰",
+        "lunar" : "五月初一"
+      },
+      "printingHant" : {
+        "gregorian" : "週五 · 6月23日",
+        "leapPrefix" : "閏",
+        "lunar" : "五月初一"
+      },
+      "solarTermEntryDay" : false,
+      "solarTermIndex" : 9,
+      "solarTermInstantISO" : "2028-06-20T20:01:42.742Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "Asia/Shanghai"
+    },
+    {
+      "id" : "sf-local-vs-beijing-false",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-02-16T20:00:00Z",
+      "lunarDay" : 29,
+      "lunarMonth" : 12,
+      "lunarYear" : 2025,
+      "pillarsLichun" : [
+        "丙午",
+        "庚寅",
+        "辛酉",
+        "甲午"
+      ],
+      "pillarsLunarNewYear" : [
+        "乙巳",
+        "庚寅",
+        "辛酉",
+        "甲午"
+      ],
+      "printingEN" : {
+        "gregorian" : "MON · FEB 16",
+        "leapPrefix" : "",
+        "lunar" : "12th Mo · 29"
+      },
+      "printingHans" : {
+        "gregorian" : "周一 · 2月16日",
+        "leapPrefix" : "",
+        "lunar" : "腊月廿九"
+      },
+      "printingHant" : {
+        "gregorian" : "週一 · 2月16日",
+        "leapPrefix" : "",
+        "lunar" : "臘月廿九"
+      },
+      "solarTermEntryDay" : false,
+      "solarTermIndex" : 0,
+      "solarTermInstantISO" : "2026-02-03T20:01:54.541Z",
+      "strictBeijingTime" : false,
+      "timeZoneID" : "America/Los_Angeles"
+    },
+    {
+      "id" : "sf-local-vs-beijing-true",
+      "isLeapMonth" : false,
+      "isoDate" : "2026-02-16T20:00:00Z",
+      "lunarDay" : 1,
+      "lunarMonth" : 1,
+      "lunarYear" : 2026,
+      "pillarsLichun" : [
+        "丙午",
+        "庚寅",
+        "壬戌",
+        "壬寅"
+      ],
+      "pillarsLunarNewYear" : [
+        "丙午",
+        "庚寅",
+        "壬戌",
+        "壬寅"
+      ],
+      "printingEN" : {
+        "gregorian" : "TUE · FEB 17",
+        "leapPrefix" : "",
+        "lunar" : "1st Mo · 1"
+      },
+      "printingHans" : {
+        "gregorian" : "周二 · 2月17日",
+        "leapPrefix" : "",
+        "lunar" : "正月初一"
+      },
+      "printingHant" : {
+        "gregorian" : "週二 · 2月17日",
+        "leapPrefix" : "",
+        "lunar" : "正月初一"
+      },
+      "solarTermEntryDay" : false,
+      "solarTermIndex" : 0,
+      "solarTermInstantISO" : "2026-02-03T20:01:54.541Z",
+      "strictBeijingTime" : true,
+      "timeZoneID" : "America/Los_Angeles"
+    }
+  ],
+  "schemaVersion" : 1,
+  "themeCases" : [
+    {
+      "altitude" : 45,
+      "alwaysDark" : false,
+      "category" : "clear",
+      "darkness" : 0,
+      "id" : "clear-day",
+      "isDark" : false,
+      "lume" : 0,
+      "plateBottomHex" : "#eae3d5",
+      "plateTopHex" : "#f6f1e8",
+      "rising" : true
+    },
+    {
+      "altitude" : 30,
+      "alwaysDark" : false,
+      "category" : "overcast",
+      "darkness" : 0,
+      "id" : "overcast-day",
+      "isDark" : false,
+      "lume" : 0,
+      "plateBottomHex" : "#e2ded5",
+      "plateTopHex" : "#efece7",
+      "rising" : false
+    },
+    {
+      "altitude" : 20,
+      "alwaysDark" : false,
+      "category" : "storm",
+      "darkness" : 0,
+      "id" : "storm-day",
+      "isDark" : false,
+      "lume" : 0,
+      "plateBottomHex" : "#dddbd5",
+      "plateTopHex" : "#eae9e7",
+      "rising" : false
+    },
+    {
+      "altitude" : 4,
+      "alwaysDark" : false,
+      "category" : "clear",
+      "darkness" : 0,
+      "id" : "sunrise-golden",
+      "isDark" : false,
+      "lume" : 0,
+      "plateBottomHex" : "#e4d7ce",
+      "plateTopHex" : "#f3e4dc",
+      "rising" : true
+    },
+    {
+      "altitude" : 4,
+      "alwaysDark" : false,
+      "category" : "clear",
+      "darkness" : 0,
+      "id" : "sunset-golden",
+      "isDark" : false,
+      "lume" : 0,
+      "plateBottomHex" : "#e0ccb4",
+      "plateTopHex" : "#efdcc4",
+      "rising" : false
+    },
+    {
+      "altitude" : -1.5,
+      "alwaysDark" : false,
+      "category" : "clear",
+      "darkness" : 0,
+      "id" : "civil-twilight-early",
+      "isDark" : false,
+      "lume" : 0,
+      "plateBottomHex" : "#bc9a78",
+      "plateTopHex" : "#cbaa87",
+      "rising" : false
+    },
+    {
+      "altitude" : -3,
+      "alwaysDark" : false,
+      "category" : "clear",
+      "darkness" : 0.5,
+      "id" : "civil-twilight-flip",
+      "isDark" : false,
+      "lume" : 0.11430237643971426,
+      "plateBottomHex" : "#79685b",
+      "plateTopHex" : "#81756d",
+      "rising" : false
+    },
+    {
+      "altitude" : -5.2,
+      "alwaysDark" : false,
+      "category" : "clear",
+      "darkness" : 1,
+      "id" : "civil-twilight-late",
+      "isDark" : true,
+      "lume" : 1,
+      "plateBottomHex" : "#192034",
+      "plateTopHex" : "#26324c",
+      "rising" : true
+    },
+    {
+      "altitude" : -9,
+      "alwaysDark" : false,
+      "category" : "clear",
+      "darkness" : 1,
+      "id" : "nautical-twilight",
+      "isDark" : true,
+      "lume" : 1,
+      "plateBottomHex" : "#0e1424",
+      "plateTopHex" : "#192338",
+      "rising" : false
+    },
+    {
+      "altitude" : -28,
+      "alwaysDark" : false,
+      "category" : "clear",
+      "darkness" : 1,
+      "id" : "deep-night",
+      "isDark" : true,
+      "lume" : 1,
+      "plateBottomHex" : "#060911",
+      "plateTopHex" : "#0b101d",
+      "rising" : false
+    },
+    {
+      "altitude" : 45,
+      "alwaysDark" : true,
+      "category" : "clear",
+      "darkness" : 1,
+      "id" : "always-dark-day",
+      "isDark" : true,
+      "lume" : 1,
+      "plateBottomHex" : "#05070b",
+      "plateTopHex" : "#0b0f18",
+      "rising" : true
+    }
+  ]
+}

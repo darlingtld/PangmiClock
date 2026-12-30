@@ -1,0 +1,405 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#000000">
+<title>PROTOTYPE 067 · PangmiClock Web Dial</title>
+<!--
+  PROTOTYPE (067), throwaway. Never ship.
+  Question: Which browser layout and HUD chrome structure (Variant A Observatory Corners /
+  Variant B Horological Dock / Variant C Desk Showcase Frame) best presents PangmiClock's
+  Web Dial across desktop, mobile, and fullscreen desk-clock mode?
+-->
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #000000;
+    --surface: rgba(16, 20, 29, 0.84);
+    --surface-solid: #10141d;
+    --border: rgba(255, 255, 255, 0.13);
+    --border-gold: rgba(196, 161, 90, 0.45);
+    --fg: #eef2f8;
+    --muted: #939fb2;
+    --gold: #c4a15a;
+    --cobalt: #4a8fe7;
+    --vermilion: #c84b31;
+    --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", "PingFang SC", system-ui, sans-serif;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; background: var(--bg); color: var(--fg);
+    font: 13px/1.45 var(--sans); overflow: hidden; user-select: none;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Optional viewport preview shell (Live Fluid / Desktop / Mobile) */
+  #shell {
+    position: relative; width: 100vw; height: 100dvh;
+    display: flex; align-items: center; justify-content: center;
+    background: #000;
+  }
+  #shell.frame-mobile {
+    background: radial-gradient(circle at 50% 45%, #161b26 0%, #05070b 75%);
+  }
+  #viewport {
+    position: relative; width: 100%; height: 100%;
+    background: #000; overflow: hidden;
+    display: flex; align-items: center; justify-content: center;
+    transition: width .25s ease, height .25s ease, border-radius .25s ease;
+  }
+  #shell.frame-mobile #viewport {
+    width: min(390px, 94vw); height: min(812px, calc(100dvh - 88px));
+    border-radius: 42px; border: 2px solid rgba(255,255,255,0.18);
+    box-shadow: 0 28px 90px rgba(0,0,0,0.85), 0 0 0 6px rgba(255,255,255,0.03);
+  }
+  #shell.frame-desktop #viewport {
+    width: min(1280px, 96vw); height: min(780px, calc(100dvh - 88px));
+    border-radius: 16px; border: 1px solid rgba(255,255,255,0.15);
+    box-shadow: 0 28px 90px rgba(0,0,0,0.85);
+  }
+
+  /* Core stage layout */
+  #app {
+    position: relative; width: 100%; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+  }
+
+  #dialWrap {
+    position: relative; flex: 1 1 auto; height: 100%;
+    display: flex; align-items: center; justify-content: center;
+    min-width: 0; min-height: 0;
+  }
+  canvas#dial {
+    display: block; touch-action: none; cursor: grab;
+  }
+  canvas#dial.dragging { cursor: grabbing; }
+
+  /* HUD base & auto-hide */
+  .hud {
+    transition: opacity .35s ease, transform .35s ease;
+  }
+  #app.hud-idle .hud-autohide {
+    opacity: 0.16;
+  }
+  #app.hud-idle.is-fullscreen .hud-autohide {
+    opacity: 0; pointer-events: none;
+  }
+  #app.drawer-open .hud-autohide,
+  #app:focus-within .hud-autohide {
+    opacity: 1 !important; pointer-events: auto !important;
+  }
+
+  .pill {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: var(--surface); backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border: 1px solid var(--border); border-radius: 999px;
+    color: var(--fg); padding: 6px 12px; font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: border-color .15s, background .15s, transform .12s;
+    font-variant-numeric: tabular-nums;
+  }
+  .pill:hover { border-color: var(--border-gold); background: rgba(24, 30, 44, 0.92); }
+  .pill.active { border-color: var(--gold); color: #f6e0a8; }
+  .iconBtn {
+    width: 34px; height: 34px; padding: 0; justify-content: center;
+    border-radius: 999px; font-size: 14px;
+  }
+  .dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--gold); flex: none;
+  }
+  .dot.live { background: #4bd18c; box-shadow: 0 0 8px rgba(75,209,140,.6); }
+  .dot.preset { background: #e6a84c; }
+
+  /* Scrub pill (active only while scrubbed) */
+  #scrubPill {
+    position: absolute; top: 18px; left: 50%; transform: translateX(-50%);
+    z-index: 12; display: none; align-items: center; gap: 6px;
+    background: rgba(18, 22, 32, 0.92); backdrop-filter: blur(16px);
+    border: 1px solid var(--border-gold); border-radius: 999px;
+    padding: 5px 8px 5px 12px; font-variant-numeric: tabular-nums;
+    box-shadow: 0 10px 30px rgba(0,0,0,0.65);
+  }
+  #scrubPill.visible { display: inline-flex; }
+  #scrubPill .scrubLabel { font-size: 12px; color: #f6e0a8; font-weight: 600; white-space: nowrap; }
+  #scrubPill button {
+    border: 1px solid rgba(255,255,255,0.16); background: rgba(255,255,255,0.06);
+    color: var(--fg); border-radius: 999px; padding: 3px 9px; font-size: 11px; cursor: pointer;
+  }
+  #scrubPill button:hover { border-color: var(--gold); }
+  #scrubPill button.liveBtn {
+    background: var(--gold); color: #0c0f15; border-color: var(--gold); font-weight: 700;
+  }
+
+  /* ================= VARIANT A: Observatory Corners ================= */
+  #hudA-left {
+    position: absolute; top: 16px; left: 16px; z-index: 10; display: flex; gap: 8px; align-items: center;
+  }
+  #hudA-right {
+    position: absolute; top: 16px; right: 16px; z-index: 10; display: flex; gap: 6px; align-items: center;
+  }
+  .telemetryDrawerA {
+    position: absolute; top: 62px; right: 16px; bottom: 72px; width: 300px; z-index: 11;
+    background: rgba(14, 18, 27, 0.92); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border); border-radius: 20px; padding: 14px;
+    overflow-y: auto; display: none; flex-direction: column; gap: 10px;
+    box-shadow: 0 20px 60px rgba(0,0,0,0.75);
+  }
+  .telemetryDrawerA.open { display: flex; }
+
+  /* ================= VARIANT B: Horological Dock ================= */
+  #hudB-top {
+    position: absolute; top: 16px; left: 18px; z-index: 10;
+    display: flex; flex-direction: column; gap: 2px; pointer-events: auto;
+  }
+  #hudB-top .cityTitle {
+    font-size: 15px; font-weight: 600; letter-spacing: 0.02em; color: rgba(238,242,248,0.92);
+    cursor: pointer;
+  }
+  #hudB-top .citySub {
+    font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums;
+  }
+  #dockB {
+    position: absolute; bottom: 68px; left: 50%; transform: translateX(-50%); z-index: 11;
+    display: flex; align-items: center; gap: 6px; padding: 6px 8px; max-width: calc(100% - 24px);
+    background: rgba(15, 19, 28, 0.88); backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+    border: 1px solid var(--border); border-radius: 999px;
+    box-shadow: 0 14px 44px rgba(0,0,0,0.72);
+    overflow-x: auto; scrollbar-width: none;
+  }
+  #dockB::-webkit-scrollbar { display: none; }
+  #dockB .sep { width: 1px; height: 18px; background: rgba(255,255,255,0.12); flex: none; }
+  .splitColumnB {
+    width: 320px; height: 100%; padding: 24px 20px 84px 6px;
+    display: none; flex-direction: column; justify-content: center; gap: 10px;
+    flex: none; z-index: 9; overflow-y: auto;
+  }
+  .splitColumnB.open { display: flex; }
+
+  /* ================= VARIANT C: Desk Showcase Frame ================= */
+  #railC {
+    width: 332px; height: 100%; padding: 20px 18px 80px 10px;
+    display: flex; flex-direction: column; justify-content: center; gap: 10px;
+    flex: none; z-index: 9; overflow-y: auto;
+    border-left: 1px solid rgba(255,255,255,0.08);
+    background: linear-gradient(180deg, rgba(16,20,30,0.55) 0%, rgba(8,10,16,0.78) 100%);
+  }
+  #app.is-fullscreen #railC { display: none; }
+  #hudC-mobileBtn {
+    position: absolute; top: 14px; right: 14px; z-index: 11; display: none; gap: 6px;
+  }
+
+  /* Shared Telemetry cards */
+  .tCard {
+    background: rgba(255, 255, 255, 0.04); border: 1px solid rgba(255, 255, 255, 0.09);
+    border-radius: 14px; padding: 11px 12px; font-variant-numeric: tabular-nums;
+  }
+  .tCard h4 {
+    font-size: 10px; text-transform: uppercase; letter-spacing: 0.09em; color: var(--gold);
+    margin-bottom: 7px; display: flex; justify-content: space-between; align-items: center;
+  }
+  .tGrid {
+    display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 10px;
+  }
+  .tMetric .k { font-size: 10.5px; color: var(--muted); display: block; }
+  .tMetric .v { font-size: 14px; font-weight: 600; color: var(--fg); }
+  .chipRow { display: flex; flex-wrap: wrap; gap: 5px; }
+  .chip {
+    border: 1px solid rgba(255,255,255,0.13); background: rgba(255,255,255,0.04);
+    color: #c5cedc; border-radius: 999px; padding: 4px 9px; font-size: 11px; cursor: pointer;
+  }
+  .chip.on { background: rgba(196,161,90,0.22); border-color: var(--gold); color: #f7e3ae; font-weight: 600; }
+
+  /* Modal / Drawer (Settings, Places, Share, Shortcuts, State) */
+  #modalBackdrop {
+    position: absolute; inset: 0; z-index: 20;
+    background: rgba(0,0,0,0.58); backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center; padding: 16px;
+  }
+  #modalBackdrop.open { display: flex; }
+  #modalCard {
+    width: min(440px, 94%); max-height: min(82%, 620px); overflow-y: auto;
+    background: #10141e; border: 1px solid rgba(255,255,255,0.15); border-radius: 20px;
+    padding: 16px 18px; box-shadow: 0 24px 70px rgba(0,0,0,0.85);
+    font-variant-numeric: tabular-nums;
+  }
+  .mHead {
+    display: flex; justify-content: space-between; align-items: center;
+    padding-bottom: 10px; margin-bottom: 12px; border-bottom: 1px solid rgba(255,255,255,0.09);
+  }
+  .mHead h3 { font-size: 14px; font-weight: 600; }
+  .mClose {
+    border: 0; background: rgba(255,255,255,0.08); color: var(--fg);
+    width: 26px; height: 26px; border-radius: 50%; cursor: pointer; font-size: 14px;
+  }
+  .mSection { margin-bottom: 14px; }
+  .mSection label.secTitle {
+    display: block; font-size: 10.5px; text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); margin-bottom: 6px;
+  }
+  .mInput {
+    width: 100%; background: #090c12; color: var(--fg); border: 1px solid rgba(255,255,255,0.16);
+    border-radius: 10px; padding: 8px 10px; font: 13px var(--sans); outline: none;
+  }
+  .mInput:focus { border-color: var(--gold); }
+  .cityList { display: grid; gap: 6px; margin-top: 8px; max-height: 220px; overflow-y: auto; }
+  .cityRow {
+    display: flex; justify-content: space-between; align-items: center;
+    padding: 8px 10px; border-radius: 10px; background: rgba(255,255,255,0.04);
+    border: 1px solid transparent; cursor: pointer;
+  }
+  .cityRow:hover { border-color: var(--border-gold); }
+  .cityRow.selected { border-color: var(--gold); background: rgba(196,161,90,0.12); }
+  .statePre {
+    font: 11px/1.45 var(--mono); color: #b9c5d8; background: #080b10;
+    border: 1px solid rgba(255,255,255,0.1); border-radius: 10px; padding: 10px;
+    white-space: pre-wrap; word-break: break-word;
+  }
+  .toast {
+    position: absolute; bottom: 72px; left: 50%; transform: translateX(-50%);
+    z-index: 25; background: #f4efe6; color: #111; border-radius: 999px;
+    padding: 6px 14px; font-size: 12px; font-weight: 600; opacity: 0; pointer-events: none;
+    transition: opacity .22s ease; box-shadow: 0 10px 28px rgba(0,0,0,0.6);
+  }
+  .toast.show { opacity: 1; }
+
+  /* Responsive narrow-viewport behavior (both real mobile and Mobile 390px preview) */
+  #shell.frame-mobile .telemetryDrawerA,
+  #shell.frame-mobile .splitColumnB,
+  #shell.frame-mobile #railC {
+    position: absolute; left: 10px; right: 10px; bottom: 62px; top: auto;
+    width: auto; height: auto; max-height: 46%; border-radius: 18px;
+    background: rgba(14, 18, 27, 0.95); border: 1px solid var(--border); padding: 12px;
+  }
+  #shell.frame-mobile #railC { display: none; }
+  #shell.frame-mobile #railC.mobile-open { display: flex; }
+  #shell.frame-mobile #hudC-mobileBtn { display: flex; }
+  #shell.frame-mobile #dockB { bottom: 56px; }
+
+  @media (max-width: 959px) {
+    .telemetryDrawerA, .splitColumnB, #railC {
+      position: absolute; left: 10px; right: 10px; bottom: 62px; top: auto;
+      width: auto; height: auto; max-height: 46%; border-radius: 18px;
+      background: rgba(14, 18, 27, 0.95); border: 1px solid var(--border); padding: 12px;
+    }
+    #railC { display: none; }
+    #railC.mobile-open { display: flex; }
+    #hudC-mobileBtn { display: flex; }
+  }
+
+  /* Floating prototype variant switcher (distinct high-contrast pill per prototype/UI.md) */
+  #protoBar {
+    position: fixed; left: 50%; bottom: 12px; transform: translateX(-50%);
+    z-index: 40; display: flex; align-items: center; gap: 8px;
+    background: #f4efe6; color: #11151d; border-radius: 999px;
+    padding: 5px 10px; box-shadow: 0 10px 34px rgba(0,0,0,0.82);
+    font: 600 12px/1 var(--sans); max-width: calc(100vw - 16px);
+  }
+  #protoBar button {
+    border: 0; background: #141923; color: #f4efe6; border-radius: 999px;
+    height: 26px; padding: 0 9px; font-size: 11.5px; font-weight: 600; cursor: pointer;
+  }
+  #protoBar button.arrow { width: 26px; padding: 0; font-size: 14px; }
+  #protoBar button.ghost {
+    background: rgba(17,21,29,0.1); color: #141923;
+  }
+  #protoBar button.ghost.on {
+    background: #c4a15a; color: #0e1118;
+  }
+  #protoLabel { min-width: 190px; text-align: center; white-space: nowrap; }
+  #protoBar .pSep { width: 1px; height: 16px; background: rgba(17,21,29,0.18); }
+
+  .sr-only {
+    position: absolute; width: 1px; height: 1px; overflow: hidden;
+    clip: rect(0 0 0 0); white-space: nowrap;
+  }
+</style>
+</head>
+<body>
+<div id="shell">
+  <div id="viewport">
+    <main id="app" data-variant="A">
+      <div id="dialWrap">
+        <canvas id="dial" role="img" aria-label="PangmiClock Web Dial"></canvas>
+      </div>
+      <div id="ariaLive" class="sr-only" aria-live="polite"></div>
+
+      <!-- Active scrub pill (shared across variants, shown only while scrubbed) -->
+      <div id="scrubPill" aria-label="Time-Scrubbing controls">
+        <span class="scrubLabel" id="scrubText">+0h</span>
+        <button type="button" id="btnDayBack">-1d</button>
+        <button type="button" id="btnDayFwd">+1d</button>
+        <button type="button" class="liveBtn" id="btnReturnLive">Live</button>
+      </div>
+
+      <!-- Variant A Chrome: Observatory Corners -->
+      <div id="hudA-left" class="hud hud-autohide variant-only" data-for="A">
+        <button type="button" class="pill" id="btnCityA" title="Places (p)">
+          <span class="dot live" id="dotA"></span>
+          <span id="cityLabelA">Shanghai · 18°</span>
+        </button>
+      </div>
+      <div id="hudA-right" class="hud hud-autohide variant-only" data-for="A">
+        <button type="button" class="pill iconBtn" id="btnTelemetryA" title="Telemetry (t)">☰</button>
+        <button type="button" class="pill iconBtn" id="btnWakeA" title="Keep Screen On (w)">☀</button>
+        <button type="button" class="pill iconBtn" id="btnFullA" title="Fullscreen (f)">⛶</button>
+        <button type="button" class="pill iconBtn" id="btnShareA" title="Share link">↗</button>
+        <button type="button" class="pill iconBtn" id="btnSettingsA" title="Settings (s)">⚙</button>
+      </div>
+      <aside id="telemetryA" class="telemetryDrawerA variant-only" data-for="A"></aside>
+
+      <!-- Variant B Chrome: Horological Dock -->
+      <div id="hudB-top" class="hud hud-autohide variant-only" data-for="B">
+        <div class="cityTitle" id="cityTitleB">Shanghai</div>
+        <div class="citySub" id="citySubB">18° · Clear · Live Open-Meteo</div>
+      </div>
+      <aside id="telemetryB" class="splitColumnB variant-only" data-for="B"></aside>
+      <nav id="dockB" class="hud hud-autohide variant-only" data-for="B" aria-label="Horological dock">
+        <button type="button" class="pill" id="btnCityB">Shanghai</button>
+        <span class="sep"></span>
+        <button type="button" class="pill" id="btnStyleB">Observatory</button>
+        <button type="button" class="pill" id="btnFormB">Ambient</button>
+        <span class="sep"></span>
+        <button type="button" class="pill iconBtn" id="btnTelemetryB" title="Telemetry (t)">☰</button>
+        <button type="button" class="pill iconBtn" id="btnWakeB" title="Keep Screen On (w)">☀</button>
+        <button type="button" class="pill iconBtn" id="btnFullB" title="Fullscreen (f)">⛶</button>
+        <button type="button" class="pill iconBtn" id="btnShareB" title="Share link">↗</button>
+        <button type="button" class="pill iconBtn" id="btnSettingsB" title="Settings (s)">⚙</button>
+      </nav>
+
+      <!-- Variant C Chrome: Desk Showcase Frame -->
+      <div id="hudC-mobileBtn" class="hud hud-autohide variant-only" data-for="C">
+        <button type="button" class="pill" id="btnRailMobileC">Observatory Rail</button>
+        <button type="button" class="pill iconBtn" id="btnSettingsMobileC" title="Settings (s)">⚙</button>
+      </div>
+      <aside id="railC" class="variant-only" data-for="C"></aside>
+
+      <!-- Modal backdrop for Settings / Places / Share / Shortcuts / State -->
+      <div id="modalBackdrop" role="dialog" aria-modal="true">
+        <div id="modalCard"></div>
+      </div>
+      <div id="toast" class="toast"></div>
+    </main>
+  </div>
+</div>
+
+<!-- Floating Prototype Switcher (PROTOTYPE ONLY) -->
+<div id="protoBar" aria-label="Prototype variant switcher">
+  <button type="button" class="arrow" id="protoPrev" title="Previous variant">←</button>
+  <span id="protoLabel">A (Observatory Corners)</span>
+  <button type="button" class="arrow" id="protoNext" title="Next variant">→</button>
+  <span class="pSep"></span>
+  <button type="button" class="ghost on" data-frame="fluid">Fluid</button>
+  <button type="button" class="ghost" data-frame="desktop">Desktop</button>
+  <button type="button" class="ghost" data-frame="mobile">Mobile</button>
+  <span class="pSep"></span>
+  <button type="button" class="ghost" id="btnProtoScenes">Scenes</button>
+  <button type="button" class="ghost" id="btnProtoState">State</button>
+</div>
+
+<script src="./dial.js"></script>
+<script src="./app.js"></script>
+</body>
+</html>
