@@ -123,3 +123,7 @@ _Avoid_: Hand theme, skin preset, pointer pack
 **Living Hand**:
 A clock hand built from many small moving pieces arranged around a continuous reading line that terminates at the exact tip (`0.56R` hour, `0.76R` minute), pairing a form-matched Keeper seat, center cap, and second-hand ornament.
 _Avoid_: Animated hand sticker, particle pointer, novelty needle
+
+**Atmospheric Profile**:
+The structured weather intensity and compound-condition layer paired with the seven sky categories, capturing wind tier, precipitation intensity and phase (drizzle, freezing rain, sleet, hail), cloud density, humidity, and air quality (haze, dust, sandstorm), so the Sky Dome, glass layers, Temperature Keeper, Dial Companions, and Living Hands adapt coherently to every real-world weather state.
+_Avoid_: Weather flags, extended weather enum, AQI theme, particle preset

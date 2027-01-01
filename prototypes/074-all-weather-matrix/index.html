@@ -1,0 +1,848 @@
+<!DOCTYPE html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PROTOTYPE 074 · 全天候场景矩阵 All-Weather Matrix</title>
+<!--
+  PROTOTYPE (074), throwaway. Never ship.
+  Question: Do the locked All-Weather Adaptation rules (tickets 070-073) stay legible,
+  uncluttered and contradiction-free across 16+ extreme and compound weather scenarios,
+  every solar time, every surface, every Hand Style, Hand Form and Hour-Hand Resident?
+  The `AW` module below is pure (no DOM) and mirrors the locked thresholds so it can be lifted
+  into ClockCore / web/src/core. The canvas painter is a rough visual approximation of DialKit.
+-->
+<style>
+  :root { color-scheme: dark; --bg:#07090d; --panel:#10141d; --line:rgba(255,255,255,.12);
+    --fg:#eef2f8; --muted:#95a1b4; --gold:#c4a15a; --warn:#e6a84c; --bad:#e0644c; --ok:#4bd18c;
+    --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Segoe UI",system-ui,sans-serif;
+    --mono:ui-monospace,SFMono-Regular,Menlo,monospace; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  body { background:var(--bg); color:var(--fg); font:13px/1.45 var(--sans); }
+  header { padding:14px 20px; border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; font-weight:600; }
+  header p { color:var(--muted); max-width:1100px; margin-top:4px; }
+  main { display:grid; grid-template-columns:260px minmax(0,1fr) 380px; min-height:calc(100vh - 70px); }
+  aside, section { padding:14px 16px; }
+  aside.left { border-right:1px solid var(--line); overflow:auto; max-height:calc(100vh - 70px); }
+  aside.right { border-left:1px solid var(--line); overflow:auto; max-height:calc(100vh - 70px); }
+  h2 { font-size:11px; letter-spacing:.08em; text-transform:uppercase; color:var(--muted); margin:14px 0 6px; }
+  h2:first-child { margin-top:0; }
+  .scn { display:block; width:100%; text-align:left; background:none; border:1px solid transparent;
+    color:var(--fg); padding:5px 8px; border-radius:6px; cursor:pointer; font:inherit; }
+  .scn:hover { border-color:var(--line); }
+  .scn.on { border-color:var(--gold); background:rgba(196,161,90,.10); }
+  .scn small { display:block; color:var(--muted); font-size:11px; }
+  .seg { display:flex; flex-wrap:wrap; gap:4px; }
+  .seg button { background:var(--panel); border:1px solid var(--line); color:var(--fg); padding:4px 8px;
+    border-radius:999px; font:12px var(--sans); cursor:pointer; }
+  .seg button.on { border-color:var(--gold); color:#f6e0a8; }
+  #stage { display:flex; flex-direction:column; align-items:center; gap:10px; }
+  #stage canvas { background:#000; border-radius:12px; }
+  #matrix { display:none; grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); gap:10px; width:100%; }
+  #matrix figure { background:#000; border:1px solid var(--line); border-radius:10px; padding:6px; cursor:pointer; }
+  #matrix figure:hover { border-color:var(--gold); }
+  #matrix figcaption { font-size:11px; color:var(--muted); text-align:center; }
+  #matrix canvas { width:100%; height:auto; display:block; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  td { padding:3px 4px; border-bottom:1px solid var(--line); vertical-align:top; }
+  td:first-child { color:var(--muted); white-space:nowrap; width:42%; }
+  .chips span { display:inline-block; border:1px solid var(--line); border-radius:999px; padding:1px 7px; margin:2px 2px 0 0; font-size:11px; }
+  .chips span.w { border-color:var(--gold); color:#f6e0a8; }
+  .chips span.x { color:#6f7888; text-decoration:line-through; }
+  .note { color:var(--muted); font-size:11px; margin-top:4px; }
+  .warnbox { border:1px solid var(--warn); color:#f3cf8f; border-radius:8px; padding:6px 8px; margin-top:6px; font-size:12px; }
+  .okbox { border:1px solid var(--ok); color:#9ee6bf; border-radius:8px; padding:6px 8px; margin-top:6px; font-size:12px; }
+  .q { border:1px dashed var(--line); border-radius:8px; padding:8px; margin-top:10px; color:var(--muted); font-size:12px; }
+  .q b { color:var(--fg); }
+</style>
+</head>
+<body>
+<header>
+  <h1>PROTOTYPE 074 · 全天候场景矩阵 (All-Weather Scenario Matrix)</h1>
+  <p>用来肉眼验收票 070–073 锁定的全天候规则：同一套“大气态势 (Atmospheric Profile)”驱动天穹、玻璃层、温守小人与表盘伙伴。左侧选场景，中间看表盘（可切换“矩阵”一次看全部场景），右侧看派生状态与各角色池（金色 = 权重提升，删除线 = 被天气屏蔽）。表盘是 DialKit 的粗略近似，只用来判断叠加是否拥挤、是否可读、是否自相矛盾。</p>
+</header>
+<main>
+  <aside class="left">
+    <h2>场景 Scenarios</h2>
+    <div id="scenarios"></div>
+  </aside>
+  <section>
+    <div id="controls">
+      <h2>视图 View</h2>
+      <div class="seg" data-key="view"></div>
+      <h2>太阳时刻 Solar time</h2>
+      <div class="seg" data-key="solar"></div>
+      <h2>表面 Surface</h2>
+      <div class="seg" data-key="surface"></div>
+      <h2>指针风格 Hand Style</h2>
+      <div class="seg" data-key="style"></div>
+      <h2>指针形态 Hand Form</h2>
+      <div class="seg" data-key="form"></div>
+      <h2>时针居民 Hour-Hand Resident</h2>
+      <div class="seg" data-key="resident"></div>
+    </div>
+    <h2>表盘 Dial</h2>
+    <div id="stage"><canvas id="dial"></canvas><div id="matrix"></div></div>
+    <div class="q">
+      <b>请重点肉眼判断三件事：</b><br>
+      1. 浅色白天盘面 (darkness &lt; 0.35) 上，雾霾、沙尘、雪、冻雨冰釉、冰雹是否仍清晰，且不冲淡指针与日期？<br>
+      2. 人物道具（口罩、护头冰雹伞、白气）和伙伴小伞在 App、小组件、手表尺寸下是否可读？<br>
+      3. 云幕 + 降水 + 玻璃层 + 霜/热叠在一起时，是否会吵到遮住读时？
+    </div>
+  </section>
+  <aside class="right">
+    <h2>派生状态 Derived state</h2>
+    <div id="state"></div>
+    <h2>角色池 Eligible pools</h2>
+    <div id="pools"></div>
+    <div id="checks"></div>
+  </aside>
+</main>
+
+<script>
+/* ============================================================================
+   AW: pure All-Weather module (no DOM). Thresholds mirror tickets 070-073.
+   ========================================================================== */
+const AW = (() => {
+  const categoryFromWmo = (code) => {
+    if (code === 0 || code === 1) return "clear";
+    if (code === 2) return "partlyCloudy";
+    if (code === 3) return "overcast";
+    if (code === 45 || code === 48) return "mist";
+    if ([56, 57, 66, 67].includes(code)) return "rain";          // freezing -> rain + freezingRain
+    if ((code >= 51 && code <= 55) || (code >= 61 && code <= 65) || (code >= 80 && code <= 82)) return "rain";
+    if ((code >= 71 && code <= 77) || code === 85 || code === 86) return "snow";
+    if (code >= 90 && code <= 99) return "storm";                  // 95, 96, 97, 99 + decade fallback
+    if (code >= 80 || (code >= 50 && code < 70)) return "rain";
+    if (code >= 70 && code < 80) return "snow";
+    if (code >= 40 && code < 50) return "mist";
+    return "overcast";
+  };
+
+  const intensityFor = (mm) => mm <= 0 ? "none" : mm < 2.5 ? "light" : mm < 7.6 ? "moderate" : "heavy";
+
+  const precipitation = (code, mm) => {
+    if ([56, 57, 66, 67].includes(code)) return { phase: "freezingRain", intensity: intensityFor(Math.max(mm, 0.2)) };
+    if (code === 99) return { phase: "hail", intensity: "heavy" };
+    if (code === 96) return mm >= 2.5 ? { phase: "hail", intensity: "light" } : { phase: "rain", intensity: "heavy" };
+    if (code >= 51 && code <= 55) return { phase: "drizzle", intensity: mm >= 1.3 ? "moderate" : "light" };
+    if (code === 77) return { phase: "sleet", intensity: intensityFor(Math.max(mm, 0.2)) };
+    const cat = categoryFromWmo(code);
+    if (cat === "snow") return { phase: "snow", intensity: code === 75 || code === 86 ? "heavy" : code === 73 ? "moderate" : intensityFor(mm) };
+    if (cat === "rain" || cat === "storm") return { phase: "rain", intensity: code === 65 || code === 82 ? "heavy" : intensityFor(Math.max(mm, 0.2)) };
+    return { phase: "none", intensity: "none" };
+  };
+
+  const windTier = (kmh) => kmh < 12 ? "calm" : kmh < 29 ? "breezy" : kmh < 50 ? "windy" : kmh < 75 ? "gale" : "storm";
+  const TIER_RANK = { calm: 0, breezy: 1, windy: 2, gale: 3, storm: 4 };
+  const cloudDensity = (pct) => pct < 20 ? "clear" : pct < 50 ? "scattered" : pct < 80 ? "broken" : "overcast";
+
+  const dewPoint = (t, rh) => {
+    const a = 17.62, b = 243.12;
+    const g = Math.log(Math.max(rh, 1) / 100) + (a * t) / (b + t);
+    return (b * g) / (a - g);
+  };
+  const mugginess = (dp) => dp <= 12.8 ? "comfortable" : dp < 18.3 ? "sticky" : "oppressive";
+
+  const TIERS = ["none", "light", "moderate", "heavy"];
+  const airQuality = (aq, windKmh, gustKmh, mm) => {
+    if (!aq) return { kind: "unknown" };
+    const { pm25 = 0, pm10 = 0, dust = 0, aod = 0 } = aq;
+    const ratio = pm25 > 0 ? pm10 / pm25 : 0;
+    let dustTier = 0;
+    if (dust >= 1000 || pm10 >= 600) dustTier = 3;
+    else if (dust >= 200 || (pm10 >= 350 && ratio >= 2)) dustTier = 2;
+    else if (dust >= 50 || (pm10 >= 150 && ratio >= 2)) dustTier = 1;
+    let hazeTier = 0;
+    if (pm25 >= 150 || aod >= 1.0) hazeTier = 3;
+    else if (pm25 >= 75 || aod >= 0.6) hazeTier = 2;
+    else if (pm25 >= 35 || aod >= 0.4) hazeTier = 1;
+    const wet = mm >= 2.5 ? 0.5 : 1;                               // 50% wet-deposition visual attenuation
+    if (dustTier > 0) return { kind: "dust", tier: TIERS[dustTier], blowing: windKmh >= 29 || (gustKmh ?? 0) >= 50, hazeUnder: TIERS[hazeTier], visual: wet };
+    if (hazeTier > 0) return { kind: "haze", tier: TIERS[hazeTier], visual: wet };
+    return { kind: "clean" };
+  };
+  const aqRank = (a, kind) => a.kind === kind ? TIERS.indexOf(a.tier) : 0;
+
+  const outfitFor = (f) => f == null ? "offline" : f <= -5 ? "snowman" : f < 5 ? "parka" : f < 13 ? "bundled" : f < 22 ? "content" : f < 30 ? "summer" : "melting";
+
+  /** Resolves the full WeatherFace-equivalent for one scenario input. */
+  function face(input) {
+    if (input.freshness === "unavailable") {
+      return { offline: true, outfit: "offline", prop: "none", wearsMask: false, category: null, desaturation: 1,
+               isDaylight: input.sunAlt > -0.833, isNight: input.sunAlt < -6, sunAlt: input.sunAlt,
+               atmosphere: { precip: { phase: "none", intensity: "none" }, wind: { tier: "calm", kmh: 0, gust: null },
+                             cloud: "clear", fog: "none", mugginess: "comfortable", air: { kind: "unknown" } }, feels: null, temp: null };
+    }
+    const category = categoryFromWmo(input.wmo);
+    const precip = precipitation(input.wmo, input.mm);
+    const air = input.freshness === "recorded" && input.almanacBeforeAQ ? { kind: "unknown" }
+              : airQuality(input.aq, input.wind, input.gust, input.mm);
+    const atmosphere = {
+      precip,
+      wind: { tier: windTier(input.wind), kmh: input.wind, gust: input.gust ?? null },
+      cloud: cloudDensity(input.cloud),
+      fog: input.wmo === 45 ? "mist" : input.wmo === 48 ? "rimeFog" : "none",
+      mugginess: mugginess(dewPoint(input.temp, input.rh)),
+      dewPoint: dewPoint(input.temp, input.rh),
+      air,
+    };
+    const isDaylight = input.sunAlt > -0.833;
+    const feels = input.feels;
+    const outfit = outfitFor(feels);
+    const gusty = input.wind >= 50 || (input.gust ?? 0) >= 50;
+    const heavyAir = aqRank(air, "haze") >= 3 || aqRank(air, "dust") >= 3;
+    let prop = "none";
+    if (precip.phase === "hail") prop = "hailShield";
+    else if (category === "storm" || (category === "rain" && gusty)) prop = "umbrellaInsideOut";
+    else if (category === "rain") prop = "umbrella";
+    else if (category === "snow") prop = "snowDusting";
+    else if (category === "clear" && isDaylight && feels > 25 && !heavyAir) prop = "sunglasses";
+    const wearsMask = aqRank(air, "haze") >= 2 || aqRank(air, "dust") >= 1;
+    const desaturation = { fresh: 0, recorded: 0.15, aging: 0.4 }[input.freshness] ?? 0;
+    return { offline: false, category, atmosphere, isDaylight, isNight: input.sunAlt < -6, sunAlt: input.sunAlt,
+             feels, temp: input.temp, outfit, prop, wearsMask, desaturation };
+  }
+
+  const windyPlus = (f) => TIER_RANK[f.atmosphere.wind.tier] >= 2 || (f.atmosphere.wind.gust ?? 0) >= 50;
+  const galePlus = (f) => TIER_RANK[f.atmosphere.wind.tier] >= 3;
+  const wetAny = (f) => f.category === "rain" || f.category === "storm" || f.category === "snow";
+  const blizzard = (f) => f.category === "snow" && windyPlus(f);
+  const dustSevere = (f) => aqRank(f.atmosphere.air, "dust") >= 3 || (f.atmosphere.air.kind === "dust" && f.atmosphere.air.blowing);
+  const severe = (f) => f.category === "storm" || f.atmosphere.precip.phase === "hail" || galePlus(f) || blizzard(f) || dustSevere(f);
+  const clearSkyView = (f) => (f.category === "clear" || f.category === "partlyCloudy") && f.atmosphere.fog === "none"
+    && aqRank(f.atmosphere.air, "haze") < 2 && aqRank(f.atmosphere.air, "dust") < 1;
+
+  /** Keeper Vignette pool: [name, weight | 0 = blocked, reason]. */
+  function vignettes(f) {
+    if (f.offline) return [["sitSwing", 1], ["stretch", 1], ["peer", 1], ["doze", f.isNight ? 2.5 : 0]];
+    const out = [];
+    const sev = severe(f);
+    const umbrella = f.prop === "umbrella" || f.prop === "umbrellaInsideOut" || f.prop === "hailShield";
+    const leisure = ["sitSwing", "stretch", "dance", "readBook", "sing", "popsicle", "warmCup", "spyglass", "stargaze", "peekBehind", "boredSleep", "doze"];
+    const add = (n, w, ok = true) => out.push([n, sev && leisure.includes(n) ? 0 : ok ? w : 0]);
+    add("sitSwing", 1, !galePlus(f));
+    add("stretch", 1);
+    add("dance", 1, !windyPlus(f));
+    add("peer", 1);
+    add("boredSleep", f.category === "overcast" || f.category === "mist" ? 2 : 1, !f.isNight);
+    add("sing", clearSkyView(f) && f.isDaylight ? 2.5 : 1, !f.wearsMask);
+    add("readBook", 1.6, f.atmosphere.precip.phase === "none" && !windyPlus(f) && f.atmosphere.air.kind !== "dust");
+    add("peekBehind", 2, f.outfit !== "snowman" && !umbrella);
+    add("warmCup", 2.5, (f.outfit === "parka" || f.outfit === "bundled") && !umbrella && !f.wearsMask);
+    add("snowball", 2.5, f.outfit === "snowman" || f.prop === "snowDusting");
+    add("spyglass", 2.5, clearSkyView(f) && !umbrella && f.isDaylight);
+    add("popsicle", 2.5, (f.outfit === "summer" || f.outfit === "melting") && !umbrella && !f.wearsMask);
+    add("rainPlay", 2.8, f.prop === "umbrella" && (f.atmosphere.precip.phase === "rain" || f.atmosphere.precip.phase === "drizzle"));
+    add("doze", 2.5, f.isNight);
+    add("stargaze", 2.5, f.isNight && clearSkyView(f) && !umbrella);
+    out.push(["wipeGlass", (f.category === "mist" || f.category === "overcast") ? 2.5 : 0]);
+    out.push(["braceHat", windyPlus(f) || blizzard(f) || (f.atmosphere.air.kind === "dust" && f.atmosphere.air.blowing) ? 3 : 0]);
+    out.push(["warmHands", f.feels <= 5 && !umbrella ? 2.5 : 0]);
+    return out;
+  }
+
+  /** Second-Hand Actors. */
+  function actors(f) {
+    const cat = f.offline ? null : f.category;
+    const sev = !f.offline && severe(f);
+    const precip = !f.offline && f.atmosphere.precip.phase !== "none";
+    const heavyAir = !f.offline && (aqRank(f.atmosphere.air, "haze") >= 3 || aqRank(f.atmosphere.air, "dust") >= 3);
+    const dusk = f.sunAlt >= -3 && f.sunAlt < 12;
+    const night = f.isNight;
+    const snowy = cat === "snow";
+    const base = {
+      mouse: 1, wind: 1, firefly: night || dusk ? 2.8 : 1, ants: night ? 1 : 2.5, paperBoat: cat === "rain" || cat === "overcast" ? 2.9 : 1,
+      paperPlane: cat === "clear" && (f.atmosphere?.wind.kmh ?? 0) >= 6 ? 2.8 : 1, scarab: night || dusk ? 2.6 : 1,
+      acrobat: 1, miniTrain: 1, koi: cat === "rain" ? 2.5 : 1, ghost: night ? 0.6 : 0, comet: night ? 0.6 : 0, jadeRabbit: night ? 0.6 : 0.1,
+    };
+    const blocked = new Set();
+    if (sev) ["firefly", "paperPlane", "acrobat", "ants", "scarab", "jadeRabbit", "comet"].forEach((a) => blocked.add(a));
+    if (sev && snowy) ["paperBoat", "koi"].forEach((a) => blocked.add(a));
+    if (precip) ["firefly", "paperPlane", "comet"].forEach((a) => blocked.add(a));
+    if (heavyAir) ["comet", "jadeRabbit"].forEach((a) => blocked.add(a));
+    if (sev) base.ghost = Math.max(base.ghost, 1);                  // keeps >= 3-4 hardy actors
+    const highWind = !f.offline && (cat === "storm" || (f.atmosphere.wind.kmh >= 20));
+    if (highWind) base.wind = Object.entries(base).filter(([k]) => k !== "wind" && !blocked.has(k)).reduce((s, [, w]) => s + w, 0);
+    return Object.entries(base).map(([k, w]) => [k, blocked.has(k) ? 0 : w]);
+  }
+
+  function windCloudParticles(f) {
+    if (f.offline) return "seasonal leaves";
+    if (f.category === "snow") return "snowflakes";
+    if (f.atmosphere.air.kind === "dust") return "sand grains";
+    if (f.category === "rain" || f.category === "storm") return "clean wind streaks";
+    return "seasonal leaves";
+  }
+
+  function cameos(f) {
+    const sev = !f.offline && severe(f);
+    const night = f.isNight;
+    return [
+      ["cat", 1], ["seasonal", 1],
+      ["escort", !night && !sev ? 1 : 0],
+      ["nightSpark", night && (f.offline || clearSkyView(f)) ? 2 : 0],
+      ["crane", sev ? 0 : 1], ["hitchhiker", sev ? 0 : 1],
+      ["ripple", !f.offline && (f.category === "rain" || f.category === "storm") ? 1 : 0],
+      ["lantern", sev ? 0 : 0.2],
+    ];
+  }
+
+  /** Minute-Hand Movers. */
+  function movers(f) {
+    const cat = f.offline ? null : f.category;
+    const night = f.isNight;
+    const feels = f.offline ? 15 : f.feels;
+    const wind = f.offline ? 0 : f.atmosphere.wind.kmh;
+    const sev = !f.offline && severe(f);
+    const dustAny = !f.offline && f.atmosphere.air.kind === "dust";
+    const dustHeavy = !f.offline && aqRank(f.atmosphere.air, "dust") >= 3;
+    const hail = !f.offline && f.atmosphere.precip.phase === "hail";
+    const dry = !f.offline && f.atmosphere.precip.phase === "none";
+    const birdsOut = cat === "storm" || hail || (!f.offline && blizzard(f)) || (!f.offline && galePlus(f)) || (!f.offline && dustSevere(f));
+    const out = [];
+    const add = (n, w, ok) => out.push([n, ok ? w : 0]);
+    add("sparrow", cat === "clear" || cat === "partlyCloudy" ? 2.2 : 1, !night && !birdsOut);
+    add("owl", cat === "clear" ? 2.4 : 1, night && !birdsOut);
+    add("flyingSquirrel", 1, night && !birdsOut);
+    add("origamiCrane", 1, !sev);
+    add("monarchButterfly", 2.8, !night && (cat === "clear" || cat === "partlyCloudy" || cat === null) && (f.offline || dry) && feels >= 12 && (f.offline || !windyPlus(f)) && !dustAny);
+    add("treeFrog", cat === "rain" || cat === "mist" ? 3 : 1, cat !== "snow" && cat !== "storm" && !hail && !dustHeavy && feels >= 4);
+    add("clockworkCricket", 1.4, true);
+    const wet = cat === "rain" || cat === "storm" || cat === "mist";
+    add("raindropPlop", wet ? 3.2 : 0.4, cat !== "snow" && (wet || f.offline));
+    add("snowballPlop", cat === "snow" ? 3.5 : 2.6, cat === "snow" || feels <= 2);
+    add("starSpark", 2.8, night && (f.offline || clearSkyView(f)));
+    add("dandelionSeed", wind >= 12 ? 2.6 : 1, f.sunAlt > -6 && (f.offline || dry) && !dustHeavy && cat !== "snow" && cat !== "storm");
+    add("seasonalSwirl", wind >= 15 || cat === "storm" ? 2.8 : 1, true);
+    add("watchmakerMallet", 1.2, true);
+    return out;
+  }
+
+  /** Minute-Hand Living Prop (at most one). */
+  function minuteProp(f) {
+    if (f.offline) return f.sunAlt > 8 ? "laundry" : f.sunAlt < 4 ? "duskLantern" : null;
+    const a = f.atmosphere, cat = f.category;
+    if (cat === "storm" || a.precip.phase === "hail" || blizzard(f)) return null;
+    if (cat === "rain" || cat === "mist") return "rainBeads";
+    const calmish = a.wind.kmh < 29 && (a.wind.gust ?? 0) < 45;
+    const airOk = aqRank(a.air, "haze") < 2 && a.air.kind !== "dust";
+    if (cat === "snow" ? calmish : (f.feels <= 0 && a.precip.phase === "none")) return "frostIcicles";
+    if ((cat === "clear" || cat === "partlyCloudy") && f.sunAlt > 8 && f.feels >= 8 && calmish && a.mugginess !== "oppressive" && airOk) return "laundry";
+    if (a.wind.kmh >= 12 && !galePlus(f) && (a.wind.gust ?? 0) < 50 && f.sunAlt >= 4 && !dustSevere(f)) return "windChime";
+    if (f.sunAlt < 4 && calmish && !dustSevere(f)) return "duskLantern";
+    return null;
+  }
+
+  /** Ambient Living Hand (Hand Form = Ambient). */
+  function ambientLivingHand(f, festival = false) {
+    if (f.offline) return f.isNight ? "starStream" : "livingBranch";
+    const a = f.atmosphere;
+    if (f.category === "storm" || a.precip.phase === "hail" || dustSevere(f)) return "brassExpress";
+    if (f.category === "snow" || a.fog === "rimeFog") return "livingBranch";
+    if (f.category === "rain" || f.category === "mist") return "koiStream";
+    if (windyPlus(f) && a.air.kind !== "dust") return "windLeaves";
+    if (festival) return "marchingCrowd";
+    if (f.isNight) return clearSkyView(f) ? "starStream" : "brassExpress · pangmiParade · marchingCrowd";
+    return "livingBranch · marchingCrowd · pangmiParade · koiStream · brassExpress";
+  }
+
+  /** Sky Dome / glass optics. */
+  function optics(f) {
+    if (f.offline) return { celestialAlpha: 0.95, transmittance: 1, cooling: 0, tint: null, layers: [] };
+    const a = f.atmosphere, cat = f.category;
+    const heavyP = a.precip.intensity === "heavy";
+    const haze = aqRank(a.air, "haze"), dust = aqRank(a.air, "dust");
+    let celestialAlpha = 0.95;
+    if (cat === "storm" || heavyP || a.fog === "rimeFog" || haze >= 3 || dust >= 3) celestialAlpha = 0.25;
+    else if (["overcast", "mist", "rain", "snow"].includes(cat) || haze >= 2 || dust >= 2) celestialAlpha = 0.48;
+    let transmittance = (haze >= 3 || dust >= 3) ? 0.1 : (haze >= 2 || dust >= 2) ? 0.5 : (haze >= 1 || dust >= 1) ? 0.8 : 1;
+    let cooling = { storm: 0.30, overcast: 0.18, rain: 0.18, mist: 0.18, snow: blizzard(f) ? 0.26 : 0.16 }[cat] ?? 0;
+    const alt = f.sunAlt;
+    const altScale = alt >= 12 ? 1 : alt >= 0 ? 0.75 : alt >= -6 ? 0.5 : 0;
+    const tint = a.air.kind === "dust" ? { kind: "dust", mix: Math.min(0.34, 0.12 * dust) * (a.air.visual ?? 1) }
+               : a.air.kind === "haze" ? { kind: "haze", mix: Math.min(0.28, 0.10 * haze) * (a.air.visual ?? 1) } : null;
+    const layers = [];
+    if (cat === "clear" && f.isDaylight && transmittance > 0.2) layers.push("WeatherScene.sunbeams");
+    if (cat === "rain" || cat === "snow" || cat === "storm" || cat === "overcast" || cat === "partlyCloudy") layers.push("WeatherScene.clouds");
+    if (a.precip.phase !== "none") layers.push(`WeatherScene.${a.precip.phase}(${a.precip.intensity})`);
+    if (cat === "storm") layers.push("GlassLightning");
+    if (a.precip.phase === "hail") layers.push("Glass hailstones");
+    if (cat === "rain" || cat === "storm") layers.push("GlassRain");
+    if (a.precip.phase === "freezingRain" || a.precip.phase === "sleet") layers.push("Glaze sheen");
+    if (cat === "mist") layers.push(a.fog === "rimeFog" ? "GlassMist + rime frost" : "GlassMist");
+    if (cat === "storm" || a.wind.kmh >= 20) layers.push(blizzard(f) ? "GlassWind (driving snow)" : a.air.kind === "dust" ? "GlassWind (sand streaks)" : a.precip.phase === "hail" ? "GlassWind (streaks only, no leaves)" : "GlassWind (leaves)");
+    if (a.air.kind === "haze" || a.air.kind === "dust") layers.push(`GlassAirQuality(${a.air.kind} ${a.air.tier}${a.air.blowing ? ", blowing" : ""})`);
+    if (cat === "snow") layers.push("GlassSnow");
+    if ((cat === "clear" || cat === "partlyCloudy") && f.isDaylight && transmittance > 0.2) layers.push("GlassSun");
+    if (f.isNight && transmittance > 0.2) layers.push("GlassStars / GlassMoonlight");
+    if (alt > -6 && alt < 8) layers.push("GlassGoldenHour");
+    if (f.feels <= 10) layers.push("Thermal frost");
+    if (f.feels >= 22) layers.push("Thermal heat");
+    return { celestialAlpha, transmittance, cooling: cooling * altScale, tint, layers };
+  }
+
+  function rimResponse(f) {
+    if (f.offline) return "none";
+    if (f.category === "storm") return "dim 0.72× + lightning pulse";
+    if (blizzard(f) || f.atmosphere.fog === "rimeFog") return "icy-silver shift";
+    if (dustSevere(f)) return "muted amber-ochre";
+    if (galePlus(f)) return "flow 1.4×";
+    return "none";
+  }
+
+  /** Cross-checks: contradictions the locked rules must never produce. */
+  function contradictions(f, prop, lh) {
+    const out = [];
+    if (f.prop === "sunglasses" && !f.isDaylight) out.push("夜间戴墨镜");
+    if (prop === "laundry" && !f.offline && windyPlus(f)) out.push("大风晾衣");
+    if (lh === "windLeaves" && f.category === "snow") out.push("暴风雪选出风卷落叶");
+    if (lh === "starStream" && !f.offline && (f.category === "rain" || f.category === "storm")) out.push("雨夜星河");
+    return out;
+  }
+
+  return { face, vignettes, actors, windCloudParticles, cameos, movers, minuteProp, ambientLivingHand, optics,
+           rimResponse, contradictions, severe, windyPlus, blizzard };
+})();
+
+/* ============================================================================
+   Scenarios (inputs are Open-Meteo-shaped). solarOverride pins the sun when set.
+   ========================================================================== */
+const base = { wmo: 0, mm: 0, cloud: 5, wind: 8, gust: 14, rh: 45, temp: 20, feels: 20, aq: { pm25: 8, pm10: 14, dust: 2, aod: 0.1 }, freshness: "fresh" };
+const S = (id, zh, en, over, solar) => ({ id, zh, en, input: { ...base, ...over, aq: over.aq === null ? null : { ...base.aq, ...(over.aq || {}) } }, solar });
+const SCENARIOS = [
+  S("clearDay", "晴朗白天", "Clear bright day", { temp: 24, feels: 26 }, "noon"),
+  S("warmNight", "晴朗暖夜 28°C", "Clear warm night", { temp: 28, feels: 29, rh: 60 }, "midnight"),
+  S("overcastDusk", "阴天黄昏", "Overcast twilight", { wmo: 3, cloud: 96, temp: 12, feels: 10 }, "twilight"),
+  S("drizzle", "毛毛雨", "Light drizzle", { wmo: 51, mm: 0.4, cloud: 90, rh: 92, temp: 14, feels: 13 }, "noon"),
+  S("downpour", "暴雨", "Heavy downpour", { wmo: 65, mm: 14, cloud: 100, wind: 24, gust: 40, rh: 96, temp: 22, feels: 23 }, "noon"),
+  S("hailStorm", "雷暴伴冰雹", "Thunderstorm + hail", { wmo: 99, mm: 18, cloud: 100, wind: 38, gust: 72, rh: 88, temp: 24, feels: 25 }, "noon"),
+  S("freezingRain", "冻雨", "Freezing rain", { wmo: 67, mm: 3, cloud: 100, wind: 14, gust: 24, rh: 95, temp: -1, feels: -5 }, "golden"),
+  S("lightSnow", "微雪", "Light snow", { wmo: 71, mm: 0.3, cloud: 92, wind: 6, gust: 10, rh: 85, temp: -2, feels: -4 }, "noon"),
+  S("blizzard", "暴风雪 -12°C 45km/h", "Blizzard", { wmo: 75, mm: 4, cloud: 100, wind: 45, gust: 70, rh: 88, temp: -12, feels: -22 }, "noon"),
+  S("sunnyGale", "晴天大风 52km/h", "Sunny gale (Bft 7)", { wmo: 1, cloud: 10, wind: 52, gust: 68, temp: 18, feels: 13 }, "noon"),
+  S("dayFog", "白天浓雾", "Thick day fog", { wmo: 45, cloud: 100, wind: 3, gust: 6, rh: 99, temp: 9, feels: 8 }, "golden"),
+  S("rimeNight", "冻雾之夜", "Rime night fog", { wmo: 48, cloud: 100, wind: 4, gust: 8, rh: 99, temp: -6, feels: -9 }, "midnight"),
+  S("smog", "雾霾 PM2.5 310", "PM2.5 haze/smog", { wmo: 3, cloud: 70, wind: 4, gust: 8, rh: 70, temp: 2, feels: -1, aq: { pm25: 310, pm10: 342, dust: 20, aod: 0.28 } }, "noon"),
+  S("sandstorm", "沙尘暴 dust 4619", "Dust/sandstorm", { wmo: 1, cloud: 20, wind: 42, gust: 68, rh: 12, temp: 31, feels: 30, aq: { pm25: 314, pm10: 2772, dust: 4619, aod: 0.91 } }, "noon"),
+  S("deepFreeze", "极寒 -18°C", "Extreme deep freeze", { wmo: 0, cloud: 0, wind: 10, gust: 18, rh: 60, temp: -18, feels: -26 }, "noon"),
+  S("humidStorm", "闷热雷雨 36°C", "Sweltering humid storm", { wmo: 95, mm: 6, cloud: 100, wind: 22, gust: 44, rh: 78, temp: 33, feels: 39 }, "golden"),
+  S("aging", "缓存老化 (暴雨)", "Aging forecast", { wmo: 63, mm: 4, cloud: 100, rh: 90, temp: 16, feels: 16, freshness: "aging" }, "noon"),
+  S("offline", "离线无天气", "Offline", { freshness: "unavailable" }, "noon"),
+  S("almanac", "历年回看 2021 (无空气数据)", "Almanac Scrub before AQ history", { wmo: 3, cloud: 85, temp: 6, feels: 3, freshness: "recorded", almanacBeforeAQ: true }, "noon"),
+];
+
+const SOLAR = { noon: 52, golden: 5, twilight: -3, midnight: -34 };
+const SURFACES = { app: ["App", 560, 1], widgetFull: ["Widget L", 320, 1.6], widgetCompact: ["Widget S", 170, 2.4], watch: ["Watch", 200, 1.65], mono: ["StandBy", 320, 1] };
+const STYLES = ["observatory", "inkBrush", "oilPainting", "artDeco", "bauhaus"];
+const FORMS = ["ambient", "classic", "livingBranch", "koiStream", "windLeaves", "starStream", "brassExpress"];
+const RESIDENTS = { keeper: "温守小人", pangmiCat: "胖咪", littleBear: "小熊", littleFox: "小狐狸", littleRabbit: "小兔" };
+
+const ui = { scenario: "clearDay", view: "single", solar: "scenario", surface: "app", style: "observatory", form: "ambient", resident: "keeper" };
+
+/* ============================================================================
+   Painter (rough DialKit approximation). Pure canvas, deterministic particles.
+   ========================================================================== */
+const rnd = (i, salt) => { let x = (i * 2654435761 + salt * 40503) >>> 0; x ^= x >>> 13; x = Math.imul(x, 0x5bd1e995) >>> 0; x = (x ^ (x >>> 15)) >>> 0; return (x % 10000) / 10000; };
+const mix = (a, b, k) => a.map((v, i) => Math.round(v + (b[i] - v) * k));
+const hex = (h) => [(h >> 16) & 255, (h >> 8) & 255, h & 255];
+const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+
+function theme(sunAlt, cooling) {
+  let top = hex(0xF6F1E8), bottom = hex(0xEAE3D5), dark = 0;
+  if (sunAlt >= 12) { /* day */ }
+  else if (sunAlt >= 0) { const k = 1 - sunAlt / 12; top = mix(top, hex(0xE7C59E), k * 0.72); bottom = mix(bottom, hex(0xD3AF89), k * 0.65); }
+  else if (sunAlt >= -6) { const k = -sunAlt / 6; dark = k; top = mix(hex(0xDFB98E), hex(0x24304B), k); bottom = mix(hex(0xC8A37D), hex(0x141C30), k); }
+  else { dark = 1; top = hex(0x0B101D); bottom = hex(0x060911); }
+  if (cooling > 0 && dark < 0.5) { top = mix(top, hex(0xCFD8E4), cooling * 1.6); bottom = mix(bottom, hex(0xBFC9D6), cooling * 1.6); }
+  if (cooling > 0 && dark >= 0.5) { top = mix(top, hex(0x1A2130), cooling); }
+  return { top, bottom, darkness: dark, isDark: dark > 0.5, ink: dark > 0.5 ? hex(0xEAF0F8) : hex(0x1F242D) };
+}
+
+function drawDial(cv, inputScenario, opts) {
+  const { surface, style, form, resident, solar, t } = opts;
+  const [, size, thermalScale] = SURFACES[surface];
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  cv.width = size * dpr; cv.height = size * dpr; cv.style.width = size + "px"; cv.style.height = size + "px";
+  const ctx = cv.getContext("2d"); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  const sunAlt = solar === "scenario" ? SOLAR[inputScenario.solar] : SOLAR[solar];
+  const input = { ...inputScenario.input, sunAlt };
+  const f = AW.face(input);
+  const mono = surface === "mono";
+  const snapshot = surface !== "app";
+  const compact = surface === "widgetCompact" || surface === "watch";
+  const T = snapshot ? 7.3 : t;
+  const C = size / 2, R = size / 2 * (surface === "app" ? 0.9 : 0.98);
+  const o = AW.optics(f);
+  const fade = 1 - (f.desaturation ?? 0);
+  const th = theme(sunAlt, o.cooling * fade);
+  const n = (k) => Math.max(3, Math.round(k * (compact ? 0.4 : surface === "widgetFull" ? 0.65 : 1)));
+
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, size, size);
+  // Artistic rim halo (app only).
+  if (surface === "app" && !mono) {
+    const rim = AW.rimResponse(f);
+    const styleHue = { observatory: [232, 204, 132], inkBrush: [84, 154, 156], oilPainting: [233, 180, 90], artDeco: [196, 161, 90], bauhaus: [200, 75, 49] }[style];
+    let col = styleHue, a = 0.38;
+    if (rim.startsWith("dim")) { a *= 0.72; if ((T % 4) < 0.25) col = [200, 198, 255]; }
+    if (rim.startsWith("icy")) col = mix(col, [200, 225, 255], 0.55);
+    if (rim.startsWith("muted")) col = mix(col, [200, 150, 80], 0.6);
+    const speed = rim.startsWith("flow") ? 1.4 : 1;
+    const g = ctx.createRadialGradient(C, C, R * 0.98, C, C, R * 1.1);
+    g.addColorStop(0, rgb(col, a * (0.8 + 0.2 * Math.sin(T * 1.1 * speed)))); g.addColorStop(1, rgb(col, 0));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(C, C, R * 1.1, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.save(); ctx.beginPath(); ctx.arc(C, C, R, 0, Math.PI * 2); ctx.clip();
+  // Plate (+ thermal + air tint).
+  let top = th.top, bottom = th.bottom;
+  const heatK = !mono && f.feels != null && f.feels > 22 ? Math.min(1, (f.feels - 22) / 11) * 0.45 * fade : 0;
+  const dustK = !mono && o.tint?.kind === "dust" ? o.tint.mix * fade : 0;
+  const warmCap = Math.max(heatK, dustK);
+  if (!mono && o.tint) {
+    const tgt = o.tint.kind === "dust" ? (th.isDark ? hex(0x221A12) : hex(0xDFC396)) : (th.isDark ? hex(0x161A22) : hex(0xD5D0C5));
+    const mixK = o.tint.kind === "dust" ? warmCap : o.tint.mix * fade;
+    top = mix(top, tgt, mixK); bottom = mix(bottom, tgt, mixK);
+  } else if (heatK > 0) {
+    top = mix(top, th.isDark ? hex(0x2E1D15) : hex(0xF8DAB0), heatK); bottom = mix(bottom, th.isDark ? hex(0x1E130D) : hex(0xF0C08E), heatK);
+  }
+  if (!mono && f.feels != null && f.feels < 10) { const k = Math.min(1, (10 - f.feels) / 15) * 0.5 * fade; top = mix(top, th.isDark ? hex(0x17284C) : hex(0xDCEAF8), k); }
+  const pg = ctx.createLinearGradient(0, C - R, 0, C + R);
+  pg.addColorStop(0, mono ? "#000" : rgb(top)); pg.addColorStop(1, mono ? "#000" : rgb(bottom));
+  ctx.fillStyle = pg; ctx.fillRect(0, 0, size, size);
+  const pale = th.darkness < 0.35;
+
+  // Sky dome: horizon, sun, moon.
+  const orbit = R * 0.62;
+  const sunAng = (sunAlt > 0 ? -90 + (50 - Math.min(sunAlt, 50)) * 1.2 : 90 - Math.max(sunAlt, -40)) * Math.PI / 180;
+  const sunP = [C + orbit * Math.cos(sunAng) * 0.8, C + orbit * Math.sin(sunAng) * (sunAlt > 0 ? 1 : -1) * (sunAlt > 0 ? 1 : 0) + (sunAlt > 0 ? 0 : orbit * 0.7)];
+  ctx.strokeStyle = mono ? "rgba(255,80,60,.5)" : rgb([196, 161, 90], 0.3); ctx.lineWidth = Math.max(1, R * 0.003);
+  ctx.beginPath(); ctx.moveTo(C - R * 0.6, C); ctx.lineTo(C + R * 0.6, C); ctx.stroke();
+  const body = R * 0.055;
+  const alpha = (above) => mono ? 1 : (above ? o.celestialAlpha : 0.25 * o.celestialAlpha);
+  ctx.globalAlpha = alpha(sunAlt > -0.833);
+  ctx.fillStyle = mono ? "#000" : "#e9b956"; ctx.strokeStyle = mono ? "#ff5040" : "transparent";
+  ctx.beginPath(); ctx.arc(sunP[0], sunP[1], body, 0, Math.PI * 2); ctx.fill(); if (mono) ctx.stroke();
+  const moonP = [C - R * 0.34, C - R * 0.42];
+  const moonUp = sunAlt < 0;
+  ctx.globalAlpha = alpha(moonUp);
+  ctx.fillStyle = mono ? "#ff5040" : (th.isDark ? "#e4ecf7" : "#f3f6fa");
+  ctx.beginPath(); ctx.arc(moonP[0], moonP[1], body * 0.9, 0, Math.PI * 2); ctx.fill();
+  ctx.globalAlpha = 1;
+
+  if (!mono && !f.offline) {
+    const a = f.atmosphere;
+    const wind = a.wind.kmh, gust = a.wind.gust ?? wind;
+    const slant = Math.min(0.9, 0.08 + wind / 60 + (gust - wind) / 200);
+    // Sunbeams by day only.
+    if (f.category === "clear" && f.isDaylight && o.transmittance > 0.2) {
+      ctx.globalAlpha = (pale ? 0.24 : 0.12) * fade * o.transmittance;
+      for (let k = 0; k < 12; k++) {
+        const an = k / 12 * Math.PI * 2 + T * 0.02;
+        ctx.fillStyle = "#ffd98a"; ctx.beginPath(); ctx.moveTo(sunP[0], sunP[1]);
+        ctx.lineTo(sunP[0] + R * 2 * Math.cos(an - 0.06), sunP[1] + R * 2 * Math.sin(an - 0.06));
+        ctx.lineTo(sunP[0] + R * 2 * Math.cos(an + 0.06), sunP[1] + R * 2 * Math.sin(an + 0.06)); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    // Stars.
+    if (f.isNight && o.transmittance > 0.2 && (f.category === "clear" || f.category === "partlyCloudy")) {
+      for (let i = 0; i < n(36); i++) {
+        ctx.globalAlpha = (0.4 + 0.6 * Math.abs(Math.sin(T * (1 + rnd(i, 3)) + i))) * o.transmittance * fade;
+        ctx.fillStyle = "#eaf2ff"; ctx.beginPath(); ctx.arc(C + (rnd(i, 1) - 0.5) * R * 1.7, C + (rnd(i, 2) - 0.75) * R * 1.1, Math.max(0.8, R * 0.005), 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+    // Clouds.
+    const cloudCount = { clear: 0, scattered: 2, broken: 4, overcast: 6 }[a.cloud] + (f.category === "storm" ? 1 : 0);
+    if (["partlyCloudy", "overcast", "rain", "snow", "storm"].includes(f.category)) {
+      for (let i = 0; i < Math.max(2, cloudCount); i++) {
+        const span = R * 3, x = C - R * 1.5 + ((rnd(i, 1) * span + T * R * 0.02 * (1 + wind / 15)) % span);
+        const y = C - R * 0.72 + i * R * 0.16, s = R * (0.2 + rnd(i, 3) * 0.14) * (compact ? 1.2 : 1);
+        const stormy = f.category === "storm" || a.precip.intensity === "heavy";
+        ctx.globalAlpha = (stormy ? 0.55 : 0.35) * fade;
+        ctx.fillStyle = stormy ? "#4a5468" : th.isDark ? "#8e9bb2" : "#ffffff";
+        for (const [dx, dy, r] of [[-0.9, 0.15, 0.55], [-0.35, -0.25, 0.75], [0.35, -0.15, 0.65], [0.95, 0.15, 0.5], [0, 0.25, 0.7]]) {
+          ctx.beginPath(); ctx.arc(x + s * dx, y + s * dy, s * r, 0, Math.PI * 2); ctx.fill();
+        }
+      }
+      ctx.globalAlpha = 1;
+    }
+    // Precipitation.
+    const ph = a.precip.phase, inten = a.precip.intensity;
+    const iScale = { none: 0, light: 0.5, moderate: 1, heavy: 1.6 }[inten];
+    if (ph === "rain" || ph === "drizzle" || ph === "freezingRain" || ph === "hail") {
+      const count = n((ph === "drizzle" ? 70 : 50) * iScale + 10);
+      ctx.strokeStyle = pale ? "rgba(52,98,168,.55)" : "rgba(170,210,255,.6)";
+      ctx.lineWidth = Math.max(1, R * (ph === "drizzle" ? 0.0025 : 0.004) * (compact ? thermalScale * 0.6 : 1));
+      for (let i = 0; i < count; i++) {
+        const x = C + (rnd(i, 1) * 2.2 - 1.1) * R, y = C - R + (((rnd(i, 3) + T * (0.5 + rnd(i, 2) * 0.6)) % 1) * R * 2);
+        const len = R * (ph === "drizzle" ? 0.03 : 0.05 + rnd(i, 4) * 0.04);
+        ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - len * slant, y + len); ctx.stroke();
+        if (ph === "freezingRain" && i % 4 === 0) { ctx.fillStyle = "rgba(235,248,255,.95)"; ctx.fillRect(x - 1.5, y + len - 1.5, 3, 3); }
+      }
+    }
+    if (ph === "snow" || ph === "sleet") {
+      const count = n(34 * iScale + 14);
+      ctx.fillStyle = pale ? "#ffffff" : "#e2f0ff"; ctx.strokeStyle = pale ? "rgba(110,140,180,.7)" : "transparent";
+      for (let i = 0; i < count; i++) {
+        const drift = slant * R * 1.3;
+        const x = C + (rnd(i, 7) * 2.4 - 1.2) * R + ((T * drift * 0.3) % (R * 2.4)) - drift * 0.4 + Math.sin(T + i) * R * 0.02;
+        const y = C - R + (((rnd(i, 8) + T * (0.12 + rnd(i, 9) * 0.1) * (1 + slant)) % 1) * R * 2);
+        const r = R * (0.008 + rnd(i, 10) * 0.012) * (compact ? thermalScale * 0.7 : 1);
+        ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill(); if (pale) { ctx.lineWidth = 0.6; ctx.stroke(); }
+      }
+    }
+    // Lightning (below rain on glass), then hail.
+    if (f.category === "storm") {
+      const flash = snapshot ? 0.85 : ((T % 4) < 0.18 ? 1 : 0);
+      if (flash) {
+        ctx.globalAlpha = 0.35 * flash * fade; ctx.fillStyle = "#f4f2ff"; ctx.fillRect(0, 0, size, size); ctx.globalAlpha = flash * fade;
+        ctx.strokeStyle = pale ? "#4b3fa8" : "#fff7d6"; ctx.lineWidth = Math.max(1.5, R * 0.014);
+        ctx.beginPath(); ctx.moveTo(C + R * 0.3, C - R); ctx.lineTo(C + R * 0.12, C - R * 0.5); ctx.lineTo(C + R * 0.26, C - R * 0.45); ctx.lineTo(C + R * 0.05, C); ctx.stroke();
+        ctx.globalAlpha = 1;
+      }
+    }
+    if (ph === "hail") {
+      for (let i = 0; i < n(22 * iScale); i++) {
+        const x = C + (rnd(i, 61) * 1.8 - 0.9) * R, y = C - R + (((rnd(i, 62) + T * 1.4) % 1) * R * 1.9);
+        const s = R * 0.014 * (compact ? thermalScale * 0.7 : 1);
+        ctx.fillStyle = "#ffffff"; ctx.strokeStyle = pale ? "#5f7fa6" : "#9fb8da"; ctx.lineWidth = 0.8;
+        ctx.beginPath(); ctx.moveTo(x, y - s); ctx.lineTo(x + s, y); ctx.lineTo(x, y + s); ctx.lineTo(x - s, y); ctx.closePath(); ctx.fill(); ctx.stroke();
+      }
+    }
+    // Fog veil.
+    if (f.category === "mist") {
+      const g = ctx.createRadialGradient(C, C, R * 0.25, C, C, R);
+      g.addColorStop(0, th.isDark ? "rgba(140,154,176,.08)" : "rgba(255,255,255,.22)"); g.addColorStop(1, th.isDark ? "rgba(140,154,176,.30)" : "rgba(255,255,255,.55)");
+      ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+      if (a.fog === "rimeFog") { ctx.fillStyle = pale ? "rgba(111,148,192,.8)" : "rgba(230,242,255,.85)"; for (let i = 0; i < n(60); i++) { const an = rnd(i, 71) * Math.PI * 2, r = R * (0.88 + rnd(i, 72) * 0.1); ctx.fillRect(C + r * Math.cos(an), C + r * Math.sin(an), 1.6, 1.6); } }
+    }
+    // Air quality veil.
+    if (a.air.kind === "haze" || a.air.kind === "dust") {
+      const k = Math.min(1, ({ light: 0.35, moderate: 0.6, heavy: 0.85 }[a.air.tier])) * (a.air.visual ?? 1) * fade;
+      const col = a.air.kind === "dust" ? (pale ? [196, 150, 84] : [150, 110, 60]) : (pale ? [170, 164, 150] : [110, 116, 128]);
+      const g = ctx.createRadialGradient(C, C, R * 0.2, C, C, R);
+      g.addColorStop(0, rgb(col, 0.10 * k)); g.addColorStop(1, rgb(col, 0.42 * k));
+      ctx.fillStyle = g; ctx.fillRect(0, 0, size, size);
+      if (a.air.kind === "dust") {
+        ctx.fillStyle = rgb(pale ? [150, 104, 44] : [222, 180, 110], 0.7 * k);
+        for (let i = 0; i < n(70); i++) { const x = C + (((rnd(i, 81) * 2.2 - 1.1) * R + T * R * 0.25 * (a.air.blowing ? 1 : 0.1)) % (R * 2.2)), y = C + (rnd(i, 82) * 1.8 - 0.9) * R; ctx.fillRect(x, y, 1.6, 1.6); }
+        if (a.air.blowing) { ctx.strokeStyle = rgb(pale ? [140, 96, 40] : [230, 196, 130], 0.45 * k); ctx.lineWidth = Math.max(1, R * 0.004); for (let i = 0; i < n(6); i++) { const y = C + R * (-0.6 + i * 0.24); ctx.beginPath(); ctx.moveTo(C - R, y); ctx.quadraticCurveTo(C, y - R * 0.08, C + R, y + R * 0.03); ctx.stroke(); } }
+      }
+    }
+    // Wind streaks (GlassWind).
+    if (f.category === "storm" || wind >= 20) {
+      const blz = AW.blizzard(f);
+      ctx.strokeStyle = blz ? (pale ? "rgba(120,150,190,.75)" : "rgba(235,245,255,.75)") : (pale ? "rgba(127,155,190,.55)" : "rgba(220,230,245,.5)");
+      ctx.lineWidth = Math.max(1, R * (blz ? 0.006 : 0.004) * (compact ? thermalScale * 0.6 : 1));
+      ctx.setLineDash([R * 0.08, R * 0.05]); ctx.lineDashOffset = -T * R * 0.6;
+      for (let i = 0; i < n(blz ? 9 : 6); i++) { const y = C + R * (-0.62 + 1.24 * (i + 0.5) / n(blz ? 9 : 6)); ctx.beginPath(); ctx.moveTo(C - R * 0.95, y); ctx.bezierCurveTo(C - R * 0.3, y + R * 0.1, C + R * 0.2, y - R * 0.1, C + R * 0.9, y - R * 0.02); ctx.stroke(); }
+      ctx.setLineDash([]);
+    }
+    // Glaze sheen (freezing rain / sleet).
+    if (ph === "freezingRain" || ph === "sleet") { ctx.strokeStyle = pale ? "rgba(90,130,180,.6)" : "rgba(220,240,255,.6)"; ctx.lineWidth = R * 0.012; ctx.beginPath(); ctx.arc(C, C, R * 0.95, Math.PI * 1.05, Math.PI * 1.75); ctx.stroke(); }
+    // Thermal frost / heat rim.
+    if (f.feels <= 10) { const k = Math.min(1, (10 - f.feels) / 15) * fade; ctx.strokeStyle = pale ? rgb([111, 148, 192], 0.7 * k) : rgb([255, 255, 255], 0.6 * k); ctx.lineWidth = Math.max(0.8, R * 0.003 * thermalScale); for (let i = 0; i < n(44); i++) { const an = i / n(44) * Math.PI * 2, l = R * (0.05 + 0.1 * rnd(i, 4)) * k; ctx.beginPath(); ctx.moveTo(C + R * 0.93 * Math.cos(an), C + R * 0.93 * Math.sin(an)); ctx.lineTo(C + (R * 0.93 - l) * Math.cos(an), C + (R * 0.93 - l) * Math.sin(an)); ctx.stroke(); } }
+    if (f.feels >= 22) { const k = Math.min(1, (f.feels - 22) / 11) * fade; const g = ctx.createRadialGradient(C, C, R * 0.6, C, C, R); g.addColorStop(0, "rgba(224,118,58,0)"); g.addColorStop(1, rgb([224, 118, 58], 0.35 * k)); ctx.fillStyle = g; ctx.fillRect(0, 0, size, size); }
+    // Snow drift on rim.
+    if (f.category === "snow") { ctx.fillStyle = th.isDark ? "#e4ecf8" : "#ffffff"; ctx.strokeStyle = th.isDark ? "#8c9db8" : "#b9cbe0"; ctx.beginPath(); ctx.arc(C, C + R * 1.62, R * 0.72, Math.PI * 1.2, Math.PI * 1.8); ctx.lineTo(C + R, C + R); ctx.lineTo(C - R, C + R); ctx.closePath(); ctx.fill(); ctx.stroke(); }
+  }
+
+  // Chapter ring + printing.
+  ctx.strokeStyle = mono ? "#ff5040" : rgb(th.ink, 0.8);
+  for (let m = 0; m < 60; m++) { const an = (m * 6 - 90) * Math.PI / 180, r0 = R * (m % 5 ? 0.9 : 0.86); ctx.lineWidth = m % 5 ? Math.max(0.6, R * 0.003) : Math.max(1, R * 0.007); ctx.beginPath(); ctx.moveTo(C + R * 0.94 * Math.cos(an), C + R * 0.94 * Math.sin(an)); ctx.lineTo(C + r0 * Math.cos(an), C + r0 * Math.sin(an)); ctx.stroke(); }
+  if (surface !== "widgetCompact") { ctx.fillStyle = mono ? "#ff5040" : rgb(th.ink, 0.85); ctx.font = `600 ${Math.max(8, R * 0.06)}px ${getComputedStyle(document.body).fontFamily}`; ctx.textAlign = "center"; ctx.fillText("周四 1月1日 · 腊月初三", C, C + R * 0.42); }
+
+  // Hands (10:10:T).
+  const living = form === "ambient" ? AW.ambientLivingHand(f) : form === "classic" ? null : form;
+  const spine = f.feels == null ? [120, 130, 146] : f.feels < 0 ? [220, 238, 255] : f.feels < 15 ? [93, 156, 230] : f.feels < 25 ? [215, 196, 158] : f.feels < 32 ? [212, 138, 69] : [217, 75, 48];
+  const handInk = mono ? [255, 80, 64] : th.isDark ? [212, 221, 232] : [30, 57, 91];
+  const hourDeg = 305, minDeg = 60;
+  const drawHand = (deg, len, w) => { const an = (deg - 90) * Math.PI / 180; ctx.strokeStyle = rgb(handInk); ctx.lineCap = "round"; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(C, C); ctx.lineTo(C + len * Math.cos(an), C + len * Math.sin(an)); ctx.stroke(); if (!mono) { ctx.strokeStyle = rgb(spine); ctx.lineWidth = w * 0.38; ctx.beginPath(); ctx.moveTo(C, C); ctx.lineTo(C + len * 0.9 * Math.cos(an), C + len * 0.9 * Math.sin(an)); ctx.stroke(); } };
+  drawHand(hourDeg, R * 0.52, R * 0.05); drawHand(minDeg, R * 0.76, R * 0.036);
+  if (living && !mono) { ctx.fillStyle = rgb(th.isDark ? [240, 220, 160] : [120, 80, 40], 0.9); ctx.font = `${Math.max(7, R * 0.045)}px ${getComputedStyle(document.body).fontFamily}`; ctx.textAlign = "center"; ctx.fillText(living.split(" ")[0], C, C - R * 0.2); }
+
+  // Minute-Hand Living Prop.
+  const mp = (surface === "app") ? AW.minuteProp(f) : null;
+  if (mp && !mono) {
+    const an = (minDeg - 90) * Math.PI / 180;
+    for (const fr of [0.3, 0.42, 0.54]) {
+      const x = C + R * fr * Math.cos(an), y = C + R * fr * Math.sin(an);
+      ctx.fillStyle = { laundry: "#e8553e", rainBeads: "#4a8fe7", windChime: "#7fc1a8", duskLantern: "#f2a23c", frostIcicles: "#dcefff" }[mp];
+      if (mp === "frostIcicles") { ctx.beginPath(); ctx.moveTo(x - 3, y + 2); ctx.lineTo(x, y + 12); ctx.lineTo(x + 3, y + 2); ctx.fill(); }
+      else if (mp === "laundry") ctx.fillRect(x - 6, y + 3, 12, 12);
+      else if (mp === "rainBeads") { ctx.beginPath(); ctx.arc(x, y + 6, 3, 0, Math.PI * 2); ctx.fill(); }
+      else if (fr === 0.42) { ctx.beginPath(); ctx.arc(x, y + 9, 7, 0, Math.PI * 2); ctx.fill(); }
+    }
+  }
+
+  // Keeper (simplified) at hour tip.
+  const ha = (hourDeg - 90) * Math.PI / 180;
+  const ks = R * (compact ? 0.2 : 0.15);
+  let kx = C + R * 0.52 * Math.cos(ha), ky = C + R * 0.52 * Math.sin(ha) - ks * 0.35;
+  ctx.save(); ctx.translate(kx, ky);
+  let lean = 0, shiver = 0;
+  if (!f.offline && !mono) {
+    if (AW.windyPlus(f)) lean = Math.min(0.16, 0.08 + (f.atmosphere.wind.kmh - 29) / 250);
+    if (f.category === "storm") lean = 0.18;
+    if ((f.feels <= -10 || AW.blizzard(f)) && !snapshot) shiver = Math.sin(T * 36) * ks * 0.02;
+  }
+  ctx.rotate(lean); ctx.translate(shiver, 0);
+  const coat = { snowman: "#f2f7ff", parka: "#c8453a", bundled: "#5d9ce6", content: "#7fa98c", summer: "#f4c542", melting: "#f2f0e4", offline: "#8b94a3" }[f.outfit];
+  const furs = { keeper: "#f2d6b8", pangmiCat: "#f8be74", littleBear: "#b07b54", littleFox: "#e67d42", littleRabbit: "#fffbf4" };
+  const fur = f.outfit === "snowman" ? "#ffffff" : furs[resident];
+  ctx.fillStyle = mono ? "#000" : coat; ctx.strokeStyle = mono ? "#ff5040" : "rgba(0,0,0,.35)"; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(0, ks * 0.25, ks * 0.3, ks * 0.32, 0, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  if (!mono && resident !== "keeper" && f.outfit !== "snowman") {
+    ctx.fillStyle = fur;
+    if (resident === "littleRabbit") for (const s of [-1, 1]) { ctx.beginPath(); ctx.ellipse(s * ks * 0.1, -ks * 0.45, ks * 0.06, ks * 0.2, s * 0.2 + lean * 2, 0, Math.PI * 2); ctx.fill(); }
+    else for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * ks * 0.17, -ks * 0.28, ks * 0.08, 0, Math.PI * 2); ctx.fill(); }
+  }
+  ctx.fillStyle = mono ? "#000" : fur; ctx.beginPath(); ctx.arc(0, -ks * 0.12, ks * 0.22, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  // Eyes / sunglasses.
+  if (f.prop === "sunglasses" && !mono) { ctx.fillStyle = "#10141c"; ctx.fillRect(-ks * 0.15, -ks * 0.17, ks * 0.12, ks * 0.07); ctx.fillRect(ks * 0.03, -ks * 0.17, ks * 0.12, ks * 0.07); }
+  else { ctx.fillStyle = mono ? "#ff5040" : "#141820"; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(s * ks * 0.08, -ks * 0.14, Math.max(0.8, ks * 0.025), 0, Math.PI * 2); ctx.fill(); } }
+  // Mask.
+  if (f.wearsMask && !mono) { ctx.fillStyle = f.outfit === "snowman" ? "#2f6bd1" : "#e9e6df"; ctx.strokeStyle = th.isDark ? "rgba(218,228,244,.75)" : "rgba(31,36,45,.65)"; ctx.lineWidth = Math.max(1, ks * 0.035); ctx.beginPath(); ctx.roundRect(-ks * 0.13, -ks * 0.09, ks * 0.26, ks * 0.1, ks * 0.03); ctx.fill(); ctx.stroke(); }
+  // Hat / outfit cue.
+  if (!mono) {
+    const hat = { snowman: "#1b212c", parka: "#6b4a33", bundled: "#4a8fe7", content: "#a8946a", summer: "#e8553e", melting: "#e7c97a", offline: "#8a93a3" }[f.outfit];
+    ctx.fillStyle = hat; ctx.beginPath(); ctx.arc(0, -ks * 0.26, ks * 0.2, Math.PI, 0); ctx.fill();
+    if (f.outfit === "melting" || f.outfit === "summer") { ctx.fillStyle = "#7ec3f0"; ctx.beginPath(); ctx.arc(ks * 0.2, -ks * 0.18, ks * 0.03 * (f.atmosphere?.mugginess === "oppressive" ? 1.6 : 1), 0, Math.PI * 2); ctx.fill(); }
+    if (f.outfit === "melting" && !["umbrella", "umbrellaInsideOut", "hailShield"].includes(f.prop)) { ctx.strokeStyle = "rgba(212,138,69,.5)"; ctx.beginPath(); ctx.moveTo(-ks * 0.15, -ks * 0.48); ctx.quadraticCurveTo(-ks * 0.1, -ks * 0.62, -ks * 0.15, -ks * 0.76); ctx.stroke(); }
+    if (f.prop === "snowDusting") { ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(0, -ks * 0.44, ks * 0.12, Math.PI, 0); ctx.fill(); }
+    if (f.feels != null && f.feels <= 2 && f.outfit !== "snowman" && !snapshot) { ctx.fillStyle = "rgba(255,255,255,.7)"; for (let i = 0; i < 3; i++) { ctx.beginPath(); ctx.arc(-ks * (0.28 + i * 0.08), -ks * (0.08 + i * 0.03), ks * (0.03 + i * 0.012) * (0.8 + 0.3 * Math.sin(T * 2.4)), 0, Math.PI * 2); ctx.fill(); } }
+  }
+  // Umbrella modes.
+  if (!mono && ["umbrella", "umbrellaInsideOut", "hailShield"].includes(f.prop)) {
+    const windTilt = f.prop === "umbrella" ? -(0.08 + Math.min(1, (f.atmosphere.wind.kmh) / 32) * 0.14) : 0;
+    ctx.save(); ctx.translate(ks * 0.18, ks * 0.1); ctx.rotate(windTilt + (f.prop === "umbrellaInsideOut" ? 0.28 : 0));
+    ctx.strokeStyle = "#2a303b"; ctx.lineWidth = Math.max(1, ks * 0.035); ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, f.prop === "hailShield" ? -ks * 0.55 : -ks * 0.85); ctx.stroke();
+    if (f.prop === "umbrellaInsideOut") { ctx.fillStyle = "#6fa8ec"; ctx.beginPath(); ctx.moveTo(-ks * 0.45, -ks * 1.15); ctx.quadraticCurveTo(0, -ks * 0.6, ks * 0.45, -ks * 1.15); ctx.closePath(); ctx.fill(); }
+    else {
+      const top = f.prop === "hailShield" ? -ks * 0.55 : -ks * 0.82;
+      ctx.fillStyle = f.prop === "hailShield" ? "#24324a" : "#3d6fb6"; ctx.beginPath(); ctx.arc(0, top, ks * (f.prop === "hailShield" ? 0.5 : 0.45), Math.PI, 0); ctx.closePath(); ctx.fill();
+      if (f.atmosphere.precip.phase === "freezingRain") { ctx.strokeStyle = "rgba(225,245,255,.95)"; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.arc(0, top, ks * 0.45, Math.PI, 0); ctx.stroke(); }
+      if (f.prop === "hailShield") { ctx.fillStyle = "#fff"; for (const dx of [-0.25, 0.05, 0.3]) { ctx.beginPath(); ctx.arc(ks * dx, top - ks * (0.55 + 0.08 * Math.abs(Math.sin(T * 6 + dx * 9))), ks * 0.035, 0, Math.PI * 2); ctx.fill(); } }
+    }
+    ctx.restore();
+  }
+  ctx.restore();
+
+  // Temperature plaque.
+  if (surface !== "widgetCompact") {
+    ctx.fillStyle = "rgba(14,18,27,.92)"; ctx.beginPath(); ctx.roundRect(kx - ks * 0.35, ky + ks * 0.62, ks * 0.7, ks * 0.26, ks * 0.1); ctx.fill();
+    ctx.fillStyle = "#f4ead0"; ctx.font = `600 ${Math.max(7, ks * 0.19)}px ${getComputedStyle(document.body).fontFamily}`; ctx.textAlign = "center";
+    ctx.fillText(f.temp == null ? "--" : `${Math.round(f.temp)}°`, kx, ky + ks * 0.81);
+  }
+
+  // Second hand + counterweight (app / watch).
+  if (surface === "app" || surface === "watch") {
+    const accent = mono ? [255, 80, 64] : { clear: [196, 161, 90], partlyCloudy: [106, 118, 136], overcast: [106, 118, 136], mist: [126, 141, 158], rain: [74, 143, 231], snow: [95, 143, 191], storm: [200, 75, 49] }[f.category] ?? [78, 91, 110];
+    let acc = accent;
+    if (!mono && f.atmosphere?.air.kind === "dust" && aqRankLocal(f) >= 3 && (f.category === "clear" || f.category === "overcast" || f.category === "partlyCloudy")) acc = mix(acc, [200, 160, 90], 0.5);
+    const sd = ((snapshot ? 24 : (T * 6) % 360) - 90) * Math.PI / 180;
+    ctx.strokeStyle = rgb(acc); ctx.lineWidth = Math.max(1, R * 0.01); ctx.beginPath(); ctx.moveTo(C - R * 0.2 * Math.cos(sd), C - R * 0.2 * Math.sin(sd)); ctx.lineTo(C + R * 0.82 * Math.cos(sd), C + R * 0.82 * Math.sin(sd)); ctx.stroke();
+    ctx.fillStyle = rgb(acc); ctx.beginPath(); ctx.arc(C - R * 0.19 * Math.cos(sd), C - R * 0.19 * Math.sin(sd), R * 0.035, 0, Math.PI * 2); ctx.fill();
+    if (!mono && (f.atmosphere?.precip.phase === "freezingRain" || f.atmosphere?.precip.phase === "hail")) { ctx.fillStyle = "rgba(235,248,255,.95)"; ctx.beginPath(); ctx.arc(C - R * 0.19 * Math.cos(sd), C - R * 0.19 * Math.sin(sd), R * 0.013, 0, Math.PI * 2); ctx.fill(); }
+  }
+  ctx.fillStyle = mono ? "#ff5040" : rgb(handInk); ctx.beginPath(); ctx.arc(C, C, R * 0.035, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+  return { f, optics: o, living, minuteProp: AW.minuteProp(f), sunAlt };
+}
+function aqRankLocal(f) { return ["none", "light", "moderate", "heavy"].indexOf(f.atmosphere.air.tier ?? "none"); }
+
+/* ============================================================================
+   Page shell.
+   ========================================================================== */
+const $ = (s) => document.querySelector(s);
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+
+function buildControls() {
+  $("#scenarios").innerHTML = SCENARIOS.map((s) => `<button class="scn" data-id="${s.id}">${esc(s.zh)}<small>${esc(s.en)}</small></button>`).join("");
+  $("#scenarios").onclick = (e) => { const b = e.target.closest(".scn"); if (b) { ui.scenario = b.dataset.id; ui.view = "single"; render(); } };
+  const opts = {
+    view: [["single", "单个表盘"], ["matrix", "全部场景矩阵"]],
+    solar: [["scenario", "场景默认"], ["noon", "正午"], ["golden", "黄金时段"], ["twilight", "暮光"], ["midnight", "午夜"]],
+    surface: Object.entries(SURFACES).map(([k, v]) => [k, v[0]]),
+    style: STYLES.map((s) => [s, s]),
+    form: FORMS.map((s) => [s, s]),
+    resident: Object.entries(RESIDENTS),
+  };
+  document.querySelectorAll(".seg").forEach((el) => {
+    const key = el.dataset.key;
+    el.innerHTML = opts[key].map(([v, l]) => `<button data-v="${v}">${esc(l)}</button>`).join("");
+    el.onclick = (e) => { const b = e.target.closest("button"); if (b) { ui[key] = b.dataset.v; render(); } };
+  });
+}
+
+const row = (k, v) => `<tr><td>${esc(k)}</td><td>${v}</td></tr>`;
+const chips = (list) => `<div class="chips">${list.map(([n, w]) => `<span class="${w === 0 ? "x" : w >= 2 ? "w" : ""}">${esc(n)}${w > 0 ? " " + (Math.round(w * 10) / 10) : ""}</span>`).join("")}</div>`;
+
+function renderPanel(res) {
+  const { f, optics: o, living, minuteProp } = res;
+  const a = f.atmosphere;
+  const air = a.air.kind === "unknown" ? "unknown（不影响主天气）" : a.air.kind === "clean" ? "clean" : `${a.air.kind} · ${a.air.tier}${a.air.blowing ? " · blowing" : ""}${a.air.visual < 1 ? " · 湿沉降 50%" : ""}`;
+  $("#state").innerHTML = `<table>
+    ${row("天空分类 category", f.category ?? "— (离线)")}
+    ${row("降水 precipitation", `${a.precip.phase} · ${a.precip.intensity}`)}
+    ${row("风 wind", `${a.wind.tier} · ${a.wind.kmh} km/h · 阵风 ${a.wind.gust ?? "—"}`)}
+    ${row("云量 cloud", a.cloud)}
+    ${row("雾 fog", a.fog)}
+    ${row("闷热 mugginess", `${a.mugginess}${a.dewPoint != null ? " · 露点 " + a.dewPoint.toFixed(1) + "°" : ""}`)}
+    ${row("空气 air quality", esc(air))}
+    ${row("太阳高度 / 白天", `${res.sunAlt}° · ${f.isDaylight ? "白天" : "夜晚"}`)}
+    ${row("体感 / 服装", `${f.feels ?? "—"}° · ${f.outfit}`)}
+    ${row("道具 prop", `${f.prop}${f.wearsMask ? " + 口罩 mask" : ""}`)}
+    ${row("严苛天气 severe", AW.severe(f) && !f.offline ? "是" : "否")}
+    ${row("日月透明度", o.celestialAlpha)}
+    ${row("星光/日光透射", o.transmittance)}
+    ${row("盘面冷灰 cooling", o.cooling.toFixed(2))}
+    ${row("空气盘面微偏", o.tint ? `${o.tint.kind} ${o.tint.mix.toFixed(2)}` : "—")}
+    ${row("外圈光环", AW.rimResponse(f))}
+    ${row("玻璃与背景层", `<div class="chips">${o.layers.map((l) => `<span>${esc(l)}</span>`).join("")}</div>`)}
+  </table>`;
+  const lh = ui.form === "ambient" ? living : ui.form === "classic" ? "classic" : ui.form;
+  $("#pools").innerHTML = `
+    <h2>时针小剧场 Keeper Vignettes</h2>${chips(AW.vignettes(f))}
+    <h2>秒针角色 Second-Hand Actors</h2>${chips(AW.actors(f))}<p class="note">风精灵飘物：${esc(AW.windCloudParticles(f))}</p>
+    <h2>表缘客串 Rim Cameos</h2>${chips(AW.cameos(f))}
+    <h2>分针推动者 Minute-Hand Movers</h2>${chips(AW.movers(f))}
+    <h2>分针生活道具 Minute-Hand Living Prop</h2><p>${esc(minuteProp ?? "— (分针净空)")}</p>
+    <h2>灵动指针 Ambient Living Hand</h2><p>${esc(AW.ambientLivingHand(f))}${ui.form !== "ambient" ? ` <span class="note">(当前固定：${esc(lh)})</span>` : ""}</p>`;
+  const bad = AW.contradictions(f, minuteProp, AW.ambientLivingHand(f));
+  const pools = [AW.actors(f), AW.movers(f)].map((p) => p.filter(([, w]) => w > 0).length);
+  const thin = pools.some((c) => c < 3);
+  $("#checks").innerHTML = (bad.length ? `<div class="warnbox">矛盾：${bad.map(esc).join("、")}</div>` : `<div class="okbox">无规则矛盾（夜墨镜 / 大风晾衣 / 暴风雪落叶 / 雨夜星河）</div>`)
+    + (thin ? `<div class="warnbox">角色池过窄：秒针 ${pools[0]}、分针 ${pools[1]}（目标 ≥ 3）</div>` : `<div class="okbox">角色池宽度：秒针 ${pools[0]}、分针 ${pools[1]}</div>`);
+}
+
+let raf = 0;
+function render() {
+  document.querySelectorAll(".scn").forEach((b) => b.classList.toggle("on", b.dataset.id === ui.scenario));
+  document.querySelectorAll(".seg").forEach((el) => el.querySelectorAll("button").forEach((b) => b.classList.toggle("on", ui[el.dataset.key] === b.dataset.v)));
+  cancelAnimationFrame(raf);
+  const scn = SCENARIOS.find((s) => s.id === ui.scenario);
+  const opts = (t) => ({ surface: ui.surface, style: ui.style, form: ui.form, resident: ui.resident, solar: ui.solar, t });
+  if (ui.view === "matrix") {
+    $("#dial").style.display = "none"; const m = $("#matrix"); m.style.display = "grid";
+    m.innerHTML = SCENARIOS.map((s) => `<figure data-id="${s.id}"><canvas></canvas><figcaption>${esc(s.zh)}</figcaption></figure>`).join("");
+    m.querySelectorAll("figure").forEach((fig) => { const s = SCENARIOS.find((x) => x.id === fig.dataset.id); drawDial(fig.querySelector("canvas"), s, { ...opts(7.3), surface: ui.surface === "app" ? "widgetFull" : ui.surface }); });
+    m.onclick = (e) => { const fig = e.target.closest("figure"); if (fig) { ui.scenario = fig.dataset.id; ui.view = "single"; render(); } };
+    renderPanel(drawDial(document.createElement("canvas"), scn, opts(7.3)));
+    return;
+  }
+  $("#matrix").style.display = "none"; $("#dial").style.display = "block";
+  const start = performance.now();
+  const frame = () => { const res = drawDial($("#dial"), scn, opts((performance.now() - start) / 1000)); if (!raf) renderPanel(res); if (ui.surface === "app") raf = requestAnimationFrame(frame); };
+  raf = 0; frame();
+}
+
+buildControls();
+const q = new URLSearchParams(location.search);
+for (const k of Object.keys(ui)) if (q.has(k)) ui[k] = q.get(k);
+render();
+</script>
+</body>
+</html>
