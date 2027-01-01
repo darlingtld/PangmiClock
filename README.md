@@ -6,13 +6,14 @@ An analog clock for iPad, iPhone, Apple Watch, and the browser that wears the we
 
 ## What is on the dial
 
-- **Temperature Keeper and Keeper Carriage**: The Keeper rides inside a gravity-leveled carriage built straight into the hour hand, complete with a cast lower temperature plaque and an unobstructed pointer tip. He dresses for the feels-like temperature (体感): snowman, down parka, wool coat, vest, T-shirt, or straw hat and fan, plus an umbrella in rain or sunglasses in harsh sun. Across the day he cycles through 12 idle vignettes, from sitting on the carriage rim swinging his legs to sipping a warm cup, peering through a spyglass, or nodding off late at night. Tap him directly for a hop and a fresh vignette.
-- **Second-Hand Actors and Rim Cameos**: Thirteen rotating actors push the weather second hand, reacting to wind, weather, time of day, and solar seasons, joined by occasional Rim Cameos along the dial edge. Double-tap the dial (or press `r` on a hardware keyboard) to roll a new actor immediately.
-- **Minute-Hand Movers**: The minute hand jumps once a minute with a damped station-clock bounce. Thirteen rotating creatures, weather forces, and horological miniatures trigger that jump across five physical motions: swooping birds, origami crane, monarch butterfly, a rain tree frog and brass cricket leaping off the chapter ring, falling raindrops, snowballs, starlight sparks, breeze-driven dandelion seeds and seasonal leaves, and a watchmaker's brass mallet boosted on quarter hours. Tap the outer minute hand (or press `m`) to summon a live preview.
-- **Five Hand Styles and Artistic Rim**: Switch between `Observatory`, `Ink Brush`, `Oil Painting`, `Art Deco`, and `Bauhaus` in Settings. Each style transforms the hands, the Keeper Carriage, the Keeper's brushwork, and the dynamic halo floating in the black surround outside the engraved astrolabe rehaut.
-- **Temperature and weather on the glass**:
+- **Temperature Keeper, Hour-Hand Residents, and Keeper Carriage**: The Keeper and four animal companions (Pangmi Cat, Little Bear, Little Fox, Little Rabbit) take turns riding inside a gravity-leveled carriage built straight into the hour hand, with a cast lower temperature plaque and an unobstructed pointer tip. They dress for the feels-like temperature (体感): snowman, down parka, wool coat, vest, T-shirt, or straw hat and fan, layered with daytime-only sunglasses in hot clear sun, a rain umbrella, a braced low-held shield umbrella in hail, an inside-out umbrella in storms or gale-force rain, and a miniature mask (or pulled-up scarf) in PM2.5 haze and sandstorms. Across the day they cycle through 19 weather-gated vignettes, including wiping fogged glass, bracing their hat in strong wind, and warming their hands in the cold, with wind lean, cold shiver, and visible breath puffs. Tap the Keeper for a hop and a fresh vignette.
+- **Second-Hand Actors, Rim Cameos, and Minute-Hand Living Props**: Thirteen rotating actors push the weather second hand with strict severe-weather exclusions, rain and storm mini umbrellas, and climate-matched wind particles (leaves, snow, or sand), joined by occasional Rim Cameos along the dial edge. Along near-horizontal minute hands, restrained living props match the sky: sunny laundry, rain beads, celadon wind chimes, dusk paper lanterns, or calm-snow frost icicles. Double-tap the dial (or press `r` on a hardware keyboard) to roll a new actor immediately.
+- **Minute-Hand Movers and Living Hands**: The minute hand jumps once a minute with a damped station-clock bounce triggered by thirteen weather-gated creatures, weather forces, and horological miniatures. In `Ambient` mode, Living Hands adapt automatically to the Atmospheric Profile: `Brass Express` in storms, hail, and sandstorms, `Living Branch` in snow and blizzards, `Koi & Swallows` in rain and mist, `Wind Leaves` in dry high wind, and `Star Stream` on clear nights. Tap the outer minute hand (or press `m`) to summon a live preview.
+- **Five Hand Styles and Artistic Rim**: Switch between `Observatory`, `Ink Brush`, `Oil Painting`, `Art Deco`, and `Bauhaus` in Settings. Each style transforms the hands, the Keeper Carriage, the Keeper's brushwork, and the dynamic halo floating in the black surround outside the engraved astrolabe rehaut, with restrained outer-halo responses to lightning storms, blizzards, severe sandstorms, and gales.
+- **All-weather optics and air quality on the glass**:
   - Cold weather adds fern frost, icicles on markers and hands, and white rime. Heat warms the dial with glowing copper edges and rising heat shimmer.
-  - Rain streaks down the crystal, fog mists the glass with drips, snow builds a drift, storms flash lightning, sun flares glint across the plate, and clear nights scatter twinkling and shooting stars.
+  - Background cloud decks, wind-slanted rain and snow, drizzle vs downpour intensity tiers, freezing-rain glaze sheen, faceted hailstones, rime-fog frost, blizzard driving snow, and PM2.5 haze / blowing sandstorm veils all layer coherently across the crystal while keeping time-telling crisp.
+  - Sun and Moon discs attenuate smoothly under clouds, fog, and sandstorms without losing astronomical orientation, and twilight cooling carries weather mood cleanly through sunrise and sunset.
 - **Sky, calendar, and Almanac Scrub**:
   - The Sun and Moon sit at their real astronomical positions, with accurate lunar phase and twilight shifts.
   - The plate prints both Gregorian and Chinese lunisolar dates (农历), marking each of the 24 solar terms (节气) on its entry day.
@@ -25,7 +26,7 @@ PangmiClock is not on the App Store yet. You can install the prebuilt `.ipa` fro
 
 ### Option 1: Install the prebuilt `.ipa` (no Xcode required)
 
-You need an iPhone or iPad on **iOS 15 / iPadOS 15 or later**. Download `PangmiClock-v1.0.0.ipa` from the latest [GitHub Release](https://github.com/darlingtld/PangmiClock/releases/latest). It includes the Home Screen widgets and live weather, but not the Apple Watch app (use Option 2 for that).
+You need an iPhone or iPad on **iOS 15 / iPadOS 15 or later**. Download `PangmiClock-v1.1.0.ipa` from the latest [GitHub Release](https://github.com/darlingtld/PangmiClock/releases/latest). It includes the Home Screen widgets and live weather, but not the Apple Watch app (use Option 2 for that).
 
 An `.ipa` cannot be opened directly on the device. Pick one of these tools to sign and install it:
 
@@ -39,13 +40,13 @@ An `.ipa` cannot be opened directly on the device. Pick one of these tools to si
 **Sideloadly**
 
 1. Install Sideloadly on your computer and connect the device by USB. Tap **Trust** on the device if asked.
-2. Drag `PangmiClock-v1.0.0.ipa` into Sideloadly.
+2. Drag `PangmiClock-v1.1.0.ipa` into Sideloadly.
 3. Enter your Apple Account and click **Start**.
 
 **AltStore or SideStore**
 
 1. Set up the tool once by following the [AltStore guide](https://faq.altstore.io/) or the [SideStore guide](https://docs.sidestore.io/docs/installation/prerequisites).
-2. Download `PangmiClock-v1.0.0.ipa` on your iPhone or iPad.
+2. Download `PangmiClock-v1.1.0.ipa` on your iPhone or iPad.
 3. Open AltStore or SideStore, go to **My Apps**, tap **+**, and choose the file. AltStore needs AltServer running on the same network. SideStore needs its VPN turned on.
 
 **TrollStore** (only iOS 15.0 to 16.6.1, 16.7 RC, and 17.0): share the `.ipa` to TrollStore and tap **Install**. You can skip the steps below.
@@ -57,7 +58,7 @@ An `.ipa` cannot be opened directly on the device. Pick one of these tools to si
 
 **Renewing and updating**: a free Apple Account signature expires after 7 days, and the app stops opening until you renew it. Renew it, or update to a newer release, by installing over the existing app with the same tool and Apple Account. Don't delete the app first, so your places and settings are kept. A free account also allows only 3 sideloaded apps per device, and AltStore or SideStore counts as one of them.
 
-> **Building the sideload `.ipa` yourself**: run `./app/Scripts/build_sideload_ipa.sh --version v1.0.0` on a Mac with Xcode. Outputs land in `app/build-release/` (gitignored).
+> **Building the sideload `.ipa` yourself**: run `./app/Scripts/build_sideload_ipa.sh --version v1.1.0` on a Mac with Xcode. Outputs land in `app/build-release/` (gitignored).
 
 ### Option 2: Install with Xcode (includes Apple Watch app)
 
@@ -154,7 +155,7 @@ cd app && xcodebuild -project PangmiClock.xcodeproj -scheme PangmiClock -configu
 
 ## Weather data
 
-Weather comes from [Open-Meteo](https://open-meteo.com): the forecast API for current and 72-hour weather, and the historical archive API for Almanac Scrub. The free tier requires no API key. To use commercial endpoints, set `OPEN_METEO_API_KEY` in `app/project.yml`. There is no backend server: the app and widgets call Open-Meteo directly and share cached forecasts through the App Group.
+Weather and air quality come from [Open-Meteo](https://open-meteo.com): the forecast API (with 15-minute temperatures and 10 m wind gusts) for current and 72-hour weather, the historical archive API for Almanac Scrub, and the decoupled Air Quality API for PM2.5 haze and dust/sandstorms (cached independently so Air Quality rate limits never affect core forecasts). The free tier requires no API key. To use commercial endpoints, set `OPEN_METEO_API_KEY` in `app/project.yml`. There is no backend server: the app, widgets, Watch, and Web Dial call Open-Meteo directly and share cached forecasts through the App Group or browser storage.
 
 ## Repository layout
 
@@ -162,7 +163,9 @@ Weather comes from [Open-Meteo](https://open-meteo.com): the forecast API for cu
 |---|---|
 | `app/App` | SwiftUI app: clock screen, settings, places, telemetry, Observatory Pass |
 | `app/Widget` | WidgetKit extension for Home Screen and StandBy |
-| `app/Packages/ClockCore` | Swift package. `ClockCore`: weather, astronomy, lunar calendar, settings. `DialKit`: the dial, hands, Keeper Carriage, artistic rim, and companions renderer. `CAstronomy`: Astronomy Engine |
+| `app/Watch` | Apple Watch (`watchOS 11+`) companion app and `WatchConnectivity` sync receiver |
+| `app/WatchWidget` | watchOS WidgetKit complications and Smart Stack widgets |
+| `app/Packages/ClockCore` | Swift package. `ClockCore`: weather, Atmospheric Profile, Air Quality, astronomy, lunar calendar, settings. `DialKit`: the dial, hands, Keeper Carriage, artistic rim, glass layers, and companions renderer. `CAstronomy`: Astronomy Engine |
 | `web/` | Standalone browser **Web Dial** PWA (`TypeScript`, `astronomy-engine`, Canvas 2D, Preact), auto-deployed to GitHub Pages and Cloudflare Workers |
 | `spec/SPEC.md` | Build-ready product and technical specification |
 | `GLOSSARY.md` | Domain vocabulary |
