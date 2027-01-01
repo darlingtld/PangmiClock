@@ -14,6 +14,8 @@ public enum MinuteHandProp: String, CaseIterable, Sendable, Equatable, Hashable 
     case windChime
     /// Clear/cloudy dusk & calm night: warm glowing miniature paper lantern.
     case duskLantern
+    /// Calm/breezy snow or sub-freezing dry frost: thin top-edge snow dusting + 3 tiny translucent icicles (spec §2.4).
+    case frostIcicles
 }
 
 /// The 5 sunny-day laundry silhouettes rotated deterministically per hour.
@@ -83,31 +85,45 @@ public enum MinuteHandPropDirector {
     static func selectProp(for frame: DialFrame) -> MinuteHandProp? {
         let wx = frame.weather
         let offline = wx.freshness == .unavailable
+        let atm = wx.atmosphere
         let cat = offline ? nil : wx.category
 
-        // Extreme storm or snow keeps the Minute Hand clear.
-        if cat == .storm || cat == .snow { return nil }
+        // Severe storms, hail, and blizzards keep the Minute Hand clear (spec §2.4).
+        if cat == .storm || atm.precipitation.phase == .hail || atm.isBlizzard(category: cat) { return nil }
 
-        // 1. Rain or mist -> clinging lower-edge water beads.
+        // 1. Rain (incl. drizzle & freezing rain) or mist -> clinging lower-edge water beads.
         if cat == .rain || cat == .mist { return .rainBeads }
 
         let sunAlt = frame.sky.sunAltitude
         let feels = offline ? 18.0 : (wx.feelsLike ?? wx.temperature ?? 18.0)
         let wind = offline ? 6.0 : (wx.windSpeed ?? 0.0)
+        let gust = offline ? 0.0 : (atm.wind.gustKmh ?? 0.0)
+        let calmish = wind < 29.0 && gust < 45.0
+        let airOk = offline || ((atm.airQuality.hazeTier ?? .light) < .moderate && atm.airQuality.dustTier == nil)
+        let severeDust = !offline && atm.airQuality.isSevereDust
 
-        // 2. Sunny / partly-cloudy warm daytime -> hanging laundry line (centerpiece!).
+        // 2. Calm/breezy snow or sub-freezing dry frost -> thin snow tuft + 3 tiny hanging icicles.
+        if cat == .snow {
+            return calmish ? .frostIcicles : nil
+        }
+        if !offline && feels <= 0.0 && atm.precipitation.phase == .none && !severeDust {
+            return .frostIcicles
+        }
+
+        // 3. Sunny / partly-cloudy warm calm daytime -> hanging laundry line (gated against wind, mugginess, haze/dust).
         let sunny = offline || cat == .clear || cat == .partlyCloudy
-        if sunny && sunAlt > 8.0 && feels >= 8.0 {
+        let notOppressive = offline || atm.mugginess != .oppressive
+        if sunny && sunAlt > 8.0 && feels >= 8.0 && calmish && notOppressive && airOk {
             return .laundry
         }
 
-        // 3. Breezy dry non-laundry daytime -> celadon glass wind-chime (`fūrin`).
-        if wind >= 12.0 && sunAlt >= 4.0 {
+        // 4. Breezy dry non-laundry daytime -> celadon glass wind-chime (gated against gale & gust >= 50 km/h; ticket 074).
+        if wind >= 12.0 && wind < 50.0 && !atm.isGaleOrStronger && gust < 50.0 && sunAlt >= 4.0 && !severeDust {
             return .windChime
         }
 
-        // 4. Calm dry dusk & night -> warm glowing miniature paper lantern.
-        if sunAlt < 4.0 {
+        // 5. Calm dry dusk & night -> warm glowing miniature paper lantern (gated against wind & severe dust).
+        if sunAlt < 4.0 && calmish && !severeDust {
             return .duskLantern
         }
 
@@ -131,7 +147,7 @@ public enum MinuteHandPropDirector {
     private static func propIntersectsPrinting(prop: MinuteHandProp, minuteDeg: Double,
                                                C: CGPoint, R: CGFloat, rect: CGRect) -> Bool {
         let a = (minuteDeg - 90.0) * .pi / 180.0
-        let fracs: [CGFloat] = prop == .laundry ? laundryFractions : [0.43]
+        let fracs: [CGFloat] = (prop == .laundry || prop == .frostIcicles) ? laundryFractions : [0.43]
         let g = R * 0.075
         let padded = rect.insetBy(dx: -g * 0.45, dy: -g * 0.45)
         for f in fracs {
@@ -278,6 +294,30 @@ struct MinuteHandPropPainter {
                 bc.fill(Path(ellipseIn: CGRect(x: pin.x - beadR * 0.45, y: pin.y + dropY,
                                                width: beadR * 0.65, height: beadR * 0.65)),
                         with: .color(.white.opacity(0.75)))
+            }
+
+        case .frostIcicles:
+            // Thin soft snow dusting along top edge + 3 tiny translucent hanging icicles (spec §2.4).
+            let iceFill = theme.isDark ? Color(hex: 0xDDF0FF).opacity(0.82) : Color(hex: 0xC6E3FA).opacity(0.88)
+            let iceEdge = theme.isDark ? Color.white.opacity(0.60) : Color(hex: 0x5A82B4).opacity(0.70)
+            for (i, frac) in MinuteHandPropDirector.laundryFractions.enumerated() {
+                let pin = pinPoint(frac: frac, minuteDeg: minuteDeg)
+                let icicleLen = g * (i == 1 ? 0.92 : 0.64)
+                let halfW = g * (i == 1 ? 0.14 : 0.11)
+                var icicle = Path()
+                icicle.move(to: CGPoint(x: pin.x - halfW, y: pin.y - g * 0.04))
+                icicle.addLine(to: CGPoint(x: pin.x + halfW, y: pin.y - g * 0.04))
+                icicle.addLine(to: CGPoint(x: pin.x, y: pin.y + icicleLen))
+                icicle.closeSubpath()
+                c.fill(icicle, with: .color(iceFill))
+                c.stroke(icicle, with: .color(iceEdge), lineWidth: max(0.6, g * 0.04))
+                // Soft snow cap resting on the upper edge opposite the icicle.
+                let a = (minuteDeg - 90.0) * .pi / 180.0
+                let topX = C.x + R * frac * CGFloat(cos(a))
+                let topY = C.y + R * frac * CGFloat(sin(a)) - bladeBottomOffset(frac: frac, minuteDeg: minuteDeg)
+                c.fill(Path(ellipseIn: CGRect(x: topX - g * 0.30, y: topY - g * 0.14,
+                                              width: g * 0.60, height: g * 0.22)),
+                       with: .color(.white.opacity(theme.isDark ? 0.85 : 0.95)))
             }
         }
     }

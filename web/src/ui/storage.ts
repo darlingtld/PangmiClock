@@ -1,6 +1,8 @@
 import {
+  aqLocationKeyStorageName,
   locationKeyStorageName,
   preferredLanguage,
+  type AirQualitySnapshot,
   type DialLanguage,
   type HandForm,
   type HandRotationCadence,
@@ -33,12 +35,14 @@ const SETTINGS_KEY = "pangmi.web.settings.v1";
 const PLACES_KEY = "pangmi.web.places.v1";
 const CACHE_INDEX_KEY = "pangmi.web.wxcache.index.v1";
 const CACHE_PREFIX = "pangmi.web.wx.";
+const AQ_CACHE_PREFIX = "pangmi.web.aq.";
 const MAX_SAVED_PLACES = 10;
 const MAX_EXTRA_CACHE_CELLS = 16;
 const MAX_CACHE_AGE_MS = 7 * 86_400_000;
 
 export const FORECAST_REFRESH_TTL_MS = 30 * 60_000; // 30 minutes (spec §8b.3)
 export const ARCHIVE_REFRESH_TTL_MS = 7 * 86_400_000; // 7 days (spec §8b.3)
+export const AQ_REFRESH_TTL_MS = 180 * 60_000; // 180 minutes (spec §7.2, §8b.3)
 
 export function defaultSettings(): WebSettings {
   const langs = typeof navigator !== "undefined" ? (navigator.languages ?? [navigator.language]) : ["en"];
@@ -127,6 +131,50 @@ export function loadCachedSnapshot(lat: number, lon: number, archive = false): W
     return JSON.parse(raw) as WeatherSnapshot;
   } catch {
     return null;
+  }
+}
+
+export function loadCachedAirQuality(lat: number, lon: number): AirQualitySnapshot | null {
+  try {
+    const raw = localStorage.getItem(AQ_CACHE_PREFIX + aqLocationKeyStorageName(lat, lon));
+    if (!raw) return null;
+    return JSON.parse(raw) as AirQualitySnapshot;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedAirQuality(lat: number, lon: number, snapshot: AirQualitySnapshot): void {
+  try {
+    localStorage.setItem(AQ_CACHE_PREFIX + aqLocationKeyStorageName(lat, lon), JSON.stringify(snapshot));
+  } catch {
+    // Ignore storage quota errors
+  }
+}
+
+export function loadCachedAirQualityWindow(lat: number, lon: number, startIso: string): AirQualitySnapshot | null {
+  try {
+    const raw = localStorage.getItem(`${AQ_CACHE_PREFIX}hist_${aqLocationKeyStorageName(lat, lon)}_${startIso}`);
+    if (!raw) return null;
+    return JSON.parse(raw) as AirQualitySnapshot;
+  } catch {
+    return null;
+  }
+}
+
+export function saveCachedAirQualityWindow(
+  lat: number,
+  lon: number,
+  startIso: string,
+  snapshot: AirQualitySnapshot,
+): void {
+  try {
+    localStorage.setItem(
+      `${AQ_CACHE_PREFIX}hist_${aqLocationKeyStorageName(lat, lon)}_${startIso}`,
+      JSON.stringify(snapshot),
+    );
+  } catch {
+    // Ignore storage quota errors
   }
 }
 

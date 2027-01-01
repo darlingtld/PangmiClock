@@ -149,9 +149,13 @@ struct SkyTests {
 
 @Suite("Weather")
 struct WeatherTests {
-    @Test("WMO codes map to the seven categories", arguments: [
-        (0, WeatherCategory.clear), (1, .clear), (2, .partlyCloudy), (3, .overcast), (45, .mist),
-        (55, .rain), (66, .snow), (73, .snow), (82, .rain), (86, .snow), (95, .storm), (99, .storm),
+    @Test("WMO codes (29 codes + decade fallback) map to the seven categories", arguments: [
+        (0, WeatherCategory.clear), (1, .clear), (2, .partlyCloudy), (3, .overcast),
+        (45, .mist), (48, .mist), (42, .mist),
+        (51, .rain), (55, .rain), (56, .rain), (57, .rain),
+        (61, .rain), (65, .rain), (66, .rain), (67, .rain), (82, .rain),
+        (71, .snow), (73, .snow), (77, .snow), (86, .snow),
+        (95, .storm), (96, .storm), (97, .storm), (99, .storm), (98, .storm),
     ])
     func wmo(_ code: Int, _ category: WeatherCategory) {
         #expect(WeatherCategory(wmoCode: code) == category)
@@ -221,33 +225,121 @@ struct WeatherTests {
         #expect(marks.map(\.isSnow) == [false, true])
     }
 
-    @Test("Open-Meteo decode drops hours with missing code or temperature")
+    @Test("Open-Meteo decode carries forward null weather_code and drops hours missing temperature")
     func decode() throws {
         let json = """
         {"latitude":39.9,"longitude":116.4,"hourly":{"time":[1800000000,1800003600,1800007200],
-        "weather_code":[0,null,61],"temperature_2m":[5.5,6,null],"apparent_temperature":[3,4,5],
+        "weather_code":[61,null,61],"temperature_2m":[5.5,6,null],"apparent_temperature":[3,4,5],
         "precipitation_probability":[0,10,null],"precipitation":[0,0,0],"cloud_cover":[0,0,0],
-        "pressure_msl":[1020,1019,1018],"wind_speed_10m":[1,2,3],"uv_index":[0,0,0],"relative_humidity_2m":[40,41,42]}}
+        "pressure_msl":[1020,1019,1018],"wind_speed_10m":[1,2,3],"wind_gusts_10m":[5,12,20],
+        "uv_index":[0,0,0],"relative_humidity_2m":[40,41,42]}}
         """
         let s = try OpenMeteoProvider.decode(Data(json.utf8), fetchedAt: Date())
-        #expect(s.hours.count == 1)
-        #expect(s.hours[0].temperature == 5.5 && s.hours[0].category == .clear)
+        #expect(s.hours.count == 2)
+        #expect(s.hours[0].temperature == 5.5 && s.hours[0].category == .rain && s.hours[0].windGusts == 5)
+        #expect(s.hours[1].temperature == 6 && s.hours[1].weatherCode == 61 && s.hours[1].windGusts == 12)
         #expect(throws: WeatherError.malformed) { try OpenMeteoProvider.decode(Data("{}".utf8), fetchedAt: Date()) }
     }
 
-    @Test("Request uses commercial host only with a key and keeps weight-neutral 8h + 2 m15 split")
+    @Test("Request uses commercial hosts only with a key and requests 9h + 2 m15 + 6 AQ vars")
     func endpoint() {
         let free = OpenMeteoProvider(apiKey: nil).request(latitude: 39.9, longitude: 116.4).url!
         let paid = OpenMeteoProvider(apiKey: "k").request(latitude: 39.9, longitude: 116.4).url!
         #expect(free.host == "api.open-meteo.com" && !free.query!.contains("apikey"))
         #expect(paid.host == "customer-api.open-meteo.com" && paid.query!.contains("apikey=k"))
-        #expect(OpenMeteoProvider.hourlyVariables.count == 8)
+        #expect(OpenMeteoProvider.hourlyVariables.count == 9)
+        #expect(OpenMeteoProvider.hourlyVariables.contains("wind_gusts_10m"))
         #expect(OpenMeteoProvider.minutely15Variables.count == 2)
+        #expect(OpenMeteoProvider.airQualityVariables.count == 6)
         let q = free.query!
         #expect(q.contains("past_hours=24") && q.contains("forecast_hours=72"))
         #expect(q.contains("past_minutely_15=100") && q.contains("forecast_minutely_15=288"))
         #expect(q.contains("minutely_15=temperature_2m,apparent_temperature"))
         #expect(!q.contains("current="))
+        let freeAQ = OpenMeteoProvider(apiKey: nil).airQualityRequest(latitude: 39.92, longitude: 116.41).url!
+        let paidAQ = OpenMeteoProvider(apiKey: "k").airQualityRequest(latitude: 39.92, longitude: 116.41).url!
+        #expect(freeAQ.host == "air-quality-api.open-meteo.com")
+        #expect(paidAQ.host == "customer-air-quality-api.open-meteo.com" && paidAQ.query!.contains("apikey=k"))
+    }
+
+    @Test("AtmosphericProfile classifies precipitation, wind, mugginess, AQ haze/dust, wet attenuation, and daylight props")
+    func atmosphericProfileAndProps() {
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+
+        // Freezing rain (66): category .rain, phase .freezingRain, Forecast Ring keeps ice mark
+        let frHour = HourWeather(time: t0, weatherCode: 66, temperature: -1, apparentTemperature: -5,
+                                 precipitationProbability: 80, precipitation: 3.0, cloudCover: 100,
+                                 pressure: 1008, windSpeed: 14, windGusts: 24, uvIndex: 0, humidity: 95)
+        let frProfile = AtmosphericProfile.derive(hour: frHour)
+        #expect(frHour.category == .rain)
+        #expect(frProfile.precipitation.phase == .freezingRain)
+        #expect(frProfile.precipitation.intensity == .moderate)
+        let frSnap = WeatherSnapshot(latitude: 0, longitude: 0, fetchedAt: t0, hours: [
+            HourWeather(time: t0, weatherCode: 0, temperature: 0, apparentTemperature: 0,
+                        precipitationProbability: 0, precipitation: 0, cloudCover: 0,
+                        pressure: 1010, windSpeed: 5, uvIndex: 0, humidity: 50),
+            HourWeather(time: t0.addingTimeInterval(3600), weatherCode: 66, temperature: -1, apparentTemperature: -5,
+                        precipitationProbability: 80, precipitation: 3.0, cloudCover: 100,
+                        pressure: 1008, windSpeed: 14, uvIndex: 0, humidity: 95),
+        ])
+        #expect(frSnap.forecastMarks(at: t0.addingTimeInterval(60)).first?.isSnow == true)
+
+        // WMO 96 hail gate (< 2.5 mm/h -> rain.heavy, >= 2.5 mm/h -> hail.light); 99 -> hail.heavy
+        #expect(PrecipitationState.resolve(wmoCode: 96, precipitation: 1.0) == PrecipitationState(phase: .rain, intensity: .heavy))
+        #expect(PrecipitationState.resolve(wmoCode: 96, precipitation: 3.0) == PrecipitationState(phase: .hail, intensity: .light))
+        #expect(PrecipitationState.resolve(wmoCode: 99, precipitation: 0.5) == PrecipitationState(phase: .hail, intensity: .heavy))
+
+        // Hail prop -> .hailShield; clear warm night -> NO sunglasses
+        let hailProfile = AtmosphericProfile(precipitation: .init(phase: .hail, intensity: .heavy))
+        #expect(KeeperProp(category: .storm, temperature: 24, isDaylight: true, atmosphere: hailProfile) == .hailShield)
+        #expect(KeeperProp(category: .clear, temperature: 28, isDaylight: true) == .sunglasses)
+        #expect(KeeperProp(category: .clear, temperature: 28, isDaylight: false) == .none)
+
+        // Rain with gale gust >= 50 km/h blows umbrella inside-out
+        let gustyRain = AtmosphericProfile(precipitation: .init(phase: .rain, intensity: .moderate),
+                                           wind: WindState(speedKmh: 35, gustKmh: 55))
+        #expect(KeeperProp(category: .rain, temperature: 18, isDaylight: true, atmosphere: gustyRain) == .umbrellaInsideOut)
+
+        // Sandstorm dust vs haze + 50% wet-deposition attenuation when precip >= 2.5 mm/h
+        let dryDust = AirQualityState.classify(
+            hour: AirQualityHour(time: t0, pm25: 180, pm10: 1200, dust: 1500, aerosolOpticalDepth: 0.9),
+            windKmh: 42, gustKmh: 65, precipitationMm: 0
+        )
+        #expect(dryDust == .dust(tier: .heavy, blowing: true, hazeUnder: .heavy, visualAttenuation: 1.0))
+        #expect(dryDust.wearsMask)
+        #expect(KeeperProp(category: .clear, temperature: 30, isDaylight: true,
+                           atmosphere: AtmosphericProfile(airQuality: dryDust)) == .none)
+
+        let wetHaze = AirQualityState.classify(
+            hour: AirQualityHour(time: t0, pm25: 90, pm10: 110, dust: 10, aerosolOpticalDepth: 0.5),
+            windKmh: 10, gustKmh: 18, precipitationMm: 4.0
+        )
+        #expect(wetHaze == .haze(tier: .moderate, visualAttenuation: 0.5))
+
+        // Magnus dew-point mugginess (33°C @ 78% RH -> ~28.6°C dew point -> oppressive)
+        let dp = Mugginess.dewPointCelsius(temperature: 33, relativeHumidity: 78)
+        #expect(dp > 27 && dp < 30)
+        #expect(Mugginess(dewPointCelsius: dp) == .oppressive)
+    }
+
+    @Test("Air Quality decode preserves nulls and returns nil on all-null pre-2022 responses")
+    func airQualityDecode() throws {
+        let allNull = """
+        {"latitude":39.9,"longitude":116.4,"hourly":{"time":[1600000000,1600003600],
+        "pm2_5":[null,null],"pm10":[null,null],"dust":[null,null],"aerosol_optical_depth":[null,null]}}
+        """
+        #expect(try OpenMeteoProvider.decodeAirQuality(Data(allNull.utf8), fetchedAt: Date()) == nil)
+
+        let partial = """
+        {"latitude":39.9,"longitude":116.4,"hourly":{"time":[1800000000,1800003600],
+        "pm2_5":[null,82.5],"pm10":[null,105.0],"dust":[null,12.0],"aerosol_optical_depth":[null,0.55],
+        "us_aqi":[null,165],"european_aqi":[null,92]}}
+        """
+        let decoded = try OpenMeteoProvider.decodeAirQuality(Data(partial.utf8), fetchedAt: Date())
+        let aq = try #require(decoded)
+        #expect(aq.hours.count == 2)
+        #expect(aq.hours[0].pm25 == nil && !aq.hours[0].hasAnyReading)
+        #expect(aq.hours[1].pm25 == 82.5 && aq.hours[1].usAQI == 165)
     }
 
     @Test("Open-Meteo 8h + 2 m15 split aligns full-hour temperatures and retains quarterHours + elevation")
@@ -322,8 +414,14 @@ struct WeatherTests {
 
     actor CountingProvider: WeatherDataProvider {
         var calls = 0
+        var aqCalls = 0
         var result: Result<WeatherSnapshot, WeatherError>
-        init(_ result: Result<WeatherSnapshot, WeatherError>) { self.result = result }
+        var aqResult: Result<AirQualitySnapshot?, WeatherError>
+        init(_ result: Result<WeatherSnapshot, WeatherError>,
+             aqResult: Result<AirQualitySnapshot?, WeatherError> = .success(nil)) {
+            self.result = result
+            self.aqResult = aqResult
+        }
         func forecast(latitude: Double, longitude: Double) async throws -> WeatherSnapshot {
             calls += 1
             return try result.get()
@@ -332,6 +430,56 @@ struct WeatherTests {
             calls += 1
             return try result.get()
         }
+        func airQuality(latitude: Double, longitude: Double) async throws -> AirQualitySnapshot? {
+            aqCalls += 1
+            return try aqResult.get()
+        }
+        func airQualityArchive(latitude: Double, longitude: Double, start: Date, end: Date) async throws -> AirQualitySnapshot? {
+            aqCalls += 1
+            return try aqResult.get()
+        }
+    }
+
+    @Test("Air Quality sub-cap, isolated 429 backoff, and Almanac Scrub window date gate never block Forecast")
+    func airQualityQuotaAndBackoffIsolation() async {
+        let s = Self.store()
+        s.hasObservatoryPass = true
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let wx = Self.snapshot(fetchedAt: t0, hours: [(0, 0, 20, 0)])
+        let aqSnap = AirQualitySnapshot(latitude: 39.9, longitude: 116.4, fetchedAt: t0, hours: [
+            AirQualityHour(time: t0, pm25: 90, pm10: 120, dust: 15, aerosolOpticalDepth: 0.65),
+        ])
+
+        // 1. AQ 429 backs off AQ only; Forecast still succeeds cleanly!
+        let aqFailing = CountingProvider(.success(wx), aqResult: .failure(.http(429)))
+        let svc = WeatherService(store: s, provider: aqFailing)
+        #expect(await svc.airQuality(latitude: 39.9, longitude: 116.4, now: t0) == nil)
+        #expect(s.airQualityBackoffUntil() > t0.addingTimeInterval(40))
+        #expect(s.backoffUntil() <= t0)
+        #expect(await svc.snapshot(latitude: 39.9, longitude: 116.4, maxAge: 0, now: t0) == wx)
+        #expect(await aqFailing.calls == 1)
+
+        // 2. AQ daily sub-cap caps at 8/day while Forecast still has remaining calls inside 36/day
+        let s2 = Self.store()
+        for _ in 0..<SharedStore.airQualityDailySubCap {
+            #expect(s2.claimAirQualityCall(now: t0, subCap: SharedStore.airQualityDailySubCap, totalCap: SharedStore.dailyCallCap))
+        }
+        #expect(!s2.claimAirQualityCall(now: t0, subCap: SharedStore.airQualityDailySubCap, totalCap: SharedStore.dailyCallCap))
+        #expect(s2.claimCall(now: t0, cap: SharedStore.dailyCallCap))
+
+        // 3. Almanac Scrub AQ skips dates before 2022-08-04 without network calls, caches >= 2022-08-04 permanently
+        let s3 = Self.store()
+        s3.hasObservatoryPass = true
+        let scrubProvider = CountingProvider(.success(wx), aqResult: .success(aqSnap))
+        let svc3 = WeatherService(store: s3, provider: scrubProvider)
+        let preHistory = Date(timeIntervalSince1970: 1_600_000_000) // 2020
+        #expect(await svc3.airQualityForScrub(latitude: 39.9, longitude: 116.4, date: preHistory, now: t0) == nil)
+        #expect(await scrubProvider.aqCalls == 0)
+
+        let validPast = Date(timeIntervalSince1970: 1_750_000_000) // 2025
+        #expect(await svc3.airQualityForScrub(latitude: 39.9, longitude: 116.4, date: validPast, now: t0) == aqSnap)
+        #expect(await svc3.airQualityForScrub(latitude: 39.9, longitude: 116.4, date: validPast, now: t0.addingTimeInterval(86_400)) == aqSnap)
+        #expect(await scrubProvider.aqCalls == 1)
     }
 
     @Test("The archive is cached apart from the forecast and refetched weekly")

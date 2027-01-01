@@ -14,6 +14,39 @@ struct WebGoldenExportTests {
         var lunisolarCases: [LunisolarCase]
         var keeperCases: [KeeperCase]
         var themeCases: [ThemeCase]
+        var atmosphericCases: [AtmosphericCase]
+    }
+
+    struct AtmosphericCase: Codable {
+        var id: String
+        var wmoCode: Int
+        var precipitationMm: Double
+        var windKmh: Double
+        var gustKmh: Double?
+        var cloudCover: Double
+        var temperature: Double
+        var feelsLike: Double
+        var humidity: Double
+        var isDaylight: Bool
+        var pm25: Double?
+        var pm10: Double?
+        var dust: Double?
+        var aod: Double?
+        var category: String
+        var precipPhase: String
+        var precipIntensity: String
+        var windTier: String
+        var cloudDensity: String
+        var fogKind: String
+        var mugginess: String
+        var dewPoint: Double
+        var airQualityKind: String
+        var airQualityTier: String?
+        var blowingDust: Bool
+        var visualAttenuation: Double
+        var prop: String
+        var wearsMask: Bool
+        var isSevereHazard: Bool
     }
 
     struct EphemerisCase: Codable {
@@ -266,12 +299,116 @@ struct WebGoldenExportTests {
             )
         }
 
+        // 5. Atmospheric Profile cases (34): all 29 WMO codes + decade fallback, freezing rain, hail gate,
+        // gusts, Magnus dew point, haze/dust + wet attenuation, daylight sunglasses gate, mask, severe hazard
+        struct AtmInput {
+            let id: String
+            let wmo: Int
+            let mm: Double
+            let wind: Double
+            let gust: Double?
+            let cloud: Double
+            let temp: Double
+            let feels: Double
+            let rh: Double
+            let day: Bool
+            let pm25: Double?
+            let pm10: Double?
+            let dust: Double?
+            let aod: Double?
+            init(_ id: String, wmo: Int, mm: Double = 0, wind: Double = 8, gust: Double? = nil,
+                 cloud: Double = 10, temp: Double = 20, feels: Double = 20, rh: Double = 50,
+                 day: Bool = true, pm25: Double? = nil, pm10: Double? = nil,
+                 dust: Double? = nil, aod: Double? = nil) {
+                self.id = id; self.wmo = wmo; self.mm = mm; self.wind = wind; self.gust = gust
+                self.cloud = cloud; self.temp = temp; self.feels = feels; self.rh = rh; self.day = day
+                self.pm25 = pm25; self.pm10 = pm10; self.dust = dust; self.aod = aod
+            }
+        }
+        let atmInputs: [AtmInput] = [
+            AtmInput("wmo-0-clear-day-warm", wmo: 0, temp: 26, feels: 27, day: true, pm25: 8, pm10: 14, dust: 2, aod: 0.1),
+            AtmInput("wmo-0-clear-night-warm-no-sunglasses", wmo: 0, temp: 28, feels: 29, rh: 60, day: false, pm25: 8, pm10: 14, dust: 2, aod: 0.1),
+            AtmInput("wmo-1-mainly-clear", wmo: 1, cloud: 15),
+            AtmInput("wmo-2-partly-cloudy", wmo: 2, cloud: 45),
+            AtmInput("wmo-3-overcast", wmo: 3, cloud: 95),
+            AtmInput("wmo-45-fog", wmo: 45, cloud: 100, temp: 9, feels: 8, rh: 98),
+            AtmInput("wmo-48-rime-fog", wmo: 48, cloud: 100, temp: -6, feels: -9, rh: 99, day: false),
+            AtmInput("wmo-51-light-drizzle", wmo: 51, mm: 0.4, cloud: 90, rh: 92),
+            AtmInput("wmo-53-mod-drizzle", wmo: 53, mm: 1.4, cloud: 92, rh: 94),
+            AtmInput("wmo-55-dense-drizzle", wmo: 55, mm: 2.0, cloud: 95, rh: 95),
+            AtmInput("wmo-56-freezing-drizzle-light", wmo: 56, mm: 0.5, cloud: 98, temp: -1, feels: -4, rh: 95),
+            AtmInput("wmo-57-freezing-drizzle-dense", wmo: 57, mm: 1.8, cloud: 98, temp: -2, feels: -5, rh: 95),
+            AtmInput("wmo-61-light-rain", wmo: 61, mm: 1.5, cloud: 95, rh: 90),
+            AtmInput("wmo-63-moderate-rain", wmo: 63, mm: 4.5, cloud: 100, rh: 92),
+            AtmInput("wmo-65-heavy-rain", wmo: 65, mm: 12.0, wind: 24, gust: 40, cloud: 100, rh: 96),
+            AtmInput("wmo-66-freezing-rain-light", wmo: 66, mm: 1.5, cloud: 100, temp: -1, feels: -5, rh: 95),
+            AtmInput("wmo-67-freezing-rain-heavy", wmo: 67, mm: 8.5, cloud: 100, temp: -2, feels: -6, rh: 96),
+            AtmInput("wmo-71-light-snow", wmo: 71, mm: 0.4, cloud: 92, temp: -2, feels: -4, rh: 85),
+            AtmInput("wmo-73-moderate-snow", wmo: 73, mm: 2.0, cloud: 96, temp: -4, feels: -8, rh: 88),
+            AtmInput("wmo-75-blizzard", wmo: 75, mm: 4.5, wind: 45, gust: 70, cloud: 100, temp: -12, feels: -22, rh: 88),
+            AtmInput("wmo-77-snow-grains-sleet", wmo: 77, mm: 1.0, cloud: 95, temp: -3, feels: -7, rh: 86),
+            AtmInput("wmo-80-rain-shower-light", wmo: 80, mm: 1.2, cloud: 75),
+            AtmInput("wmo-81-rain-shower-mod", wmo: 81, mm: 4.0, cloud: 85),
+            AtmInput("wmo-82-rain-shower-violent", wmo: 82, mm: 15.0, wind: 35, gust: 56, cloud: 100),
+            AtmInput("wmo-85-snow-shower-light", wmo: 85, mm: 0.6, cloud: 80, temp: -1, feels: -4),
+            AtmInput("wmo-86-snow-shower-heavy", wmo: 86, mm: 3.5, cloud: 95, temp: -5, feels: -11),
+            AtmInput("wmo-95-humid-storm", wmo: 95, mm: 6.0, wind: 22, gust: 44, cloud: 100, temp: 33, feels: 39, rh: 78),
+            AtmInput("wmo-96-no-hail-below-threshold", wmo: 96, mm: 1.2, wind: 30, gust: 52, cloud: 100),
+            AtmInput("wmo-96-light-hail-at-threshold", wmo: 96, mm: 3.0, wind: 30, gust: 52, cloud: 100),
+            AtmInput("wmo-97-heavy-storm", wmo: 97, mm: 12.0, wind: 55, gust: 80, cloud: 100),
+            AtmInput("wmo-99-heavy-hailstorm", wmo: 99, mm: 18.0, wind: 38, gust: 72, cloud: 100, temp: 24, feels: 25, rh: 88),
+            AtmInput("decade-fallback-42-mist", wmo: 42, cloud: 80, rh: 90),
+            AtmInput("aq-beijing-heavy-haze", wmo: 3, wind: 4, gust: 8, cloud: 70, temp: 2, feels: -1, rh: 70, pm25: 310, pm10: 342, dust: 20, aod: 0.28),
+            AtmInput("aq-riyadh-sandstorm-clear-hot", wmo: 1, wind: 42, gust: 68, cloud: 20, temp: 31, feels: 30, rh: 12, pm25: 314, pm10: 2772, dust: 4619, aod: 0.91),
+            AtmInput("aq-haze-wet-deposition-50pct", wmo: 63, mm: 4.5, wind: 12, gust: 20, cloud: 100, temp: 18, feels: 18, rh: 92, pm25: 90, pm10: 110, dust: 10, aod: 0.55),
+        ]
+
+        let t0 = Date(timeIntervalSince1970: 1_800_000_000)
+        let atmosphericCases: [AtmosphericCase] = atmInputs.map { c in
+            let hr = HourWeather(
+                time: t0, weatherCode: c.wmo, temperature: c.temp, apparentTemperature: c.feels,
+                precipitationProbability: c.mm > 0 ? 80 : 0, precipitation: c.mm, cloudCover: c.cloud,
+                pressure: 1010, windSpeed: c.wind, windGusts: c.gust, uvIndex: c.day ? 4 : 0, humidity: c.rh
+            )
+            let aqHr: AirQualityHour? = (c.pm25 != nil || c.pm10 != nil || c.dust != nil || c.aod != nil)
+                ? AirQualityHour(time: t0, pm25: c.pm25, pm10: c.pm10, dust: c.dust, aerosolOpticalDepth: c.aod)
+                : nil
+            let atm = AtmosphericProfile.derive(hour: hr, temperature: c.temp, airQualityHour: aqHr, airQualityAvailable: aqHr != nil)
+            let cat = hr.category
+            let prop = KeeperProp(category: cat, temperature: c.feels, isDaylight: c.day, atmosphere: atm)
+            let aqTier: String? = switch atm.airQuality {
+            case .haze(let t, _), .dust(let t, _, _, _): t.rawValue
+            case .unknown, .clean: nil
+            }
+            return AtmosphericCase(
+                id: c.id, wmoCode: c.wmo, precipitationMm: c.mm, windKmh: c.wind, gustKmh: c.gust,
+                cloudCover: c.cloud, temperature: c.temp, feelsLike: c.feels, humidity: c.rh, isDaylight: c.day,
+                pm25: c.pm25, pm10: c.pm10, dust: c.dust, aod: c.aod,
+                category: cat.rawValue,
+                precipPhase: atm.precipitation.phase.rawValue,
+                precipIntensity: atm.precipitation.intensity.rawValue,
+                windTier: atm.wind.tier.rawValue,
+                cloudDensity: atm.cloudDensity.rawValue,
+                fogKind: atm.fogKind.rawValue,
+                mugginess: atm.mugginess.rawValue,
+                dewPoint: ((atm.dewPoint ?? 0) * 1000).rounded() / 1000,
+                airQualityKind: atm.airQuality.kindName,
+                airQualityTier: aqTier,
+                blowingDust: atm.airQuality.isBlowingDust,
+                visualAttenuation: atm.airQuality.visualAttenuation,
+                prop: prop.rawValue,
+                wearsMask: atm.wearsMask,
+                isSevereHazard: atm.isSevereHazard(category: cat)
+            )
+        }
+
         let fixture = GoldenFixture(
-            schemaVersion: 1,
+            schemaVersion: 2,
             ephemerisCases: ephemerisCases,
             lunisolarCases: lunisolarCases,
             keeperCases: keeperCases,
-            themeCases: themeCases
+            themeCases: themeCases,
+            atmosphericCases: atmosphericCases
         )
 
         let encoder = JSONEncoder()

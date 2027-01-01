@@ -1,4 +1,14 @@
-import { GOLD, VERMILION, type DialTheme, type HourHandResident, type WeatherFace } from "../core";
+import {
+  GOLD,
+  VERMILION,
+  isBlizzard,
+  isClearSkyVisibility,
+  isSevereHazard,
+  isWindyOrStronger,
+  type DialTheme,
+  type HourHandResident,
+  type WeatherFace,
+} from "../core";
 import { DEG, DIAL_LAYOUT, TAU, drawTabularText } from "./layout";
 
 export interface KeeperDrawResult {
@@ -28,12 +38,26 @@ export function drawKeeperCarriage(
   const kx = C + R * DIAL_LAYOUT.keeperAnchor * Math.cos(a);
   const ky = C + R * DIAL_LAYOUT.keeperAnchor * Math.sin(a);
   const kSize = R * (R >= DIAL_LAYOUT.largeDialRadius ? DIAL_LAYOUT.keeperSizeLarge : DIAL_LAYOUT.keeperSize * 1.32);
+  const atm = weather.atmosphere;
+  const offline = weather.freshness === "unavailable";
+  const feels = weather.feelsLike ?? weather.temperature ?? 18;
+  const severe = !offline && isSevereHazard(atm, weather.category);
+  const windy = !offline && isWindyOrStronger(atm);
+  const blz = !offline && isBlizzard(atm, weather.category);
   const hop = keeperHop > 0 ? Math.sin(keeperHop * Math.PI) * kSize * 0.36 : 0;
   const idleSway = reducedMotion ? 0 : Math.sin(phase * 1.6) * kSize * 0.025;
+  const windLean = !offline && weather.prop === "umbrellaInsideOut"
+    ? 0.18
+    : windy
+      ? Math.min(0.16, 0.08 + Math.max(0, (atm.wind.speedKmh - 29) / 250))
+      : 0;
+  const shiver = !reducedMotion && !offline && (blz || feels <= -10 || weather.prop === "umbrellaInsideOut")
+    ? Math.sin(phase * 32) * kSize * 0.018
+    : 0;
   const fade = 1 - weather.desaturation * 0.55;
 
   ctx.save();
-  ctx.translate(kx, ky - hop);
+  ctx.translate(kx + shiver, ky - hop);
   ctx.globalAlpha = fade;
 
   // Back rim of brass carriage cradle
@@ -72,14 +96,29 @@ export function drawKeeperCarriage(
   ctx.ellipse(0, -kSize * 0.06, kSize * 0.28, kSize * 0.26, 0, 0, TAU);
   ctx.fill();
 
-  // Idle vignette micro-props (warm cup / spyglass / swinging legs)
+  // Apply wind lean to character silhouette while keeping brass carriage + plaque upright
+  ctx.save();
+  if (windLean > 0) ctx.rotate(windLean);
+
+  // Weather-gated micro-props (replaces old unguarded vignetteIndex % 3 placeholder; spec §2.4, §8b.4)
+  const holdsUmb = weather.prop === "umbrella" || weather.prop === "umbrellaInsideOut" || weather.prop === "hailShield";
   const vignette = vignetteIndex % 3;
-  if (vignette === 1 && weather.outfit !== "offline") {
-    // Sipping a warm cup
-    ctx.fillStyle = "#e6d8c3";
+  if (
+    vignette === 1 &&
+    !severe &&
+    !holdsUmb &&
+    !weather.wearsMask &&
+    (weather.outfit === "parka" || weather.outfit === "bundled")
+  ) {
+    ctx.fillStyle = "#c8623b";
     ctx.fillRect(kSize * 0.18, -kSize * 0.20, kSize * 0.15, kSize * 0.16);
-  } else if (vignette === 2) {
-    // Tiny brass spyglass
+  } else if (
+    vignette === 2 &&
+    !severe &&
+    !holdsUmb &&
+    (offline || isClearSkyVisibility(atm, weather.category)) &&
+    (weather.outfit === "content" || weather.outfit === "bundled" || weather.outfit === "offline")
+  ) {
     ctx.strokeStyle = GOLD;
     ctx.lineWidth = Math.max(1.2, kSize * 0.05);
     ctx.beginPath();
@@ -156,6 +195,28 @@ export function drawKeeperCarriage(
     ctx.fill();
   }
 
+  // Dual-polarity-outlined haze/dust mask across all 5 residents (snowman pulls scarf up; spec §2.2)
+  if (!offline && weather.wearsMask) {
+    ctx.fillStyle = weather.outfit === "snowman" ? "#2f6bd1" : "#ece8e0";
+    ctx.strokeStyle = theme.isDark ? "rgba(218,228,244,0.75)" : "rgba(31,36,45,0.65)";
+    ctx.lineWidth = Math.max(1, kSize * 0.032);
+    ctx.beginPath();
+    ctx.roundRect(-headR * 0.62, headY + headR * 0.04, headR * 1.24, headR * 0.50, headR * 0.16);
+    ctx.fill();
+    ctx.stroke();
+  }
+
+  // Cold breath puffs for all non-snowman residents at feels-like <= 2°C (suppressed under mask)
+  if (!offline && !reducedMotion && feels <= 2 && weather.outfit !== "snowman" && !weather.wearsMask) {
+    const puff = 0.5 + 0.5 * Math.sin(phase * 2.4);
+    ctx.fillStyle = "rgba(255,255,255,0.62)";
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(-headR * (1.15 + i * 0.34), headY + headR * (0.14 - i * 0.14), headR * (0.15 + i * 0.05) * (0.8 + 0.25 * puff), 0, TAU);
+      ctx.fill();
+    }
+  }
+
   // Snow dusting on head
   if (weather.prop === "snowDusting") {
     ctx.fillStyle = "rgba(244,250,255,0.92)";
@@ -164,24 +225,46 @@ export function drawKeeperCarriage(
     ctx.fill();
   }
 
-  // Rain / storm umbrella prop
-  if (weather.prop === "umbrella" || weather.prop === "umbrellaInsideOut") {
+  // Rain / freezing-rain / storm / hailShield umbrella prop
+  if (holdsUmb) {
+    const isHail = weather.prop === "hailShield";
+    const isInsideOut = weather.prop === "umbrellaInsideOut";
+    const ux = isHail ? kSize * 0.16 : kSize * 0.32;
+    const uTop = isHail ? -kSize * 0.78 : -kSize * 0.96;
     ctx.strokeStyle = "#d9c18a";
     ctx.lineWidth = Math.max(1.1, kSize * 0.04);
     ctx.beginPath();
-    ctx.moveTo(kSize * 0.32, -kSize * 0.08);
-    ctx.lineTo(kSize * 0.32, -kSize * 1.05);
+    ctx.moveTo(ux, -kSize * 0.08);
+    ctx.lineTo(ux, isHail ? uTop : -kSize * 1.05);
     ctx.stroke();
-    ctx.fillStyle = weather.prop === "umbrellaInsideOut" ? VERMILION : "#4a8fe7";
+    ctx.fillStyle = isHail ? "#24324a" : isInsideOut ? VERMILION : "#4a8fe7";
     ctx.beginPath();
-    if (weather.prop === "umbrellaInsideOut") {
-      ctx.arc(kSize * 0.32, -kSize * 1.18, kSize * 0.42, 0.15 * Math.PI, 0.85 * Math.PI);
+    if (isInsideOut) {
+      ctx.arc(ux, -kSize * 1.18, kSize * 0.42, 0.15 * Math.PI, 0.85 * Math.PI);
     } else {
-      ctx.arc(kSize * 0.32, -kSize * 0.96, kSize * 0.44, Math.PI, 0);
+      ctx.arc(ux, uTop, kSize * (isHail ? 0.50 : 0.44), Math.PI, 0);
     }
     ctx.closePath();
     ctx.fill();
+    if (atm.precipitation.phase === "freezingRain" && !isInsideOut) {
+      ctx.strokeStyle = "rgba(230,246,255,0.92)";
+      ctx.lineWidth = Math.max(1, kSize * 0.035);
+      ctx.beginPath();
+      ctx.arc(ux, uTop, kSize * 0.44, Math.PI * 1.08, Math.PI * 1.92);
+      ctx.stroke();
+    }
+    if (isHail) {
+      ctx.fillStyle = "#ffffff";
+      for (const [idx, dx] of [-0.26, 0.04, 0.28].entries()) {
+        const bounce = reducedMotion ? 0.5 : Math.abs(Math.sin(phase * 5.8 + idx * 2.1));
+        ctx.beginPath();
+        ctx.arc(ux + kSize * dx, uTop - kSize * (0.52 + bounce * 0.12), Math.max(1.2, kSize * 0.04), 0, TAU);
+        ctx.fill();
+      }
+    }
   }
+
+  ctx.restore();
 
   // Cast lower temperature plaque: dark pill backing + mobile font cap (0.21 * kSize inside 0.38 * kSize pill)
   const tempText = weather.temperature !== null ? `${Math.round(weather.temperature)}°` : "--";

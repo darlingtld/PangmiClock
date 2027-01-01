@@ -17,9 +17,12 @@ public struct DialRenderer {
 
     public init(frame: DialFrame, size: CGSize) {
         self.frame = frame
+        let weatherCooling: Double = frame.weather.freshness == .unavailable
+            ? 0
+            : DialTheme.cooling(for: frame.weather.category, atmosphere: frame.weather.atmosphere)
+                * (1 - frame.weather.desaturation)
         theme = DialTheme(altitude: frame.sky.sunAltitude, rising: frame.sky.sunRising,
-                          cooling: frame.weather.freshness == .unavailable ? 0 : DialTheme.cooling(for: frame.weather.category),
-                          alwaysDark: frame.alwaysDark)
+                          cooling: weatherCooling, alwaysDark: frame.alwaysDark)
         R = Self.dialRadius(in: size, surface: frame.surface)
         C = CGPoint(x: size.width / 2, y: size.height / 2)
     }
@@ -37,7 +40,12 @@ public struct DialRenderer {
         drawPlate(&ctx, look)
         drawSky(&ctx, printing: printingBounds)
         if !mono && frame.weather.freshness != .unavailable, let category = frame.weather.category {
-            WeatherScene(category: category, R: R, C: C, dark: theme.isDark, phase: frame.ambientPhase,
+            WeatherScene(category: category, atmosphere: frame.weather.atmosphere,
+                         isDaylight: frame.sky.sunAltitude > -0.833,
+                         transmittance: AtmosphericOptics.transmittance(for: frame.weather),
+                         windSlant: AtmosphericOptics.windSlant(for: frame.weather),
+                         cloudSpeed: AtmosphericOptics.cloudSpeedMultiplier(for: frame.weather),
+                         R: R, C: C, dark: theme.isDark, phase: frame.ambientPhase,
                          fade: frame.weather.desaturation, alwaysDark: frame.alwaysDark,
                          compact: frame.surface == .widgetCompact || frame.surface == .watch,
                          sun: skyPoint(hourAngle: frame.sky.sunHourAngle, radius: DialLayout.orbitRadius))
@@ -56,10 +64,11 @@ public struct DialRenderer {
             }
         }
         drawHands(&ctx, look, printingRect: printingRect)
-        // Lightning lights the dial and hands; raindrops on the glass stay on top of it.
+        // Lightning lights the dial and hands; hail & raindrops stay above lightning; haze/dust sits at the mist/wind tier.
         drawGlassLightning(&ctx)
-        drawGlassRain(&ctx)
+        drawGlassRain(&ctx, printing: printingBounds)
         drawGlassMist(&ctx)
+        drawGlassAirQuality(&ctx, printing: printingBounds)
         drawGlassWind(&ctx)
         drawGlassSnow(&ctx)
         drawGlassSun(&ctx, printing: printingBounds)
@@ -120,9 +129,14 @@ public struct DialRenderer {
         let sun = skyPoint(hourAngle: frame.sky.sunHourAngle, radius: DialLayout.orbitRadius)
         let moon = skyPoint(hourAngle: frame.sky.moonHourAngle, radius: DialLayout.orbitRadius)
 
+        let celestialOcclusion = mono ? 0.95 : AtmosphericOptics.celestialAlpha(for: frame.weather)
+        let hazyLight = !mono && (frame.weather.atmosphere.airQuality.hazeTier == .light
+                                  || frame.weather.atmosphere.airQuality.dustTier == .light)
+
         func alpha(_ p: CGPoint, altitude: Double) -> Double {
             if overlapsPrinting(p, radius: body, printing) { return 0 }
-            return altitude > -0.833 ? 0.95 : Double(DialLayout.belowHorizonAlpha)
+            let above = celestialOcclusion
+            return altitude > -0.833 ? above : Double(DialLayout.belowHorizonAlpha) * (above / 0.95)
         }
 
         let sunAlpha = alpha(sun, altitude: frame.sky.sunAltitude)
@@ -132,11 +146,13 @@ public struct DialRenderer {
             if mono {
                 c.stroke(circle(sun, body), with: .color(.white), lineWidth: R * 0.006)
             } else {
-                c.fill(circle(sun, body * 2.5), with: .radialGradient(
-                    Gradient(colors: [Color(hex: 0xF2CE7D).opacity(frame.sky.sunAltitude > 0 ? 0.35 : 0.08), .clear]),
-                    center: sun, startRadius: body * 0.3, endRadius: body * 2.5))
+                let haloRadius = body * (celestialOcclusion < 0.6 ? 1.8 : 2.5)
+                let haloColor = hazyLight ? Color(hex: 0xE8B264) : Color(hex: 0xF2CE7D)
+                c.fill(circle(sun, haloRadius), with: .radialGradient(
+                    Gradient(colors: [haloColor.opacity(frame.sky.sunAltitude > 0 ? 0.35 : 0.08), .clear]),
+                    center: sun, startRadius: body * 0.3, endRadius: haloRadius))
                 c.fill(circle(sun, body), with: .radialGradient(
-                    Gradient(colors: [Color(hex: 0xFCE7B2), Color(hex: 0xC59A45)]),
+                    Gradient(colors: [hazyLight ? Color(hex: 0xF5D294) : Color(hex: 0xFCE7B2), Color(hex: 0xC59A45)]),
                     center: CGPoint(x: sun.x - body * 0.3, y: sun.y - body * 0.3), startRadius: body * 0.1, endRadius: body))
             }
         }
@@ -568,7 +584,8 @@ public struct DialRenderer {
         let weatherCategory = offline ? nil : frame.weather.category
         let painter = HandPainter(style: frame.handStyle, theme: theme, R: R, mono: mono, spine: spine,
                                   category: weatherCategory,
-                                  frost: look.frost, heat: look.heat, detailScale: thermalScale, compact: compact)
+                                  frost: look.frost, heat: look.heat, detailScale: thermalScale, compact: compact,
+                                  atmosphere: offline ? .neutral : frame.weather.atmosphere)
         let living = frame.livingHand
         let lp = living.map { form in
             LivingHandPainter(
@@ -576,8 +593,10 @@ public struct DialRenderer {
                 t: mono ? 0 : ((frame.motion == .live || frame.motion == .snapshot) ? frame.ambientPhase : 0),
                 season: DialSeason.at(frame.date),
                 night: frame.isNight,
-                wet: weatherCategory == .rain || weatherCategory == .mist,
+                wet: weatherCategory == .rain || weatherCategory == .storm || weatherCategory == .mist,
                 wind: offline ? 0 : (frame.weather.windSpeed ?? 0),
+                weatherCategory: weatherCategory,
+                atmosphere: offline ? .neutral : frame.weather.atmosphere,
                 surface: frame.surface, R: R, C: C
             )
         }
@@ -600,7 +619,9 @@ public struct DialRenderer {
                                     desaturation: frame.weather.desaturation,
                                     pose: pose, handStyle: frame.handStyle,
                                     swingRad: swingRad, tapDip: tapDip, cradled: true,
-                                    resident: resident, windSpeed: frame.weather.windSpeed ?? 0)
+                                    resident: resident, windSpeed: frame.weather.windSpeed ?? 0,
+                                    atmosphere: offline ? .neutral : frame.weather.atmosphere,
+                                    wearsMask: !offline && frame.weather.wearsMask)
 
         // 1. TRUE PHYSICAL WATCH STACK — Hour Hand assembly (pre-blade peekBehind → blade → Carriage rear → Resident → Carriage front & plaque → over-lip sitSwing legs / peekBehind paws).
         keeper.drawPeekBehind(in: &ctx, standingOn: anchor)
@@ -660,26 +681,43 @@ public struct DialRenderer {
             }
             if let cast = SecondHandCast.resolve(for: frame) {
                 let s = frame.secondsIntoMinute
-                let leaves = frame.weather.category != .snow && frame.weather.category != .rain
-                let raining = frame.weather.freshness != .unavailable && frame.weather.category == .rain
+                let atm = frame.weather.atmosphere
+                let windParticles: Companions.WindParticulateMode = if offline {
+                    .leaves
+                } else if weatherCategory == .snow {
+                    .snow
+                } else if atm.airQuality.dustTier != nil {
+                    .sand
+                } else if weatherCategory == .rain || weatherCategory == .storm {
+                    .none
+                } else {
+                    .leaves
+                }
+                let raining = !offline && (weatherCategory == .rain || weatherCategory == .storm)
+                let freezingRain = !offline && atm.precipitation.phase == .freezingRain
+                let stormy = !offline && weatherCategory == .storm
                 if let cameo = cast.cameo {
                     companions.drawCameo(&ctx, active: cameo, actor: cast.actor, handDeg: secondDeg,
-                                         seconds: s, ambientPhase: frame.ambientPhase, night: frame.isNight)
+                                         seconds: s, ambientPhase: frame.ambientPhase, night: frame.isNight,
+                                         weather: frame.weather)
                 }
                 if let outgoing = cast.outgoing, let p = cast.handoffProgress {
                     if p < 0.5 {
                         companions.drawActor(&ctx, actor: outgoing, handDeg: secondDeg, seconds: s,
                                              ambientPhase: frame.ambientPhase, reaction: cast.reaction,
-                                             windStrength: cast.windStrength, leaves: leaves, raining: raining, opacity: 1 - p * 2)
+                                             windStrength: cast.windStrength, windParticles: windParticles,
+                                             raining: raining, freezingRain: freezingRain, stormy: stormy, opacity: 1 - p * 2)
                     } else {
                         companions.drawActor(&ctx, actor: cast.actor, handDeg: secondDeg, seconds: s,
                                              ambientPhase: frame.ambientPhase, reaction: cast.reaction,
-                                             windStrength: cast.windStrength, leaves: leaves, raining: raining, opacity: (p - 0.5) * 2)
+                                             windStrength: cast.windStrength, windParticles: windParticles,
+                                             raining: raining, freezingRain: freezingRain, stormy: stormy, opacity: (p - 0.5) * 2)
                     }
                 } else {
                     companions.drawActor(&ctx, actor: cast.actor, handDeg: secondDeg, seconds: s,
                                          ambientPhase: frame.ambientPhase, reaction: cast.reaction,
-                                         windStrength: cast.windStrength, leaves: leaves, raining: raining)
+                                         windStrength: cast.windStrength, windParticles: windParticles,
+                                         raining: raining, freezingRain: freezingRain, stormy: stormy)
                 }
             }
         }

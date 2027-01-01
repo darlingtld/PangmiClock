@@ -72,7 +72,8 @@ final class WatchSyncBridge: NSObject, ObservableObject {
     }
 
     func push(store: SharedStore, settings: SharedPlaces.Settings, places: PlaceStore,
-              passActive: Bool, latestSnapshot: WeatherSnapshot?, wakeComplications: Bool = false) {
+              passActive: Bool, latestSnapshot: WeatherSnapshot?,
+              latestAirQuality: AirQualitySnapshot? = nil, wakeComplications: Bool = false) {
         #if canImport(WatchConnectivity) && os(iOS)
         guard WCSession.isSupported() else { return }
         let session = WCSession.default
@@ -81,20 +82,30 @@ final class WatchSyncBridge: NSObject, ObservableObject {
         let now = Date()
         let quota = store.todayQuota(now: now)
         var snapshotEntries: [WatchSyncEnvelope.SnapshotEntry] = []
+        var aqEntries: [WatchSyncEnvelope.AirQualityEntry] = []
         var seenKeys = Set<String>()
+        var seenAQKeys = Set<String>()
 
-        func appendSnapshot(for place: SharedPlaces.Place?, candidate: WeatherSnapshot?) {
-            guard let place, snapshotEntries.count < 2 else { return }
+        func appendSnapshot(for place: SharedPlaces.Place?, candidate: WeatherSnapshot?,
+                            aqCandidate: AirQualitySnapshot?) {
+            guard let place else { return }
             let key = place.locationKey
-            guard !seenKeys.contains(key.storageName) else { return }
-            guard let snap = candidate ?? store.snapshot(for: key) else { return }
-            seenKeys.insert(key.storageName)
-            snapshotEntries.append(.init(storageName: key.storageName, snapshot: snap.trimmedForWatch(now: now)))
+            if snapshotEntries.count < 2, !seenKeys.contains(key.storageName),
+               let snap = candidate ?? store.snapshot(for: key) {
+                seenKeys.insert(key.storageName)
+                snapshotEntries.append(.init(storageName: key.storageName, snapshot: snap.trimmedForWatch(now: now)))
+            }
+            let aqKey = AirQualityLocationKey(locationKey: key)
+            if aqEntries.count < 2, !seenAQKeys.contains(aqKey.storageName),
+               let aq = aqCandidate ?? store.airQuality(for: aqKey) {
+                seenAQKeys.insert(aqKey.storageName)
+                aqEntries.append(.init(storageName: aqKey.storageName, snapshot: aq.trimmedForWatch(now: now)))
+            }
         }
 
-        appendSnapshot(for: places.active, candidate: latestSnapshot)
+        appendSnapshot(for: places.active, candidate: latestSnapshot, aqCandidate: latestAirQuality)
         if let current = places.current, current.locationKey.storageName != places.active.locationKey.storageName {
-            appendSnapshot(for: current, candidate: nil)
+            appendSnapshot(for: current, candidate: nil, aqCandidate: nil)
         }
 
         let state = WatchSyncEnvelope.StatePayload(
@@ -106,7 +117,8 @@ final class WatchSyncBridge: NSObject, ObservableObject {
             phoneQuotaDay: quota.day,
             phoneQuotaCount: quota.count
         )
-        let envelope = WatchSyncEnvelope(state: state, snapshots: snapshotEntries, sentAt: now)
+        let envelope = WatchSyncEnvelope(state: state, snapshots: snapshotEntries,
+                                         airQuality: aqEntries, sentAt: now)
         guard let context = try? envelope.encodeToContext() else { return }
 
         do {

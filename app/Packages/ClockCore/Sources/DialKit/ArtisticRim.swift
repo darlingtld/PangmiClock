@@ -24,23 +24,72 @@ extension DialRenderer {
     func drawOuterHalo(_ ctx: inout GraphicsContext) {
         guard frame.surface == .app, !mono else { return }
 
-        let t = rimPhase
+        let weatherMode = AtmosphericOptics.rimWeatherMode(for: frame.weather)
+        let fade = 1 - frame.weather.desaturation
+        let speedScale: Double = switch weatherMode {
+        case .gale: 1.4
+        case .icy: 1.2
+        default: 1.0
+        }
+        let t = rimPhase * speedScale
         let secDeg = rimSecondDeg
         let alt = frame.sky.sunAltitude
         let sunDeg = frame.sky.sunHourAngle * 15
         let breath = 0.85 + 0.15 * sin(t * 1.1)
 
+        // All 5 HandStyle outer-halo geometries stay intact; only 4 high-signal severe extremes modulate them (spec §1.2).
+        var haloCtx = ctx
+        if weatherMode == .storm {
+            haloCtx.opacity = 1 - 0.28 * fade // 0.72× steady dim at full freshness
+        } else if weatherMode == .dust {
+            haloCtx.opacity = 1 - 0.16 * fade // softened specular edge in severe/blowing dust
+        }
+
         switch frame.handStyle {
         case .observatory:
-            drawObservatoryHalo(&ctx, t: t, secDeg: secDeg, alt: alt, sunDeg: sunDeg, breath: breath)
+            drawObservatoryHalo(&haloCtx, t: t, secDeg: secDeg, alt: alt, sunDeg: sunDeg, breath: breath)
         case .inkBrush:
-            drawInkBrushHalo(&ctx, t: t, secDeg: secDeg)
+            drawInkBrushHalo(&haloCtx, t: t, secDeg: secDeg)
         case .oilPainting:
-            drawOilPaintingHalo(&ctx, t: t, secDeg: secDeg, alt: alt)
+            drawOilPaintingHalo(&haloCtx, t: t, secDeg: secDeg, alt: alt)
         case .artDeco:
-            drawArtDecoHalo(&ctx, t: t, secDeg: secDeg)
+            drawArtDecoHalo(&haloCtx, t: t, secDeg: secDeg)
         case .bauhaus:
-            drawBauhausHalo(&ctx, t: t, secDeg: secDeg)
+            drawBauhausHalo(&haloCtx, t: t, secDeg: secDeg)
+        }
+
+        // Restrained outer-halo severe-weather accent overlays (`0.985R..1.08R`).
+        if fade > 0.02 {
+            switch weatherMode {
+            case .storm:
+                let flash = frame.motion == .live ? Self.flicker(frame.ambientPhase) : 0.85
+                if flash > 0.05 {
+                    let (_, feet) = keeperGeometry(hourDeg: frame.handAngles().hour)
+                    let strikeRight = feet.x <= C.x
+                    var pulse = Path()
+                    pulse.addArc(center: C, radius: R * 1.018,
+                                 startAngle: .degrees(strikeRight ? -65 : 115),
+                                 endAngle: .degrees(strikeRight ? 55 : 245), clockwise: false)
+                    var pc = ctx
+                    pc.addFilter(.blur(radius: R * 0.016))
+                    pc.stroke(pulse, with: .color(Color(hex: 0xD2CEFF).opacity(0.62 * flash * fade)),
+                              style: StrokeStyle(lineWidth: R * 0.020, lineCap: .round))
+                }
+            case .icy:
+                ctx.fill(circle(C, R * 1.095), with: .radialGradient(Gradient(stops: [
+                    .init(color: .clear, location: 0.88),
+                    .init(color: Color(hex: 0xCCE2FF).opacity(0.24 * fade * breath), location: 0.92),
+                    .init(color: .clear, location: 1.0),
+                ]), center: C, startRadius: 0, endRadius: R * 1.095))
+            case .dust:
+                ctx.fill(circle(C, R * 1.095), with: .radialGradient(Gradient(stops: [
+                    .init(color: .clear, location: 0.88),
+                    .init(color: Color(hex: 0xC89650).opacity(0.28 * fade), location: 0.92),
+                    .init(color: .clear, location: 1.0),
+                ]), center: C, startRadius: 0, endRadius: R * 1.095))
+            case .gale, .none:
+                break
+            }
         }
 
         // Interactive Time-Scrubbing bezel feedback glow at 0.996R.

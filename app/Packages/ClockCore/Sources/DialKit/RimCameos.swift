@@ -5,7 +5,8 @@ import SwiftUI
 
 extension Companions {
     func drawCameo(_ ctx: inout GraphicsContext, active: ActiveCameo, actor: SecondHandActor,
-                   handDeg: Double, seconds s: Double, ambientPhase t: Double, night: Bool) {
+                   handDeg: Double, seconds s: Double, ambientPhase t: Double, night: Bool,
+                   weather: WeatherFace = .offline) {
         guard active.opacity > 0.01 else { return }
         var c = ctx
         c.opacity *= active.opacity
@@ -22,7 +23,7 @@ extension Companions {
         case .nightSpark:
             drawNightSpark(&c, progress: active.progress, handDeg: handDeg, t: t)
         case .seasonal:
-            drawSeasonalDrift(&c, progress: active.progress, handDeg: handDeg, t: t, season: active.season)
+            drawSeasonalDrift(&c, progress: active.progress, handDeg: handDeg, t: t, season: active.season, weather: weather)
         case .crane:
             drawOrigamiCrane(&c, progress: active.progress, handDeg: handDeg, t: t)
         case .hitchhiker:
@@ -192,13 +193,22 @@ extension Companions {
 
     // MARK: 4. Seasonal Drift (24 Solar Terms · strictly 4 elements)
 
-    func drawSeasonalDrift(_ ctx: inout GraphicsContext, progress: Double, handDeg: Double, t: Double, season: DialSeason) {
+    func drawSeasonalDrift(_ ctx: inout GraphicsContext, progress: Double, handDeg: Double, t: Double,
+                           season: DialSeason, weather: WeatherFace = .offline) {
         let u = mouseSize
-        let pal: Color = switch season {
-        case .spring: Color(hex: 0xF2B5C4)
-        case .summer: Color(hex: 0xF4F6FA)
-        case .autumn: Color(hex: 0xD96B38)
-        case .winter: Color(hex: 0xCFE6FF)
+        let offline = weather.freshness == .unavailable
+        let forceSnow = !offline && weather.category == .snow
+        let forceSand = !offline && weather.atmosphere.airQuality.dustTier != nil
+        let effectiveSeason: DialSeason = forceSnow ? .winter : season
+        let pal: Color = if forceSand {
+            theme.isDark ? Color(hex: 0xE0B670) : Color(hex: 0xA87638)
+        } else {
+            switch effectiveSeason {
+            case .spring: Color(hex: 0xF2B5C4)
+            case .summer: Color(hex: 0xF4F6FA)
+            case .autumn: Color(hex: 0xD96B38)
+            case .winter: Color(hex: 0xCFE6FF)
+            }
         }
 
         for k in 0..<4 {
@@ -207,7 +217,11 @@ extension Companions {
             var pc = ctx
             pc.translateBy(x: pt.x, y: pt.y)
             pc.rotate(by: .radians(t * 1.8 + Double(k) * 1.4))
-            switch season {
+            if forceSand {
+                fillOutlined(&pc, Path(ellipseIn: CGRect(x: -0.10 * u, y: -0.07 * u, width: 0.20 * u, height: 0.14 * u)), fill: pal)
+                continue
+            }
+            switch effectiveSeason {
             case .winter:
                 var star = Path()
                 for a in 0..<3 {

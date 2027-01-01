@@ -83,8 +83,14 @@ extension LivingHandPainter {
             wc.fill(Path(ellipseIn: CGRect(x: -headR, y: headY - headR, width: headR * 2, height: headR * 2)),
                     with: .color(mono ? .white : Color(hex: 0xF0D2B8)))
 
-            // Weather adaptations: frost hat, heat fan, night lantern
-            if !mono && base.frost > 0.3 {
+            // Weather adaptations: rain/storm mini umbrella, snow cap, frost hat, heat fan, night lantern (spec §2.1a).
+            if !mono && (weatherCategory == .rain || weatherCategory == .storm) {
+                var umb = Path()
+                umb.addArc(center: CGPoint(x: 0, y: headY - headR * 1.25), radius: headR * 1.9,
+                           startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
+                umb.closeSubpath()
+                wc.fill(umb, with: .color(weatherCategory == .storm ? DialTheme.vermilion : DialTheme.cobalt))
+            } else if !mono && (base.frost > 0.3 || weatherCategory == .snow) {
                 var hat = Path()
                 hat.addArc(center: CGPoint(x: 0, y: headY - headR * 0.15), radius: headR * 1.15,
                            startAngle: .degrees(180), endAngle: .degrees(0), clockwise: false)
@@ -346,7 +352,14 @@ extension LivingHandPainter {
             let lat = hw * R * CGFloat(sin(2.0 * .pi * (d.u * 2.2 + t * 0.6 + Double(i) * 0.3))) * CGFloat(1.0 - d.u * 0.5)
             let sz = u * CGFloat(0.62 + Companions.rand(i, 74) * 0.25)
             let spinDeg = t * 90.0 + Double(i) * 40.0
-            let col = mono ? Color.white : SeasonPalette.leaf(season, i)
+            let dusty = atmosphere.airQuality.dustTier == .heavy
+            let col: Color = if mono {
+                .white
+            } else if dusty {
+                i % 2 == 0 ? Color(hex: 0xC69A56) : Color(hex: 0xA87C3C)
+            } else {
+                SeasonPalette.leaf(season, i)
+            }
 
             var lc = ac
             lc.opacity *= d.alpha
@@ -366,7 +379,7 @@ extension LivingHandPainter {
                 vein.addLine(to: CGPoint(x: sz * 0.40, y: 0))
                 lc.stroke(vein, with: .color((isPalePlate ? Color(hex: 0x3D2E28) : Color.white).opacity(0.40)),
                           lineWidth: max(0.6, sz * 0.05))
-                if SeasonPalette.hasSnowEdge(season, i) {
+                if SeasonPalette.hasSnowEdge(season, i) || weatherCategory == .snow {
                     lc.stroke(leaf, with: .color(.white.opacity(0.85)), lineWidth: max(0.7, sz * 0.06))
                 }
             }

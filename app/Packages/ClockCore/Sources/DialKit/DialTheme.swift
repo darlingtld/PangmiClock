@@ -52,6 +52,11 @@ public struct DialTheme: Sendable {
             let k = 1 - alt / 12
             top = top.mix(rising ? RGB(0xF0D5CE) : RGB(0xE7C59E), k * 0.72)
             bottom = bottom.mix(rising ? RGB(0xDCC8C4) : RGB(0xD3AF89), k * 0.65)
+            if cooling > 0 {
+                let c = cooling * 0.75
+                top = top.mix(RGB(0xCFD8E4), c)
+                bottom = bottom.mix(RGB(0xBFC9D6), c)
+            }
         case -6..<0:
             let k = -alt / 6
             dark = smoothstep(0.38, 0.62, k)
@@ -59,6 +64,11 @@ public struct DialTheme: Sendable {
             lume = smoothstep(0.42, 0.80, k)
             top = (rising ? RGB(0xE8C5BE) : RGB(0xDFB98E)).mix(RGB(0x24304B), smoothstep(0.08, 0.92, k))
             bottom = (rising ? RGB(0xD2B9B7) : RGB(0xC8A37D)).mix(RGB(0x141C30), smoothstep(0.12, 0.95, k))
+            if cooling > 0 {
+                let c = cooling * 0.50
+                top = top.mix(dark > 0.5 ? RGB(0x1A2130) : RGB(0x9FB0C8), c)
+                bottom = bottom.mix(dark > 0.5 ? RGB(0x111724) : RGB(0x8899B4), c)
+            }
             ink = RGB(0x1A2029).mix(RGB(0xEDF2F9), flip)
             muted = RGB(0x535C6A).mix(RGB(0xAAB6C8), flip)
             rOut = rOut.mix(RGB(0x283040), dark)
@@ -89,11 +99,13 @@ public struct DialTheme: Sendable {
         shadow = dark > 0.5 ? Color.black.opacity(0.48) : Color(red: 22 / 255, green: 30 / 255, blue: 45 / 255).opacity(0.20)
     }
 
-    /// Daylight cooling by sky category (spec §3.1).
-    public static func cooling(for category: WeatherCategory?) -> Double {
+    /// Weather cooling by sky category and Atmospheric Profile (spec §3.1).
+    public static func cooling(for category: WeatherCategory?,
+                               atmosphere: AtmosphericProfile = .neutral) -> Double {
         switch category {
         case .storm: 0.30
         case .overcast, .rain, .mist: 0.18
+        case .snow: atmosphere.isBlizzard(category: .snow) ? 0.26 : 0.16
         default: 0
         }
     }

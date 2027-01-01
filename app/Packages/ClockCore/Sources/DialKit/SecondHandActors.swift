@@ -12,10 +12,14 @@ extension Companions {
 
     var edgeLineWidth: CGFloat { max(0.85, mouseSize * 0.045) }
 
+    enum WindParticulateMode { case leaves, snow, sand, none }
+
     /// Draws one Second-Hand Actor anchored to the civil second hand at `handDeg`, strictly inside `0.58R..0.89R`.
     func drawActor(_ ctx: inout GraphicsContext, actor: SecondHandActor, handDeg: Double,
                    seconds s: Double, ambientPhase t: Double, reaction: ActorReaction,
-                   windStrength: Double, leaves: Bool, raining: Bool = false, opacity: Double = 1) {
+                   windStrength: Double, windParticles: WindParticulateMode = .leaves,
+                   raining: Bool = false, freezingRain: Bool = false, stormy: Bool = false,
+                   opacity: Double = 1) {
         guard opacity > 0.01 else { return }
         var c = ctx
         c.opacity *= opacity
@@ -23,7 +27,7 @@ extension Companions {
         case .mouse:
             drawMouse(&c, handDeg: handDeg, stride: s * 2, reaction: reaction)
         case .wind:
-            drawWind(&c, handDeg: handDeg, strength: windStrength, t: t, leaves: leaves)
+            drawWind(&c, handDeg: handDeg, strength: windStrength, t: t, particles: windParticles)
         case .firefly:
             drawFirefly(&c, handDeg: handDeg, t: t, reaction: reaction)
         case .ants:
@@ -48,13 +52,15 @@ extension Companions {
             drawJadeRabbit(&c, handDeg: handDeg, seconds: s, reaction: reaction)
         }
         if raining {
-            drawActorRainUmbrella(&c, actor: actor, handDeg: handDeg, t: t)
+            drawActorRainUmbrella(&c, actor: actor, handDeg: handDeg, t: t,
+                                  freezingRain: freezingRain, stormy: stormy)
         }
     }
 
-    /// Bespoke gravity-upright mini rain umbrellas for 5 character/terrestrial Second-Hand Actors during `.rain` (spec §2.4).
+    /// Bespoke gravity-upright mini rain umbrellas for 5 character/terrestrial Second-Hand Actors during `.rain` & `.storm` (spec §2.4).
     private func drawActorRainUmbrella(_ ctx: inout GraphicsContext, actor: SecondHandActor,
-                                       handDeg: Double, t: Double) {
+                                       handDeg: Double, t: Double,
+                                       freezingRain: Bool = false, stormy: Bool = false) {
         let u = mouseSize
         let (anchor, canopyColor, dots): (CGPoint, Color, Bool)
         switch actor {
@@ -195,7 +201,8 @@ extension Companions {
 
     // MARK: 2. Puffing Wind Cloud (Elemental Force · gravity-upright)
 
-    func drawWind(_ ctx: inout GraphicsContext, handDeg: Double, strength: Double, t: Double, leaves: Bool) {
+    func drawWind(_ ctx: inout GraphicsContext, handDeg: Double, strength: Double, t: Double,
+                  particles: WindParticulateMode) {
         let w = R * (R < 330 ? 0.14 : 0.115)
         let target = polar(0.72, handDeg)
         let cloud = polar(0.65, handDeg - 24)
@@ -222,7 +229,8 @@ extension Companions {
                                          dash: [w * 0.26, w * 0.16], dashPhase: -CGFloat(t) * w * 2.2))
         }
 
-        if leaves {
+        switch particles {
+        case .leaves:
             let colors = [Color(hex: 0xD98B3A), Color(hex: 0xC2603A), Color(hex: 0x8FA65A), Color(hex: 0xE0B04A)]
             for k in 0..<4 {
                 let r = 0.60 + 0.055 * CGFloat(k) + 0.02 * CGFloat(sin(t * 1.7 + Double(k)))
@@ -238,6 +246,29 @@ extension Companions {
                 lc.fill(leaf, with: .color(colors[k % colors.count]))
                 lc.stroke(leaf, with: .color(edgeStrokeColor), lineWidth: max(0.6, s * 0.08))
             }
+        case .snow:
+            for k in 0..<5 {
+                let r = 0.59 + 0.048 * CGFloat(k) + 0.02 * CGFloat(sin(t * 1.9 + Double(k)))
+                let pos = polar(r, handDeg + 4 + Double(k) * 4.5 + 3 * sin(t * 1.5 + Double(k) * 2))
+                let s = w * 0.075
+                ctx.fill(Path(ellipseIn: CGRect(x: pos.x - s, y: pos.y - s, width: s * 2, height: s * 2)),
+                         with: .color(.white.opacity(0.92)))
+                if !dark {
+                    ctx.stroke(Path(ellipseIn: CGRect(x: pos.x - s, y: pos.y - s, width: s * 2, height: s * 2)),
+                               with: .color(Color(hex: 0x6E8CB2).opacity(0.65)), lineWidth: 0.7)
+                }
+            }
+        case .sand:
+            let grainCol = dark ? Color(hex: 0xE2BA76) : Color(hex: 0x9C6E34)
+            for k in 0..<6 {
+                let r = 0.59 + 0.042 * CGFloat(k) + 0.018 * CGFloat(sin(t * 2.2 + Double(k)))
+                let pos = polar(r, handDeg + 3 + Double(k) * 4 + 2.5 * sin(t * 1.8 + Double(k)))
+                let s = w * 0.055
+                ctx.fill(Path(ellipseIn: CGRect(x: pos.x - s * 1.3, y: pos.y - s * 0.8, width: s * 2.6, height: s * 1.6)),
+                         with: .color(grainCol.opacity(0.85)))
+            }
+        case .none:
+            break
         }
 
         let breath = 1 + 0.05 * CGFloat(sin(t * 3))

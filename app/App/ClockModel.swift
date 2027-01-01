@@ -18,6 +18,10 @@ final class ClockModel: ObservableObject {
     @Published private(set) var snapshot: WeatherSnapshot?
     /// Recorded weather for the past year, read past the forecast window when scrubbing.
     @Published private(set) var archive: WeatherSnapshot?
+    /// Hourly Air Quality (`0.1°`, decoupled TTL/backoff; spec §7.2).
+    @Published private(set) var airQuality: AirQualitySnapshot?
+    /// On-demand 14-day historical Air Quality window during Almanac Scrub (`>= 2022-08-04`).
+    @Published private(set) var scrubAirQuality: AirQualitySnapshot?
     @Published var settings = SharedPlaces.settings() {
         didSet {
             SharedPlaces.setSettings(settings)
@@ -112,7 +116,7 @@ final class ClockModel: ObservableObject {
 
     /// Foreground refresh, at most every 30 minutes (spec §7.5).
     func refreshWeather(force: Bool = false, isTravelMove: Bool = false) async {
-        guard places.hasRealPlace else { snapshot = nil; archive = nil; return }
+        guard places.hasRealPlace else { snapshot = nil; archive = nil; airQuality = nil; scrubAirQuality = nil; return }
         let place = places.active
         let reduced = place.isReducedAccuracy == true
         let travelCooldown = (place.id == nil && isTravelMove && !force) ? WeatherService.travelFetchCooldown : 0
@@ -120,6 +124,8 @@ final class ClockModel: ObservableObject {
                                           maxAge: force ? 300 : 1800,
                                           reducedAccuracy: reduced,
                                           travelCooldown: travelCooldown)
+        airQuality = await weather.airQuality(latitude: place.latitude, longitude: place.longitude,
+                                              maxAge: force ? 600 : WeatherService.airQualityMaxAge)
         WidgetCenter.shared.reloadAllTimelines()
         syncToWatch(wakeComplications: snapshot != nil)
         shared.pruneCache(keeping: Set(places.all.map(\.locationKey)))
@@ -131,6 +137,7 @@ final class ClockModel: ObservableObject {
     func syncToWatch(wakeComplications: Bool = false) {
         watchSync.push(store: shared, settings: settings, places: places,
                        passActive: pass.isActive, latestSnapshot: snapshot,
+                       latestAirQuality: airQuality,
                        wakeComplications: wakeComplications)
     }
 
@@ -152,10 +159,21 @@ final class ClockModel: ObservableObject {
     func almanacStep(days: Int) {
         scrubOffset = min(max(scrubOffset + Double(days) * 86_400, -366 * 86_400), 366 * 86_400)
         lastScrubTouch = Date()
+        let target = displayDate(now: Date())
+        if places.hasRealPlace, pass.isActive, airQuality?.hour(at: target) == nil {
+            let place = places.active
+            Task {
+                let fetched = await weather.airQualityForScrub(latitude: place.latitude,
+                                                               longitude: place.longitude,
+                                                               date: target)
+                if let fetched { scrubAirQuality = fetched }
+            }
+        }
     }
 
     func returnToLive() {
         scrubOffset = 0
+        scrubAirQuality = nil
     }
 
     /// Springs back after 15 s without scrub input.
@@ -278,9 +296,21 @@ final class ClockModel: ObservableObject {
 
     func frame(now: Date, ambientPhase: Double, beat: Double, motion: DialMotion) -> DialFrame {
         let place = places.active
+        let displayed = displayDate(now: now)
+        let activeAQ: AirQualitySnapshot?
+        if pass.isActive {
+            if isPreview, let scrubAQ = scrubAirQuality, scrubAQ.hour(at: displayed) != nil {
+                activeAQ = scrubAQ
+            } else {
+                activeAQ = airQuality
+            }
+        } else {
+            activeAQ = nil
+        }
         return DialFrame.make(
-            at: displayDate(now: now), now: now, observer: place.observer, timeZone: place.timeZone,
+            at: displayed, now: now, observer: place.observer, timeZone: place.timeZone,
             snapshot: pass.isActive ? snapshot : nil, archive: pass.isActive ? archive : nil,
+            airQuality: activeAQ,
             language: settings.language, surface: .app,
             alwaysDark: settings.alwaysDark, strictBeijingTime: settings.strictBeijingTime,
             ambientPhase: ambientPhase, isPreview: isPreview, beat: beat,

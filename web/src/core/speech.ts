@@ -45,6 +45,7 @@ export function buildDialSpeechSummary(input: SpeechInput): string {
     const propMap: Record<WeatherFace["prop"], string> = {
       umbrella: " with an umbrella",
       umbrellaInsideOut: ", startled, umbrella blown inside out",
+      hailShield: ", bracing under an umbrella against hail",
       snowDusting: " with snow on his hat",
       sunglasses: " in sunglasses",
       none: "",

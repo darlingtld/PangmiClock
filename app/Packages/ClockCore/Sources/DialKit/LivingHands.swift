@@ -59,17 +59,27 @@ public enum LivingHandDirector {
 
     public static func ambient(for frame: DialFrame) -> LivingHand {
         let offline = frame.weather.freshness == .unavailable
+        let atm = frame.weather.atmosphere
         let cat = offline ? nil : frame.weather.category
-        let wind = offline ? 0 : (frame.weather.windSpeed ?? 0)
         let slot = frame.handRotationCadence.slot(for: frame.date, timeZone: frame.timeZone)
 
-        if wind >= 20 { return .windLeaves }
-        if cat == .rain || cat == .mist { return .koiStream }
-        if cat == .storm { return .brassExpress }
-        if cat == .snow { return .livingBranch }
+        // New Ambient priority (spec §2.1a, ticket 073): severe hazards -> snow/rimeFog -> rain/mist -> dry high wind -> festival -> clear night -> day rotation.
+        if !offline && (cat == .storm || atm.precipitation.phase == .hail || atm.airQuality.isSevereDust) {
+            return .brassExpress
+        }
+        if !offline && (cat == .snow || atm.fogKind == .rimeFog) {
+            return .livingBranch
+        }
+        if !offline && (cat == .rain || cat == .mist) {
+            return .koiStream
+        }
+        let dryHighWind = !offline && (atm.isWindyOrStronger || (frame.weather.windSpeed ?? 0) >= 29) && atm.airQuality.dustTier == nil
+        if dryHighWind {
+            return .windLeaves
+        }
         if DialFestival.at(frame.date, timeZone: frame.timeZone) != nil { return .marchingCrowd }
         if frame.isNight {
-            if cat == nil || cat == .clear || cat == .partlyCloudy { return .starStream }
+            if offline || atm.isClearSkyVisibility(category: cat) { return .starStream }
             return Self.pick(from: [.brassExpress, .pangmiParade, .marchingCrowd], slot: slot, salt: 61)
         }
         return Self.pick(from: [.livingBranch, .marchingCrowd, .pangmiParade, .koiStream, .brassExpress], slot: slot, salt: 61)
@@ -146,6 +156,8 @@ struct LivingHandPainter {
     let night: Bool
     let wet: Bool
     let wind: Double
+    let weatherCategory: WeatherCategory?
+    let atmosphere: AtmosphericProfile
     let surface: DialSurface
     let R: CGFloat
     let C: CGPoint

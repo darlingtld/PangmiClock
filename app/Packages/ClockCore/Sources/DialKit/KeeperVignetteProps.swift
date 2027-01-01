@@ -131,6 +131,53 @@ extension KeeperRenderer {
                 p.fill(Path(p.rect(-0.02, 0.14, w, 0.19)), Color(hex: 0xFFFDF7), outline: false)
             }
 
+        case .wipeGlass:
+            // Soft curved wipe-arc sheen across the fogged crystal in front of the lifted left hand.
+            let sweep = sin(t * 3.8)
+            var arc = Path()
+            arc.addArc(center: p.pt(-0.18, -0.22), radius: size * 0.28,
+                       startAngle: .radians(-.pi * 0.72 + sweep * 0.2),
+                       endAngle: .radians(-.pi * 0.18 + sweep * 0.2), clockwise: false)
+            let sheen = theme.isDark ? Color(hex: 0xE6F2FF).opacity(0.55) : Color.white.opacity(0.75)
+            p.stroke(arc, sheen, 0.045)
+
+        case .braceHat:
+            // Two short wind-gust ribbons whipping past the braced hat.
+            let gustCol = theme.isDark ? Color(hex: 0xDCE8F8).opacity(0.65) : Color(hex: 0x5C7899).opacity(0.55)
+            for (idx, gy) in [-0.52, -0.34].enumerated() {
+                let shift = (t * 2.4 + Double(idx) * 0.5).truncatingRemainder(dividingBy: 1.0)
+                var w = Path()
+                w.move(to: p.pt(-0.56 + shift * 0.18, gy))
+                w.addQuadCurve(to: p.pt(-0.18 + shift * 0.18, gy - 0.04),
+                               control: p.pt(-0.36 + shift * 0.18, gy + (idx == 0 ? -0.08 : 0.06)))
+                var gc = p
+                gc.ctx.opacity *= sin(.pi * shift)
+                gc.stroke(w, gustCol, 0.022)
+            }
+
+        case .warmHands:
+            guard !prop.holdsUmbrella else { return }
+            if outfit == .snowman {
+                // Snowman pats tiny crisp snow sparkles off its chest.
+                for k in 0..<2 {
+                    let u = (t * 1.4 + Double(k) * 0.5).truncatingRemainder(dividingBy: 1.0)
+                    var sc = p
+                    sc.ctx.opacity *= (1 - u) * 0.9
+                    sc.fill(sc.circle((k == 0 ? -0.26 : 0.26) * (1 + u * 0.4), 0.08 - u * 0.14, 0.032),
+                            .white, edge: edge)
+                }
+            } else {
+                // Rising warm breath puff between rubbed hands.
+                let puffCol = theme.isDark ? Color.white.opacity(0.70) : Color(hex: 0x8BA0B8).opacity(0.58)
+                for k in 0..<2 {
+                    let u = (t * 1.0 + Double(k) * 0.5).truncatingRemainder(dividingBy: 1.0)
+                    var bc = p
+                    bc.ctx.opacity *= (1 - u) * 0.85
+                    bc.fill(bc.circle(-0.04 + Double(k) * 0.08, -0.05 - u * 0.16, 0.035 + u * 0.035),
+                            puffCol, outline: false)
+                }
+            }
+
         case .sitSwing, .stretch, .dance, .peer, .peekBehind, .stargaze, .hatTip:
             break
         }

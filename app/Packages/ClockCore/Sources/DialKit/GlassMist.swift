@@ -13,9 +13,12 @@ extension DialRenderer {
         guard strength > 0.02 else { return }
 
         let scale = thermalScale
+        let watch = frame.surface == .watch
         let widget = frame.surface != .app
         let compact = frame.surface == .widgetCompact
         let dark = theme.isDark
+        let pale = theme.darkness < 0.35
+        let isRimeFog = frame.weather.atmosphere.fogKind == .rimeFog
         // At night the fog banks behind already carry the gray; the veil only adds a faint sheen.
         let veil = dark ? Color(hex: 0x8C9AB0) : Color.white
         let face = circle(C, R * 0.97)
@@ -37,9 +40,9 @@ extension DialRenderer {
                 .init(color: veil.opacity(rim), location: 1),
             ]), center: C, startRadius: 0, endRadius: R * 0.97))
 
-            // Uneven breath on the glass: soft blotches drifting very slowly.
+            // Uneven breath on the glass: soft blotches drifting very slowly (Watch skips blur filter; spec §3.6).
             var blotches = layer
-            blotches.addFilter(.blur(radius: R * 0.05))
+            if !watch { blotches.addFilter(.blur(radius: R * 0.05)) }
             let t = frame.motion == .live ? frame.ambientPhase * 0.05 : 0
             for i in 0..<(compact ? 5 : 8) {
                 let a = Companions.rand(i, 31) * 2 * .pi + t * (0.5 + Companions.rand(i, 32))
@@ -53,7 +56,7 @@ extension DialRenderer {
             // Wiped clear around the Keeper, soft-edged like a sleeve on cold glass.
             var wipe = layer
             wipe.blendMode = .destinationOut
-            wipe.addFilter(.blur(radius: keeperSize * 0.25))
+            if !watch { wipe.addFilter(.blur(radius: keeperSize * 0.25)) }
             let rw = keeperSize * 0.95
             wipe.fill(Path(ellipseIn: CGRect(x: keeper.x - rw, y: keeper.y - rw * 1.1, width: rw * 2, height: rw * 2.2)),
                       with: .color(.black))
@@ -66,8 +69,25 @@ extension DialRenderer {
             }
         }
 
+        // Rime fog (WMO 48): delicate crystalline rim frost speckles over the misted glass (spec §3.6).
+        if isRimeFog {
+            let rimeCount = compact || watch ? 24 : widget ? 42 : 76
+            let rimeCol = pale ? Color(hex: 0x5E85B2).opacity(0.75) : Color(hex: 0xE6F2FF).opacity(0.85)
+            for i in 0..<rimeCount {
+                let a = Companions.rand(i, 71) * 2 * .pi
+                let d = R * CGFloat(0.85 + 0.11 * Companions.rand(i, 72))
+                let p = CGPoint(x: C.x + d * CGFloat(cos(a)), y: C.y + d * CGFloat(sin(a)))
+                if hypot(p.x - keeper.x, p.y - keeper.y) < keeperSize * 1.05 { continue }
+                let s = R * CGFloat(0.005 + 0.005 * Companions.rand(i, 73)) * min(scale, 1.8)
+                var star = Path()
+                star.move(to: CGPoint(x: p.x - s, y: p.y)); star.addLine(to: CGPoint(x: p.x + s, y: p.y))
+                star.move(to: CGPoint(x: p.x, y: p.y - s)); star.addLine(to: CGPoint(x: p.x, y: p.y + s))
+                c.stroke(star, with: .color(rimeCol), lineWidth: max(0.7, s * 0.35))
+            }
+        }
+
         // Condensation beads, denser toward the rim, and a few drips that ran down the glass.
-        let beads = compact ? 26 : widget ? 40 : 90
+        let beads = compact || watch ? 22 : widget ? 40 : 90
         let bead = dark ? Color.white.opacity(0.45) : Color(hex: 0x6F8296).opacity(0.40)
         for i in 0..<beads {
             let a = Companions.rand(i, 35) * 2 * .pi

@@ -617,8 +617,14 @@ struct CompanionTests {
         let breezy = Self.wxFrame(at: 25, category: .overcast, sunAltitude: 24, temp: 17, feels: 16, wind: 18)
         #expect(MinuteHandPropDirector.resolve(for: breezy, minuteDeg: 90, hourDeg: 300)?.prop == .windChime)
 
-        let snow = Self.wxFrame(at: 25, category: .snow, sunAltitude: 10, temp: -4, feels: -6)
-        #expect(MinuteHandPropDirector.resolve(for: snow, minuteDeg: 90, hourDeg: 300) == nil)
+        let calmSnow = Self.wxFrame(at: 25, category: .snow, sunAltitude: 10, temp: -4, feels: -6, wind: 6)
+        #expect(MinuteHandPropDirector.resolve(for: calmSnow, minuteDeg: 90, hourDeg: 300)?.prop == .frostIcicles)
+
+        let blizzard = Self.wxFrame(at: 25, category: .snow, sunAltitude: 10, temp: -12, feels: -20, wind: 45)
+        #expect(MinuteHandPropDirector.resolve(for: blizzard, minuteDeg: 90, hourDeg: 300) == nil)
+
+        let sunnyGale = Self.wxFrame(at: 25, category: .clear, sunAltitude: 32, temp: 18, feels: 13, wind: 52)
+        #expect(MinuteHandPropDirector.resolve(for: sunnyGale, minuteDeg: 90, hourDeg: 300) == nil)
 
         let storm = Self.wxFrame(at: 25, category: .storm, sunAltitude: 18, temp: 16, feels: 15)
         #expect(MinuteHandPropDirector.resolve(for: storm, minuteDeg: 90, hourDeg: 300) == nil)

@@ -4,6 +4,8 @@ import {
   ALL_RESIDENTS,
   V1_LIVING_HANDS,
   V1_MINUTE_MOVERS,
+  airQualityHourAt,
+  aqScrubWindow,
   buildDialSpeechSummary,
   cityBySlug,
   cityDisplayName,
@@ -12,10 +14,12 @@ import {
   computeSky,
   coolingForCategory,
   defaultCityForTimeZone,
+  deriveAtmosphericProfile,
   fourPillars,
   ganZhi,
   handFormName,
   handStyleName,
+  isFreezingPrecipitationCode,
   keeperOutfitForFeelsLike,
   keeperPropFor,
   lunarDate,
@@ -31,18 +35,24 @@ import {
   solarTermName,
   thermalBandForFeelsLike,
   warmthFraction,
+  wearsMaskForAir,
+  weatherCategoryFromWmo,
   weatherCategoryName,
   zodiacName,
+  type AirQualitySnapshot,
   type DialLanguage,
   type HandForm,
   type HandRotationCadence,
   type HandStyleMode,
+  type WeatherCategory,
   type WeatherFace,
   type WeatherSnapshot,
   civilDayBounds,
 } from "../core";
 import { WebDialRenderer, type DialFrame, type MinuteMoverAnimation } from "../dial";
 import {
+  fetchAirQuality,
+  fetchAirQualityWindow,
   fetchArchiveWindow,
   fetchForecast,
   reverseGeocodeBigDataCloud,
@@ -50,12 +60,17 @@ import {
   type GeocodedCity,
 } from "./openMeteo";
 import {
+  AQ_REFRESH_TTL_MS,
   ARCHIVE_REFRESH_TTL_MS,
   FORECAST_REFRESH_TTL_MS,
+  loadCachedAirQuality,
+  loadCachedAirQualityWindow,
   loadCachedSnapshot,
   loadSavedPlaces,
   loadSettings,
   requestPersistentStorage,
+  saveCachedAirQuality,
+  saveCachedAirQualityWindow,
   saveCachedSnapshot,
   savePlaces,
   saveSettings,
@@ -114,6 +129,10 @@ export function App() {
   const [archive, setArchive] = useState<WeatherSnapshot | null>(() =>
     loadCachedSnapshot(activePlace.latitude, activePlace.longitude, true),
   );
+  const [airQuality, setAirQuality] = useState<AirQualitySnapshot | null>(() =>
+    loadCachedAirQuality(activePlace.latitude, activePlace.longitude),
+  );
+  const [scrubAirQuality, setScrubAirQuality] = useState<AirQualitySnapshot | null>(null);
 
   const [scrubOffsetSec, setScrubOffsetSec] = useState<number>(() => (urlOverrides.scrubDays ?? 0) * 86_400);
   const [telemetryOpen, setTelemetryOpen] = useState(false);
@@ -141,6 +160,8 @@ export function App() {
     activePlace,
     forecast,
     archive,
+    airQuality,
+    scrubAirQuality,
     scrubOffsetSec,
     residentIdx,
     manualActorIdx,
@@ -158,14 +179,21 @@ export function App() {
     lastAriaKey: "",
     fixedDate: urlOverrides.fixedDate ?? null,
     debugWeather: urlOverrides.debugWeather ?? null,
+    debugWmo: urlOverrides.debugWmo ?? null,
     debugTemp: urlOverrides.debugTemp ?? null,
     debugFeelsLike: urlOverrides.debugFeelsLike ?? null,
+    debugWind: urlOverrides.debugWind ?? null,
+    debugGust: urlOverrides.debugGust ?? null,
+    debugDust: urlOverrides.debugDust ?? null,
+    debugPm25: urlOverrides.debugPm25 ?? null,
   });
 
   stateRef.current.settings = settings;
   stateRef.current.activePlace = activePlace;
   stateRef.current.forecast = forecast;
   stateRef.current.archive = archive;
+  stateRef.current.airQuality = airQuality;
+  stateRef.current.scrubAirQuality = scrubAirQuality;
   stateRef.current.scrubOffsetSec = scrubOffsetSec;
   stateRef.current.residentIdx = residentIdx;
   stateRef.current.manualActorIdx = manualActorIdx;
@@ -223,8 +251,13 @@ export function App() {
     const cachedArchive = loadCachedSnapshot(activePlace.latitude, activePlace.longitude, true);
     setArchive(cachedArchive);
 
+    const cachedAQ = loadCachedAirQuality(activePlace.latitude, activePlace.longitude);
+    setAirQuality(cachedAQ);
+    setScrubAirQuality(null);
+
+    const hasDebug = Boolean(urlOverrides.debugWeather || urlOverrides.debugWmo !== undefined);
     const shouldFetch = !cached || Date.now() - cached.fetchedAtMs >= FORECAST_REFRESH_TTL_MS;
-    if (shouldFetch && !urlOverrides.debugWeather) {
+    if (shouldFetch && !hasDebug) {
       fetchForecast(activePlace.latitude, activePlace.longitude)
         .then((snap) => {
           if (cancelled) return;
@@ -235,25 +268,55 @@ export function App() {
           // Offline or throttled: cached snapshot continues aging smoothly via WeatherFace.freshness
         });
     }
+    const shouldFetchAQ = !cachedAQ || Date.now() - cachedAQ.fetchedAtMs >= AQ_REFRESH_TTL_MS;
+    if (shouldFetchAQ && !hasDebug) {
+      fetchAirQuality(activePlace.latitude, activePlace.longitude)
+        .then((aqSnap) => {
+          if (cancelled || !aqSnap) return;
+          setAirQuality(aqSnap);
+          saveCachedAirQuality(activePlace.latitude, activePlace.longitude, aqSnap);
+        })
+        .catch(() => {
+          // Isolated AQ failure degrades only airQuality to unknown without touching core Forecast freshness
+        });
+    }
     return () => {
       cancelled = true;
     };
   }, [activePlace.latitude, activePlace.longitude]);
 
-  // Lazy Almanac Scrub 14-day archive fetch when scrubbed past +72h / -24h
+  // Lazy Almanac Scrub 14-day archive + historical AQ window fetch when scrubbed past +72h / -24h
   useEffect(() => {
-    if (Math.abs(scrubOffsetSec) < 3 * 86_400 || urlOverrides.debugWeather) return;
+    if (Math.abs(scrubOffsetSec) < 3 * 86_400 || urlOverrides.debugWeather || urlOverrides.debugWmo !== undefined) return;
     const target = new Date(Date.now() + scrubOffsetSec * 1000);
-    const cached = loadCachedSnapshot(activePlace.latitude, activePlace.longitude, true);
-    if (cached && Date.now() - cached.fetchedAtMs < ARCHIVE_REFRESH_TTL_MS) return;
     let cancelled = false;
-    fetchArchiveWindow(activePlace.latitude, activePlace.longitude, target)
-      .then((snap) => {
-        if (cancelled) return;
-        setArchive(snap);
-        saveCachedSnapshot(activePlace.latitude, activePlace.longitude, snap, savedPlaces, true);
-      })
-      .catch(() => {});
+    const cached = loadCachedSnapshot(activePlace.latitude, activePlace.longitude, true);
+    if (!cached || Date.now() - cached.fetchedAtMs >= ARCHIVE_REFRESH_TTL_MS) {
+      fetchArchiveWindow(activePlace.latitude, activePlace.longitude, target)
+        .then((snap) => {
+          if (cancelled) return;
+          setArchive(snap);
+          saveCachedSnapshot(activePlace.latitude, activePlace.longitude, snap, savedPlaces, true);
+        })
+        .catch(() => {});
+    }
+    const win = aqScrubWindow(target.getTime());
+    if (win) {
+      const cachedWin = loadCachedAirQualityWindow(activePlace.latitude, activePlace.longitude, win.startIso);
+      if (cachedWin) {
+        setScrubAirQuality(cachedWin);
+      } else {
+        fetchAirQualityWindow(activePlace.latitude, activePlace.longitude, win.startIso, win.endIso)
+          .then((snap) => {
+            if (cancelled || !snap) return;
+            setScrubAirQuality(snap);
+            saveCachedAirQualityWindow(activePlace.latitude, activePlace.longitude, win.startIso, snap);
+          })
+          .catch(() => {});
+      }
+    } else {
+      setScrubAirQuality(null);
+    }
     return () => {
       cancelled = true;
     };
@@ -309,15 +372,47 @@ export function App() {
     };
   }, []);
 
-  function resolveFaceFor(displayDate: Date, nowDate: Date): WeatherFace {
+  function resolveFaceFor(displayDate: Date, nowDate: Date, isDaylight: boolean): WeatherFace {
     const s = stateRef.current;
-    if (s.debugWeather !== null || s.debugTemp !== null) {
+    if (s.debugWeather !== null || s.debugWmo !== null || s.debugTemp !== null || s.debugDust !== null || s.debugPm25 !== null) {
       const temp = s.debugTemp ?? 18;
       const feels = s.debugFeelsLike ?? temp;
-      const cat = s.debugWeather ?? "clear";
+      const wmoFromCat: Record<WeatherCategory, number> = {
+        clear: 0, partlyCloudy: 2, overcast: 3, mist: 45, rain: 63, snow: 73, storm: 95,
+      };
+      const wmo = s.debugWmo ?? (s.debugWeather ? wmoFromCat[s.debugWeather] : 0);
+      const cat = s.debugWmo !== null ? weatherCategoryFromWmo(wmo) : (s.debugWeather ?? "clear");
+      const wind = s.debugWind ?? (cat === "storm" ? 36 : 9);
+      const gust = s.debugGust ?? (cat === "storm" ? 58 : null);
+      const mm = cat === "storm" ? 12 : cat === "rain" ? 4.5 : cat === "snow" ? 2.0 : 0;
+      const hour = {
+        timeMs: displayDate.getTime(),
+        weatherCode: wmo,
+        temperature: temp,
+        apparentTemperature: feels,
+        precipitationProbability: mm > 0 ? 85 : 5,
+        precipitation: mm,
+        cloudCover: cat === "clear" ? 8 : cat === "partlyCloudy" ? 40 : 96,
+        pressure: cat === "storm" ? 1001 : 1018,
+        windSpeed: wind,
+        windGusts: gust,
+        uvIndex: isDaylight ? 4 : 0,
+        humidity: cat === "mist" ? 98 : cat === "rain" || cat === "storm" ? 90 : 52,
+      };
+      const aqHr =
+        s.debugDust !== null || s.debugPm25 !== null
+          ? {
+              timeMs: displayDate.getTime(),
+              pm25: s.debugPm25 ?? (s.debugDust ? 180 : 12),
+              pm10: s.debugDust ? Math.max(800, s.debugDust * 0.6) : (s.debugPm25 ?? 20),
+              dust: s.debugDust ?? 10,
+              aerosolOpticalDepth: s.debugPm25 && s.debugPm25 >= 150 ? 0.9 : 0.4,
+            }
+          : null;
+      const atmosphere = deriveAtmosphericProfile(hour, temp, aqHr, aqHr !== null);
       return {
         outfit: keeperOutfitForFeelsLike(feels),
-        prop: keeperPropFor(cat, feels),
+        prop: keeperPropFor(cat, feels, isDaylight, atmosphere),
         band: thermalBandForFeelsLike(feels),
         category: cat,
         temperature: temp,
@@ -327,22 +422,28 @@ export function App() {
         warmth: warmthFraction(feels),
         forecast: cat === "rain" || cat === "storm" || cat === "snow"
           ? [
-              { hoursAhead: 1, isSnow: cat === "snow", probability: 0.85 },
-              { hoursAhead: 2, isSnow: cat === "snow", probability: 0.72 },
-              { hoursAhead: 4, isSnow: cat === "snow", probability: 0.50 },
+              { hoursAhead: 1, isSnow: cat === "snow" || isFreezingPrecipitationCode(wmo), probability: 0.85 },
+              { hoursAhead: 2, isSnow: cat === "snow" || isFreezingPrecipitationCode(wmo), probability: 0.72 },
+              { hoursAhead: 4, isSnow: cat === "snow" || isFreezingPrecipitationCode(wmo), probability: 0.50 },
             ]
           : [],
         thermalArc: Array.from({ length: 11 }, (_, i) => {
           const f = feels + Math.sin(i * 0.55) * 3;
           return { hoursAhead: i + 1, feelsLike: f, band: thermalBandForFeelsLike(f) };
         }),
-        windSpeed: cat === "storm" ? 32 : 9,
-        humidity: cat === "mist" ? 96 : 56,
-        pressure: cat === "storm" ? 1001 : 1018,
-        precipitationProbability: cat === "rain" || cat === "storm" || cat === "snow" ? 85 : 5,
+        windSpeed: wind,
+        humidity: hour.humidity,
+        pressure: hour.pressure,
+        precipitationProbability: hour.precipitationProbability,
+        atmosphere,
+        wearsMask: wearsMaskForAir(atmosphere.airQuality),
       };
     }
-    return resolveWeatherFace(s.forecast, s.archive, displayDate.getTime(), nowDate.getTime());
+    const activeAQ =
+      s.scrubOffsetSec !== 0 && s.scrubAirQuality && airQualityHourAt(s.scrubAirQuality, displayDate.getTime())
+        ? s.scrubAirQuality
+        : s.airQuality;
+    return resolveWeatherFace(s.forecast, s.archive, displayDate.getTime(), nowDate.getTime(), activeAQ, isDaylight);
   }
 
   // Imperative Canvas 2D render loop + ResizeObserver (strictly outside Preact render cycle)
@@ -399,11 +500,13 @@ export function App() {
       const displayDate = new Date(now.getTime() + s.scrubOffsetSec * 1000);
       const obs = { latitude: s.activePlace.latitude, longitude: s.activePlace.longitude };
       const sky = computeSky(displayDate, obs);
-      const weather = resolveFaceFor(displayDate, now);
+      const weather = resolveFaceFor(displayDate, now, sky.sunAltitude > -0.833);
       const theme = resolveDialTheme(
         sky.sunAltitude,
         sky.sunRising,
-        weather.freshness === "unavailable" ? 0 : coolingForCategory(weather.category),
+        weather.freshness === "unavailable"
+          ? 0
+          : coolingForCategory(weather.category, weather.atmosphere) * (1 - weather.desaturation),
         s.settings.alwaysDark,
       );
       const parts = civilParts(displayDate, s.activePlace.timeZone);
@@ -429,8 +532,16 @@ export function App() {
         s.settings.handRotationCadence,
         sky.sunAltitude,
         weather.category,
+        weather.windSpeed,
+        weather.atmosphere,
       );
-      const actor = resolveSecondActor(sky.sunAltitude, weather.category, weather.windSpeed, s.manualActorIdx);
+      const actor = resolveSecondActor(
+        sky.sunAltitude,
+        weather.category,
+        weather.windSpeed,
+        s.manualActorIdx,
+        weather.atmosphere,
+      );
 
       const frame: DialFrame = {
         hours: parts.hour,
@@ -699,7 +810,15 @@ export function App() {
 
   // Telemetry & corner badge live snapshot (recomputed only when state/weather/scrub changes)
   const displayNow = new Date((urlOverrides.fixedDate?.getTime() ?? Date.now()) + scrubOffsetSec * 1000);
-  const currentFace = resolveFaceFor(displayNow, urlOverrides.fixedDate ?? new Date());
+  const currentSkyForTelemetry = computeSky(displayNow, {
+    latitude: activePlace.latitude,
+    longitude: activePlace.longitude,
+  });
+  const currentFace = resolveFaceFor(
+    displayNow,
+    urlOverrides.fixedDate ?? new Date(),
+    currentSkyForTelemetry.sunAltitude > -0.833,
+  );
   const currentSky = computeSky(displayNow, { latitude: activePlace.latitude, longitude: activePlace.longitude });
   const dayBounds = civilDayBounds(displayNow, activePlace.timeZone, settings.strictBeijingTime);
   const dayEph = telemetryOpen

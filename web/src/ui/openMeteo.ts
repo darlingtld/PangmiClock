@@ -1,8 +1,17 @@
-import type { DialLanguage, HourWeather, QuarterHourTemperature, WeatherSnapshot } from "../core";
+import {
+  hasAnyAQReading,
+  type AirQualityHour,
+  type AirQualitySnapshot,
+  type DialLanguage,
+  type HourWeather,
+  type QuarterHourTemperature,
+  type WeatherSnapshot,
+} from "../core";
 
 /** Configurable API roots (spec §8b.3: direct Open-Meteo browser fetch in v1, 1-line Worker cutover later). */
 const FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
 const ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
+const AIR_QUALITY_URL = "https://air-quality-api.open-meteo.com/v1/air-quality";
 const GEOCODING_URL = "https://geocoding-api.open-meteo.com/v1/search";
 const BIGDATACLOUD_URL = "https://api.bigdatacloud.net/data/reverse-geocode-client";
 
@@ -13,6 +22,7 @@ const HOURLY_VARS = [
   "cloud_cover",
   "pressure_msl",
   "wind_speed_10m",
+  "wind_gusts_10m",
   "uv_index",
   "relative_humidity_2m",
 ].join(",");
@@ -27,22 +37,61 @@ const ARCHIVE_VARS = [
   "cloud_cover",
   "pressure_msl",
   "wind_speed_10m",
+  "wind_gusts_10m",
   "relative_humidity_2m",
 ].join(",");
 
-// Sequential request queue + Retry-After backoff so rapid city switches never trip Open-Meteo's 1-concurrent cap
-let queueTail: Promise<unknown> = Promise.resolve();
-let backoffUntilMs = 0;
+const AIR_QUALITY_VARS = [
+  "pm2_5",
+  "pm10",
+  "dust",
+  "aerosol_optical_depth",
+  "us_aqi",
+  "european_aqi",
+].join(",");
 
-function enqueue<T>(fn: () => Promise<T>): Promise<T> {
-  const run = async (): Promise<T> => {
-    const wait = backoffUntilMs - Date.now();
-    if (wait > 0) await new Promise((r) => setTimeout(r, Math.min(wait, 15_000)));
-    return fn();
-  };
-  const next = queueTail.then(run, run);
-  queueTail = next.catch(() => {});
-  return next;
+// Priority sequential queue with isolated Forecast vs Air Quality backoffs (spec §8b.3):
+// Forecast always runs ahead of Air Quality, and an Air Quality 429 never stalls Forecast.
+let backoffUntilMs = 0;
+let aqBackoffUntilMs = 0;
+let queueActive = false;
+interface QueueItem {
+  priority: number;
+  run: () => Promise<void>;
+}
+const pendingQueue: QueueItem[] = [];
+
+function drainQueue(): void {
+  if (queueActive || pendingQueue.length === 0) return;
+  queueActive = true;
+  pendingQueue.sort((a, b) => a.priority - b.priority);
+  const next = pendingQueue.shift()!;
+  void next.run().finally(() => {
+    queueActive = false;
+    drainQueue();
+  });
+}
+
+function enqueue<T>(fn: () => Promise<T>, priority = 0, isAQ = false): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    pendingQueue.push({
+      priority,
+      run: async () => {
+        try {
+          const until = isAQ ? aqBackoffUntilMs : backoffUntilMs;
+          const wait = until - Date.now();
+          if (wait > 0) {
+            if (isAQ) throw new Error("AQ backed off");
+            await new Promise((r) => setTimeout(r, Math.min(wait, 15_000)));
+          }
+          resolve(await fn());
+        } catch (err) {
+          reject(err);
+        }
+      },
+    });
+    drainQueue();
+  });
 }
 
 interface RawOpenMeteoResponse {
@@ -59,6 +108,7 @@ interface RawOpenMeteoResponse {
     cloud_cover?: (number | null)[];
     pressure_msl?: (number | null)[];
     wind_speed_10m?: (number | null)[];
+    wind_gusts_10m?: (number | null)[];
     uv_index?: (number | null)[];
     relative_humidity_2m?: (number | null)[];
   };
@@ -87,14 +137,19 @@ function parseSnapshot(j: RawOpenMeteoResponse, lat: number, lon: number): Weath
     for (const q of quarterHours) qMap.set(q.timeMs, q);
   }
 
+  // Single-hour null `weather_code` carries forward the previous valid hour's code (matching Swift OpenMeteoProvider).
+  const firstValidCode = (h.weather_code ?? []).find((c): c is number => c !== null && c !== undefined) ?? 0;
+  let lastValidCode: number | null = null;
   const hours: HourWeather[] = times.map((t, i) => {
+    const explicit = h.weather_code?.[i];
+    if (explicit !== null && explicit !== undefined) lastValidCode = explicit;
     const timeMs = t * 1000;
     const qMatch = qMap.get(timeMs);
     const temp = h.temperature_2m?.[i] ?? qMatch?.temperature ?? 0;
     const feels = h.apparent_temperature?.[i] ?? qMatch?.apparentTemperature ?? temp;
     return {
       timeMs,
-      weatherCode: h.weather_code?.[i] ?? 0,
+      weatherCode: lastValidCode ?? firstValidCode,
       temperature: temp,
       apparentTemperature: feels,
       precipitationProbability: h.precipitation_probability?.[i] ?? 0,
@@ -102,6 +157,7 @@ function parseSnapshot(j: RawOpenMeteoResponse, lat: number, lon: number): Weath
       cloudCover: h.cloud_cover?.[i] ?? 0,
       pressure: h.pressure_msl?.[i] ?? 1013,
       windSpeed: h.wind_speed_10m?.[i] ?? 0,
+      windGusts: h.wind_gusts_10m?.[i] ?? null,
       uvIndex: h.uv_index?.[i] ?? 0,
       humidity: h.relative_humidity_2m?.[i] ?? 50,
     };
@@ -117,15 +173,91 @@ function parseSnapshot(j: RawOpenMeteoResponse, lat: number, lon: number): Weath
   };
 }
 
-async function fetchJsonWithBackoff<T>(url: string): Promise<T> {
+async function fetchJsonWithBackoff<T>(url: string, isAQ = false): Promise<T> {
   const res = await fetch(url);
   if (res.status === 429 || res.status >= 500) {
     const retryAfter = parseInt(res.headers.get("Retry-After") ?? "5", 10);
-    backoffUntilMs = Date.now() + (Number.isFinite(retryAfter) ? retryAfter : 5) * 1000;
+    const until = Date.now() + (Number.isFinite(retryAfter) ? retryAfter : 5) * 1000;
+    if (isAQ) aqBackoffUntilMs = until;
+    else backoffUntilMs = until;
     throw new Error(`HTTP ${res.status}`);
   }
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as T;
+}
+
+interface RawAirQualityResponse {
+  latitude?: number;
+  longitude?: number;
+  hourly?: {
+    time?: number[];
+    pm2_5?: (number | null)[];
+    pm10?: (number | null)[];
+    dust?: (number | null)[];
+    aerosol_optical_depth?: (number | null)[];
+    us_aqi?: (number | null)[];
+    european_aqi?: (number | null)[];
+  };
+}
+
+function parseAirQuality(j: RawAirQualityResponse, lat: number, lon: number): AirQualitySnapshot | null {
+  const h = j.hourly ?? {};
+  const times = h.time ?? [];
+  const hours: AirQualityHour[] = times.map((t, i) => ({
+    timeMs: t * 1000,
+    pm25: h.pm2_5?.[i] ?? null,
+    pm10: h.pm10?.[i] ?? null,
+    dust: h.dust?.[i] ?? null,
+    aerosolOpticalDepth: h.aerosol_optical_depth?.[i] ?? null,
+    usAQI: h.us_aqi?.[i] ?? null,
+    europeanAQI: h.european_aqi?.[i] ?? null,
+  }));
+  if (!hours.some((row) => hasAnyAQReading(row))) return null;
+  return {
+    latitude: j.latitude ?? lat,
+    longitude: j.longitude ?? lon,
+    fetchedAtMs: Date.now(),
+    hours,
+  };
+}
+
+/** Direct browser fetch for Open-Meteo Air Quality (`0.1°`, 6 hourly vars, weight 1.0, isolated backoff; spec §8b.3). */
+export function fetchAirQuality(latitude: number, longitude: number): Promise<AirQualitySnapshot | null> {
+  const params = new URLSearchParams({
+    latitude: latitude.toFixed(1),
+    longitude: longitude.toFixed(1),
+    hourly: AIR_QUALITY_VARS,
+    past_hours: "24",
+    forecast_hours: "72",
+    timezone: "GMT",
+    timeformat: "unixtime",
+  });
+  return enqueue(async () => {
+    const raw = await fetchJsonWithBackoff<RawAirQualityResponse>(`${AIR_QUALITY_URL}?${params.toString()}`, true);
+    return parseAirQuality(raw, latitude, longitude);
+  }, 1, true);
+}
+
+/** On-demand `<= 14d` historical Air Quality window for Almanac Scrub dates `>= 2022-08-04` (weight 1.0). */
+export function fetchAirQualityWindow(
+  latitude: number,
+  longitude: number,
+  startIso: string,
+  endIso: string,
+): Promise<AirQualitySnapshot | null> {
+  const params = new URLSearchParams({
+    latitude: latitude.toFixed(1),
+    longitude: longitude.toFixed(1),
+    start_date: startIso,
+    end_date: endIso,
+    hourly: AIR_QUALITY_VARS,
+    timezone: "GMT",
+    timeformat: "unixtime",
+  });
+  return enqueue(async () => {
+    const raw = await fetchJsonWithBackoff<RawAirQualityResponse>(`${AIR_QUALITY_URL}?${params.toString()}`, true);
+    return parseAirQuality(raw, latitude, longitude);
+  }, 2, true);
 }
 
 /** Direct browser fetch for exact OpenMeteoProvider.swift forecast params (weight 1.0, ~13 KB). */

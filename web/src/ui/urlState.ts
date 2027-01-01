@@ -21,8 +21,13 @@ export interface SessionUrlOverrides {
   scrubDays?: number;
   /** Deterministic dev/CI visual snapshot overrides (spec §8b.4). */
   debugWeather?: WeatherCategory;
+  debugWmo?: number;
   debugTemp?: number;
   debugFeelsLike?: number;
+  debugWind?: number;
+  debugGust?: number;
+  debugDust?: number;
+  debugPm25?: number;
 }
 
 const VALID_CATEGORIES: Record<WeatherCategory, true> = {
@@ -103,6 +108,21 @@ export function parseSessionUrl(search: string): SessionUrlOverrides {
   }
   if (p.has("debugFeels") && Number.isFinite(Number(p.get("debugFeels")))) {
     out.debugFeelsLike = Number(p.get("debugFeels"));
+  }
+  if (p.has("debugWmo") && Number.isFinite(Number(p.get("debugWmo")))) {
+    out.debugWmo = Number(p.get("debugWmo"));
+  }
+  if (p.has("debugWind") && Number.isFinite(Number(p.get("debugWind")))) {
+    out.debugWind = Number(p.get("debugWind"));
+  }
+  if (p.has("debugGust") && Number.isFinite(Number(p.get("debugGust")))) {
+    out.debugGust = Number(p.get("debugGust"));
+  }
+  if (p.has("debugDust") && Number.isFinite(Number(p.get("debugDust")))) {
+    out.debugDust = Number(p.get("debugDust"));
+  }
+  if (p.has("debugPm25") && Number.isFinite(Number(p.get("debugPm25")))) {
+    out.debugPm25 = Number(p.get("debugPm25"));
   }
 
   return out;

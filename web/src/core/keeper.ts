@@ -1,4 +1,16 @@
 import {
+  NEUTRAL_ATMOSPHERE,
+  airQualityFreshness,
+  airQualityHourAt,
+  deriveAtmosphericProfile,
+  hasAnyAQReading,
+  isGaleOrStronger,
+  isHeavyAir,
+  wearsMaskForAir,
+  type AirQualitySnapshot,
+  type AtmosphericProfile,
+} from "./atmospheric";
+import {
   forecastMarks,
   resolveWeatherReading,
   snapshotFreshness,
@@ -39,14 +51,22 @@ export function keeperOutfitForFeelsLike(feelsLike: number | null): KeeperOutfit
   return "melting";
 }
 
-export type KeeperProp = "none" | "umbrella" | "umbrellaInsideOut" | "snowDusting" | "sunglasses";
+export type KeeperProp = "none" | "umbrella" | "umbrellaInsideOut" | "hailShield" | "snowDusting" | "sunglasses";
 
-export function keeperPropFor(category: WeatherCategory | null, temperature: number | null): KeeperProp {
+export function keeperPropFor(
+  category: WeatherCategory | null,
+  temperature: number | null,
+  isDaylight = true,
+  atmosphere: AtmosphericProfile = NEUTRAL_ATMOSPHERE,
+): KeeperProp {
+  if (atmosphere.precipitation.phase === "hail") return "hailShield";
+  const gusty = isGaleOrStronger(atmosphere) || (atmosphere.wind.gustKmh ?? 0) >= 50;
   switch (category) {
     case "storm": return "umbrellaInsideOut";
-    case "rain": return "umbrella";
+    case "rain": return gusty ? "umbrellaInsideOut" : "umbrella";
     case "snow": return "snowDusting";
-    case "clear": return (temperature ?? 0) > 25 ? "sunglasses" : "none";
+    case "clear":
+      return isDaylight && (temperature ?? 0) > 25 && !isHeavyAir(atmosphere.airQuality) ? "sunglasses" : "none";
     default: return "none";
   }
 }
@@ -70,6 +90,8 @@ export interface WeatherFace {
   humidity: number | null;
   pressure: number | null;
   precipitationProbability: number | null;
+  atmosphere: AtmosphericProfile;
+  wearsMask: boolean;
 }
 
 export function desaturationForFreshness(freshness: Freshness): number {
@@ -97,6 +119,8 @@ export const OFFLINE_WEATHER_FACE: WeatherFace = {
   humidity: null,
   pressure: null,
   precipitationProbability: null,
+  atmosphere: NEUTRAL_ATMOSPHERE,
+  wearsMask: false,
 };
 
 export function resolveWeatherFace(
@@ -104,6 +128,8 @@ export function resolveWeatherFace(
   archive: WeatherSnapshot | null,
   dateMs: number,
   nowMs: number,
+  airQuality: AirQualitySnapshot | null = null,
+  isDaylight = true,
 ): WeatherFace {
   const reading = resolveWeatherReading(forecast, archive, dateMs);
   if (!reading) return OFFLINE_WEATHER_FACE;
@@ -113,9 +139,20 @@ export function resolveWeatherFace(
 
   const cat = weatherCategoryFromWmo(reading.hour.weatherCode);
   const feels = reading.apparentTemperature;
+  let aqFresh = false;
+  let aqHour = null;
+  if (airQuality) {
+    const sample = airQualityHourAt(airQuality, reading.dateMs);
+    aqFresh =
+      reading.source === "forecast"
+        ? airQualityFreshness(airQuality, reading.dateMs, nowMs) !== "unavailable"
+        : hasAnyAQReading(sample);
+    aqHour = aqFresh ? sample : null;
+  }
+  const atmosphere = deriveAtmosphericProfile(reading.hour, reading.temperature, aqHour, aqFresh);
   return {
     outfit: keeperOutfitForFeelsLike(feels),
-    prop: keeperPropFor(cat, feels),
+    prop: keeperPropFor(cat, feels, isDaylight, atmosphere),
     band: thermalBandForFeelsLike(feels),
     category: cat,
     temperature: reading.temperature,
@@ -129,5 +166,7 @@ export function resolveWeatherFace(
     humidity: reading.hour.humidity,
     pressure: reading.hour.pressure,
     precipitationProbability: reading.hour.precipitationProbability,
+    atmosphere,
+    wearsMask: wearsMaskForAir(atmosphere.airQuality),
   };
 }

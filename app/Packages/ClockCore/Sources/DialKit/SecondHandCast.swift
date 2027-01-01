@@ -337,27 +337,48 @@ public struct SecondHandCast: Sendable, Equatable {
         let rRare = rand01(seed: seed, channel: UInt64(shiftIndex) &* 17 &+ 3)
         let fullMoonOrMidAutumn = context.moonIllumination >= 0.95 || context.festival == .midAutumn
 
+        let offline = context.weather.freshness == .unavailable
+        let atm = context.weather.atmosphere
+        let cat = offline ? nil : context.weather.category
+        let severe = !offline && atm.isSevereHazard(category: cat)
+        let precip = !offline && (atm.precipitation.phase != .none || cat == .rain || cat == .snow || cat == .storm)
+        let heavyAir = !offline && atm.airQuality.isHeavyAir
+        let allowComet = !severe && !precip && !heavyAir
+        let allowRabbit = !severe && !heavyAir
+
         if context.night {
-            if fullMoonOrMidAutumn && rRare < 0.25 && !cooldown.prefix(1).contains(.jadeRabbit) {
+            if allowRabbit && fullMoonOrMidAutumn && rRare < 0.25 && !cooldown.prefix(1).contains(.jadeRabbit) {
                 return .jadeRabbit
             }
             if rRare < 0.11 {
-                let idx = Int(rand01(seed: seed, channel: UInt64(shiftIndex) &* 19 &+ 5) * 3) % 3
-                let candidate = SecondHandActor.rares[idx]
-                if !cooldown.prefix(1).contains(candidate) { return candidate }
+                let eligibleRares = SecondHandActor.rares.filter { rare in
+                    switch rare {
+                    case .comet: allowComet
+                    case .jadeRabbit: allowRabbit
+                    case .ghost: true
+                    default: false
+                    }
+                }
+                if !eligibleRares.isEmpty {
+                    let idx = Int(rand01(seed: seed, channel: UInt64(shiftIndex) &* 19 &+ 5) * Double(eligibleRares.count)) % eligibleRares.count
+                    let candidate = eligibleRares[idx]
+                    if !cooldown.prefix(1).contains(candidate) { return candidate }
+                }
             }
-        } else if rRare < 0.02 && !cooldown.prefix(1).contains(.jadeRabbit) {
+        } else if allowRabbit && rRare < 0.02 && !cooldown.prefix(1).contains(.jadeRabbit) {
             return .jadeRabbit
         }
 
         let weights = residentWeights(context: context)
-        let cooling = Set(cooldown.prefix(4))
-        var pool = SecondHandActor.residents.compactMap { actor -> (SecondHandActor, Double)? in
-            guard !cooling.contains(actor), let w = weights[actor], w > 0 else { return nil }
+        let orderedCandidates = SecondHandActor.residents + [.ghost]
+        let eligibleAll = orderedCandidates.compactMap { actor -> (SecondHandActor, Double)? in
+            guard let w = weights[actor], w > 0 else { return nil }
             return (actor, w)
         }
+        let cooling = Set(cooldown.prefix(min(4, max(1, eligibleAll.count - 1))))
+        var pool = eligibleAll.filter { !cooling.contains($0.0) }
         if pool.isEmpty {
-            pool = SecondHandActor.residents.map { ($0, weights[$0] ?? 1.0) }
+            pool = eligibleAll
         }
         let total = pool.reduce(0.0) { $0 + $1.1 }
         var pick = rand01(seed: seed, channel: UInt64(shiftIndex) &* 23 &+ 7) * total
@@ -370,12 +391,31 @@ public struct SecondHandCast: Sendable, Equatable {
 
     static func residentWeights(context: DrawContext) -> [SecondHandActor: Double] {
         let offline = context.weather.freshness == .unavailable
+        let atm = context.weather.atmosphere
         let cat = offline ? nil : context.weather.category
         let wind = offline ? 0 : (context.weather.windSpeed ?? 0)
-        let highWind = !offline && (cat == .storm || wind >= highWindThreshold)
+        let severe = !offline && atm.isSevereHazard(category: cat)
+        let precip = !offline && (atm.precipitation.phase != .none || cat == .rain || cat == .snow || cat == .storm)
+        let highWind = !offline && (cat == .storm || wind >= highWindThreshold || atm.isWindyOrStronger)
+
+        // True weather exclusions replacing the old unconditional 1.0 floor (spec §2.4, ticket 073).
+        var blocked: Set<SecondHandActor> = []
+        if severe {
+            blocked.formUnion([.firefly, .paperPlane, .acrobat, .ants, .scarab, .jadeRabbit, .comet])
+            if cat == .snow {
+                blocked.formUnion([.paperBoat, .koi])
+            }
+        }
+        if precip {
+            blocked.formUnion([.firefly, .paperPlane, .comet])
+        }
 
         var weights: [SecondHandActor: Double] = [:]
         for actor in SecondHandActor.residents {
+            if blocked.contains(actor) {
+                weights[actor] = 0
+                continue
+            }
             var w = 1.0
             switch actor {
             case .firefly where context.night || context.dusk:
@@ -395,10 +435,14 @@ public struct SecondHandCast: Sendable, Equatable {
             }
             weights[actor] = w
         }
+        // Always retain >= 4 hardy actors in severe snow/blizzard (including Shy Ghost as a 4th cast member).
+        if severe {
+            weights[.ghost] = max(weights[.ghost] ?? 0, 1.0)
+        }
         if highWind {
             // Wind Cloud rises to ~50% draw share instead of 100% takeover.
-            let others = weights.filter { $0.key != .wind }.values.reduce(0, +)
-            weights[.wind] = others
+            let others = weights.filter { $0.key != .wind && $0.value > 0 }.values.reduce(0, +)
+            weights[.wind] = max(1.0, others)
         }
         return weights
     }
@@ -425,15 +469,21 @@ public struct SecondHandCast: Sendable, Equatable {
     static func chooseCameo(seed: UInt64, anchorMinute: Int, epochMinute: Int,
                             actor: SecondHandActor, context: DrawContext) -> RimCameo? {
         guard cameoFires(seed: seed, anchorMinute: anchorMinute, epochMinute: epochMinute) else { return nil }
+        let offline = context.weather.freshness == .unavailable
+        let atm = context.weather.atmosphere
+        let cat = offline ? nil : context.weather.category
+        let severe = !offline && atm.isSevereHazard(category: cat)
+        let clearSky = offline || atm.isClearSkyVisibility(category: cat)
+
         var eligible: [RimCameo] = [.seasonal]
         if actor == .mouse || actor == .koi { eligible += [.cat, .cat] }
-        if !context.night { eligible.append(.escort) }
-        if context.night { eligible += [.nightSpark, .nightSpark] }
-        if [.paperBoat, .paperPlane, .acrobat, .miniTrain].contains(actor) { eligible.append(.crane) }
-        if [.mouse, .ants, .scarab, .miniTrain, .acrobat].contains(actor) { eligible.append(.hitchhiker) }
-        let isRain = context.weather.freshness != .unavailable && context.weather.category == .rain
-        if isRain || actor == .koi || actor == .paperBoat { eligible.append(.ripple) }
-        if context.festival != nil { eligible += [.lantern, .lantern] }
+        if !context.night && !severe { eligible.append(.escort) }
+        if context.night && clearSky { eligible += [.nightSpark, .nightSpark] }
+        if !severe && [.paperBoat, .paperPlane, .acrobat, .miniTrain].contains(actor) { eligible.append(.crane) }
+        if !severe && [.mouse, .ants, .scarab, .miniTrain, .acrobat].contains(actor) { eligible.append(.hitchhiker) }
+        let isRainOrStorm = !offline && (cat == .rain || cat == .storm)
+        if isRainOrStorm || actor == .koi || actor == .paperBoat { eligible.append(.ripple) }
+        if !severe && context.festival != nil { eligible += [.lantern, .lantern] }
 
         let idx = Int(rand01(seed: seed, channel: UInt64(bitPattern: Int64(epochMinute)) &* 37 &+ 13)
                       * Double(eligible.count)) % eligible.count

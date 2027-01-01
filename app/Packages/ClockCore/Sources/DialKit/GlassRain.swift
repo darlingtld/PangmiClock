@@ -5,44 +5,114 @@ import SwiftUI
 ///
 /// The one rain cue a still widget snapshot carries well: it needs no motion to read.
 extension DialRenderer {
-    func drawGlassRain(_ ctx: inout GraphicsContext) {
+    func drawGlassRain(_ ctx: inout GraphicsContext, printing: PrintingPlacement.Placed?) {
         guard !mono, frame.weather.freshness != .unavailable else { return }
+        let atm = frame.weather.atmosphere
+        let phase = atm.precipitation.phase
+        let isSleetGlaze = phase == .sleet
         let heavy: Bool
         switch frame.weather.category {
-        case .rain: heavy = false
+        case .rain: heavy = atm.precipitation.intensity == .heavy
         case .storm: heavy = true
+        case .snow where isSleetGlaze: heavy = false
         default: return
         }
         let strength = (1 - frame.weather.desaturation) * (frame.alwaysDark ? 0.7 : 1)
         guard strength > 0.02 else { return }
 
         let compact = frame.surface == .widgetCompact
+        let watch = frame.surface == .watch
         let widget = frame.surface != .app
-        // Fewer, bigger drops on small dials so each one reads as water on glass.
-        let count = (compact ? 9 : widget ? 14 : 22) + (heavy ? (compact ? 5 : 10) : 0)
         let scale = thermalScale
         let live = frame.motion == .live
-        // Keep the Keeper's face readable: no drop lands on him.
+        let pale = theme.darkness < 0.35
         let (keeperSize, feet) = keeperGeometry(hourDeg: frame.handAngles().hour)
         let keeper = CGPoint(x: feet.x, y: feet.y - keeperSize * 0.5)
         var c = ctx
         c.clip(to: circle(C, R * 0.97))
         c.opacity = strength
 
+        // Freezing rain / sleet: thin specular glaze-ice sheen arcs along the crystal rim (omitted on Watch).
+        if (phase == .freezingRain || phase == .sleet) && !watch {
+            let glazeColor = pale ? Color(hex: 0x5A82B4).opacity(0.55) : Color(hex: 0xDCEFFF).opacity(0.52)
+            let highlight = Color.white.opacity(pale ? 0.65 : 0.45)
+            for (startDeg, endDeg, widthFrac) in [(200.0, 315.0, 0.013), (18.0, 68.0, 0.009)] {
+                var arc = Path()
+                arc.addArc(center: C, radius: R * 0.948, startAngle: .degrees(startDeg),
+                           endAngle: .degrees(endDeg), clockwise: false)
+                c.stroke(arc, with: .color(glazeColor),
+                         style: StrokeStyle(lineWidth: max(1.2, R * CGFloat(widthFrac) * min(scale, 1.6)), lineCap: .round))
+                c.stroke(arc, with: .color(highlight),
+                         style: StrokeStyle(lineWidth: max(0.6, R * CGFloat(widthFrac) * 0.35), lineCap: .round))
+            }
+            if isSleetGlaze { return }
+        }
+
+        // Hailstones: angled faceted white stones + bottom-rim bounce flecks (above lightning, below droplets).
+        if phase == .hail {
+            let hailCount = compact || watch ? 8 : widget ? 12 : 20
+            let slant = AtmosphericOptics.windSlant(for: frame.weather)
+            let t = live ? frame.ambientPhase : 0.35
+            for i in 0..<hailCount {
+                let fallU = live
+                    ? (Companions.rand(i, 62) + t * (1.25 + 0.4 * Companions.rand(i, 63))).truncatingRemainder(dividingBy: 1)
+                    : Companions.rand(i, 62)
+                let x = C.x + R * CGFloat(Companions.rand(i, 61) * 1.75 - 0.875) - R * CGFloat(slant * 0.35 * fallU)
+                let y = C.y - R * 0.92 + R * 1.84 * CGFloat(fallU)
+                let p = CGPoint(x: x, y: y)
+                if hypot(p.x - C.x, p.y - C.y) > R * 0.93 { continue }
+                let s = R * CGFloat(0.011 + 0.008 * Companions.rand(i, 64)) * min(scale, 1.8)
+                if hypot(p.x - keeper.x, p.y - keeper.y) < keeperSize * 0.95 + s { continue }
+                if overlapsPrinting(p, radius: s * 1.8, printing) { continue }
+                var stone = Path()
+                stone.move(to: CGPoint(x: p.x, y: p.y - s))
+                stone.addLine(to: CGPoint(x: p.x + s * 0.9, y: p.y - s * 0.15))
+                stone.addLine(to: CGPoint(x: p.x + s * 0.15, y: p.y + s))
+                stone.addLine(to: CGPoint(x: p.x - s * 0.9, y: p.y + s * 0.1))
+                stone.closeSubpath()
+                c.fill(stone, with: .color(.white.opacity(0.95)))
+                c.stroke(stone, with: .color(pale ? Color(hex: 0x4E6E94) : Color(hex: 0x9FB8DA)),
+                         lineWidth: max(0.8, s * 0.18))
+            }
+            // Subtle bottom-rim hail bounce flecks.
+            let bounces = compact || watch ? 3 : 6
+            for i in 0..<bounces {
+                let bU = live ? (t * 2.2 + Companions.rand(i, 65)).truncatingRemainder(dividingBy: 1) : 0.35
+                let bx = C.x + R * CGFloat(Companions.rand(i, 66) * 0.9 - 0.45)
+                let by = C.y + R * 0.88 - R * CGFloat(0.06 * sin(bU * .pi))
+                let bp = CGPoint(x: bx, y: by)
+                if overlapsPrinting(bp, radius: R * 0.03, printing) { continue }
+                let br = R * 0.0065 * min(scale, 1.6)
+                c.fill(Path(ellipseIn: CGRect(x: bx - br, y: by - br, width: br * 2, height: br * 2)),
+                       with: .color(.white.opacity(1 - bU * 0.6)))
+            }
+        }
+
+        // Fewer, bigger drops on small dials; scaled by precipitation intensity (finer for drizzle).
+        let isDrizzle = phase == .drizzle
+        let intensityMult: Double = switch atm.precipitation.intensity {
+        case .none, .light: isDrizzle ? 0.72 : 0.82
+        case .moderate: 1.0
+        case .heavy: 1.30
+        }
+        let baseCount = Double((compact || watch ? 8 : widget ? 13 : 20) + (heavy ? (compact || watch ? 4 : 8) : 0))
+        let count = max(6, Int((baseCount * intensityMult).rounded()))
+        let sizeMult: CGFloat = isDrizzle ? 0.75 : (heavy ? 1.12 : 1.0)
+        let windDrift = CGFloat(AtmosphericOptics.windSlant(for: frame.weather) - 0.08) * R * 0.04
+
         for i in 0..<count {
             let near = Companions.rand(i, 21)
-            let r = R * CGFloat(0.010 + 0.016 * near) * scale
+            let r = R * CGFloat(0.010 + 0.016 * near) * scale * sizeMult
             var x = C.x + R * CGFloat(Companions.rand(i, 22) * 1.7 - 0.85)
             var y = C.y + R * CGFloat(Companions.rand(i, 23) * 1.7 - 0.85)
-            // The biggest drops get heavy enough to run, leaving a trail of beads above them.
-            let runs = near > 0.62
+            let runs = near > (isDrizzle ? 0.76 : 0.62)
             var trail: CGFloat = 0
             if runs {
                 let slide = live ? (frame.ambientPhase * 0.03 + Companions.rand(i, 24)).truncatingRemainder(dividingBy: 1)
                                  : 0.3 + 0.5 * Companions.rand(i, 24)
                 trail = R * CGFloat(0.10 + 0.22 * slide) * min(scale, 1.6)
                 y = C.y - R * 0.8 + (y - (C.y - R * 0.8)) * 0.4 + trail
-                x += R * 0.01 * CGFloat(sin(Double(i)))
+                x += R * 0.01 * CGFloat(sin(Double(i))) - windDrift * CGFloat(slide)
             }
             if hypot(x - C.x, y - C.y) > R * 0.93 { continue }
             if hypot(x - keeper.x, y - keeper.y) < keeperSize * 0.9 + r { continue }

@@ -12,6 +12,7 @@ extension DialRenderer {
         // Fades in over the first 3° above the horizon; half strength through broken cloud.
         let day = smoothstep(-0.5, 3, altitude) * (1 - theme.darkness)
         let strength = day * (1 - frame.weather.desaturation)
+            * AtmosphericOptics.transmittance(for: frame.weather)
             * (frame.weather.category == .partlyCloudy ? 0.5 : 1) * (frame.alwaysDark ? 0 : 1)
         guard strength > 0.02 else { return }
 

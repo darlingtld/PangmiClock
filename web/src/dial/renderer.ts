@@ -3,6 +3,10 @@ import {
   FROST,
   GOLD,
   VERMILION,
+  atmosphericPlateTintFor,
+  atmosphericTransmittanceFor,
+  celestialAlphaFor,
+  detRand,
   thermalBandColor,
   type DialTheme,
 } from "../core";
@@ -216,8 +220,20 @@ export class WebDialRenderer {
     ctx.arc(C, C, R * DIAL_LAYOUT.rehautOuter, 0, TAU);
     ctx.clip();
 
-    // 2. Sky Dome: horizon hairline, orbiting Sun & true-tilt Moon
+    // 1b. Atmospheric haze/dust plate tint (capped with thermal heat via max(); spec §2.2a, §3.1)
+    const plateTint = atmosphericPlateTintFor(frame.weather);
+    if (plateTint) {
+      const tintRgb =
+        plateTint.kind === "dust"
+          ? theme.isDark ? "rgba(34,26,18," : "rgba(223,195,150,"
+          : theme.isDark ? "rgba(22,26,34," : "rgba(213,208,197,";
+      ctx.fillStyle = `${tintRgb}${Math.min(0.45, plateTint.mix)})`;
+      ctx.fillRect(0, 0, this.cssSize, this.cssSize);
+    }
+
+    // 2. Sky Dome: horizon hairline, orbiting Sun & true-tilt Moon, plus background WeatherScene clouds/sunbeams
     this.drawSkyDome(ctx, R, C, frame);
+    this.drawBackgroundWeatherScene(ctx, R, C, frame);
 
     // 3. Chapter arcs: Thermal Arc (0.880R) + Forecast Ring (0.908R)
     const hourDeg = ((frame.hours % 12) + frame.minutes / 60 + frame.seconds / 3600) * 30;
@@ -298,7 +314,8 @@ export class WebDialRenderer {
     // 6. Glass Weather layers strictly on top of hands
     drawGlassWeather(
       ctx, this.scratch, this.scratchCtx, this.cssSize, this.cssSize, this.dpr,
-      R, C, frame.weather, theme, frame.ambientPhase, frame.reducedMotion,
+      R, C, frame.weather, frame.sky, theme, frame.ambientPhase, frame.reducedMotion,
+      { x: keeperHit.x, y: keeperHit.y, r: keeperHit.hitRadius * 0.85 },
     );
 
     ctx.restore();
@@ -341,8 +358,10 @@ export class WebDialRenderer {
     const sy = C + R * DIAL_LAYOUT.orbitRadius * Math.sin(sunAngle);
     const sr = R * DIAL_LAYOUT.bodyRadius;
 
+    const celAlpha = celestialAlphaFor(frame.weather);
+
     ctx.save();
-    ctx.globalAlpha = sky.sunAltitude >= 0 ? 1 : DIAL_LAYOUT.belowHorizonAlpha;
+    ctx.globalAlpha = sky.sunAltitude > -0.833 ? celAlpha : DIAL_LAYOUT.belowHorizonAlpha * (celAlpha / 0.95);
     if (theme.darkness >= 0.35) ctx.globalCompositeOperation = "lighter";
     const sg = ctx.createRadialGradient(sx, sy, sr * 0.2, sx, sy, sr * 2.5);
     sg.addColorStop(0, theme.darkness < 0.35 ? "rgba(235,166,64,0.85)" : "#fff2c6");
@@ -368,7 +387,7 @@ export class WebDialRenderer {
     ctx.save();
     ctx.translate(mx, my);
     ctx.rotate((sky.moonBrightLimbZenithAngle - 90) * DEG);
-    ctx.globalAlpha = sky.moonAltitude >= 0 ? 0.94 : DIAL_LAYOUT.belowHorizonAlpha;
+    ctx.globalAlpha = sky.moonAltitude > -0.833 ? celAlpha : DIAL_LAYOUT.belowHorizonAlpha * (celAlpha / 0.95);
 
     ctx.fillStyle = theme.isDark ? "#232c3f" : "#c8c2b4";
     ctx.beginPath();
@@ -385,6 +404,72 @@ export class WebDialRenderer {
     ctx.ellipse(0, 0, Math.max(0.4, rx), mr, 0, Math.PI / 2, -Math.PI / 2, gibbous ? !waning : waning);
     ctx.fill();
     ctx.restore();
+  }
+
+  private drawBackgroundWeatherScene(
+    ctx: CanvasRenderingContext2D,
+    R: number,
+    C: number,
+    frame: DialFrame,
+  ): void {
+    const { weather, sky, theme } = frame;
+    if (weather.freshness === "unavailable" || !weather.category) return;
+    const fade = Math.max(0, 1 - weather.desaturation);
+    if (fade <= 0.02) return;
+    const t = frame.reducedMotion ? 0 : frame.ambientPhase;
+    const cat = weather.category;
+    const trans = atmosphericTransmittanceFor(weather);
+
+    // Clear-sky sunbeams strictly daytime (`sunAltitude > -0.833°`) and high transmittance (`> 0.2`)
+    if (cat === "clear" && sky.sunAltitude > -0.833 && trans > 0.2) {
+      const sunAngle = (sky.sunHourAngle * 15 - 90) * DEG;
+      const sx = C + R * DIAL_LAYOUT.orbitRadius * Math.cos(sunAngle);
+      const sy = C + R * DIAL_LAYOUT.orbitRadius * Math.sin(sunAngle);
+      ctx.save();
+      ctx.globalAlpha = (theme.isDark ? 0.08 : 0.20) * fade * trans;
+      ctx.fillStyle = theme.isDark ? "#b9ccf0" : "#ffd98a";
+      for (let k = 0; k < 10; k++) {
+        const a = (k / 10) * TAU + t * 0.02;
+        ctx.beginPath();
+        ctx.moveTo(sx, sy);
+        ctx.lineTo(sx + R * 2 * Math.cos(a - 0.06), sy + R * 2 * Math.sin(a - 0.06));
+        ctx.lineTo(sx + R * 2 * Math.cos(a + 0.06), sy + R * 2 * Math.sin(a + 0.06));
+        ctx.closePath();
+        ctx.fill();
+      }
+      ctx.restore();
+      return;
+    }
+
+    // Cloud decks for partlyCloudy, overcast, rain, snow, storm (wind-coupled drift)
+    if (cat === "partlyCloudy" || cat === "overcast" || cat === "rain" || cat === "snow" || cat === "storm") {
+      const cloudSpeed = Math.min(3.8, 1 + weather.atmosphere.wind.speedKmh / 18);
+      const densityCount =
+        weather.atmosphere.cloudDensity === "clear"
+          ? 2
+          : weather.atmosphere.cloudDensity === "scattered"
+            ? 3
+            : weather.atmosphere.cloudDensity === "broken"
+              ? 4
+              : 5;
+      const count = cat === "storm" ? densityCount + 1 : cat === "partlyCloudy" ? Math.max(2, densityCount - 1) : densityCount;
+      const stormy = cat === "storm" || weather.atmosphere.precipitation.intensity === "heavy";
+      ctx.save();
+      ctx.globalAlpha = (stormy ? 0.42 : 0.28) * fade;
+      ctx.fillStyle = stormy ? "#4a5468" : theme.isDark ? "#8e9bb2" : "#ffffff";
+      const span = R * 3;
+      for (let i = 0; i < count; i++) {
+        const x = C - R * 1.5 + (((detRand(i, 11) * span + t * R * 0.02 * cloudSpeed * (1 + detRand(i, 12))) % span + span) % span);
+        const y = C - R * 0.72 + (i / Math.max(1, count)) * R * 0.9;
+        const s = R * (0.18 + detRand(i, 13) * 0.12);
+        for (const [dx, dy, r] of [[-0.9, 0.15, 0.55], [-0.35, -0.25, 0.75], [0.35, -0.15, 0.65], [0.95, 0.15, 0.5], [0, 0.25, 0.7]] as const) {
+          ctx.beginPath();
+          ctx.arc(x + s * dx, y + s * dy, s * r, 0, TAU);
+          ctx.fill();
+        }
+      }
+      ctx.restore();
+    }
   }
 
   private drawChapterArcs(

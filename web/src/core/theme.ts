@@ -1,3 +1,5 @@
+import { NEUTRAL_ATMOSPHERE, isBlizzard, isHeavyAir, type AtmosphericProfile } from "./atmospheric";
+import type { WeatherFace } from "./keeper";
 import type { ThermalBand, WeatherCategory } from "./weather";
 
 export interface RGB {
@@ -57,14 +59,78 @@ export function rgbToHex(c: RGB): string {
   return `#${h(c.r)}${h(c.g)}${h(c.b)}`;
 }
 
-export function coolingForCategory(category: WeatherCategory | null): number {
+export function coolingForCategory(
+  category: WeatherCategory | null,
+  atmosphere: AtmosphericProfile = NEUTRAL_ATMOSPHERE,
+): number {
   switch (category) {
     case "storm": return 0.30;
     case "overcast":
     case "rain":
     case "mist": return 0.18;
+    case "snow": return isBlizzard(atmosphere, "snow") ? 0.26 : 0.16;
     default: return 0;
   }
+}
+
+export function celestialAlphaFor(weather: WeatherFace): number {
+  if (weather.freshness === "unavailable" || weather.category === null) return 0.95;
+  const cat = weather.category;
+  const atm = weather.atmosphere;
+  const fade = 1 - weather.desaturation;
+  let target = 0.95;
+  if (
+    cat === "storm" ||
+    atm.precipitation.intensity === "heavy" ||
+    atm.fogKind === "rimeFog" ||
+    isHeavyAir(atm.airQuality) ||
+    isBlizzard(atm, cat)
+  ) {
+    target = 0.25;
+  } else if (
+    cat === "overcast" ||
+    cat === "mist" ||
+    cat === "rain" ||
+    cat === "snow" ||
+    (atm.airQuality.kind === "haze" && atm.airQuality.tier === "moderate") ||
+    (atm.airQuality.kind === "dust" && atm.airQuality.tier === "moderate")
+  ) {
+    target = 0.48;
+  }
+  return 0.95 + (target - 0.95) * fade;
+}
+
+export function atmosphericTransmittanceFor(weather: WeatherFace): number {
+  if (weather.freshness === "unavailable") return 1;
+  const aq = weather.atmosphere.airQuality;
+  let raw = 1;
+  if (isHeavyAir(aq)) raw = 0.1;
+  else if ((aq.kind === "haze" || aq.kind === "dust") && aq.tier === "moderate") raw = 0.5;
+  else if ((aq.kind === "haze" || aq.kind === "dust") && aq.tier === "light") raw = 0.8;
+  const fade = 1 - weather.desaturation;
+  return fade >= 0.999 ? raw : 1 + (raw - 1) * fade;
+}
+
+export function atmosphericPlateTintFor(weather: WeatherFace): { kind: "haze" | "dust"; mix: number } | null {
+  if (weather.freshness === "unavailable") return null;
+  const fade = 1 - weather.desaturation;
+  if (fade <= 0.01) return null;
+  const aq = weather.atmosphere.airQuality;
+  if (aq.kind === "dust") {
+    const base = aq.tier === "heavy" ? 0.34 : aq.tier === "moderate" ? 0.24 : 0.12;
+    return { kind: "dust", mix: base * aq.visualAttenuation * fade };
+  }
+  if (aq.kind === "haze") {
+    const base = aq.tier === "heavy" ? 0.28 : aq.tier === "moderate" ? 0.20 : 0.10;
+    return { kind: "haze", mix: base * aq.visualAttenuation * fade };
+  }
+  return null;
+}
+
+export function windSlantFor(weather: WeatherFace): number {
+  const w = weather.atmosphere.wind.speedKmh;
+  const g = weather.atmosphere.wind.gustKmh ?? w;
+  return Math.min(0.9, Math.max(0.08, 0.08 + w / 60 + Math.max(0, g - w) / 200));
 }
 
 export function thermalBandColor(band: ThermalBand, dark: boolean): string {
@@ -104,6 +170,11 @@ export function resolveDialTheme(
     const k = 1 - alt / 12;
     top = mix(top, fromHex(rising ? 0xf0d5ce : 0xe7c59e), k * 0.72);
     bottom = mix(bottom, fromHex(rising ? 0xdcc8c4 : 0xd3af89), k * 0.65);
+    if (cooling > 0) {
+      const c = cooling * 0.75;
+      top = mix(top, fromHex(0xcfd8e4), c);
+      bottom = mix(bottom, fromHex(0xbfc9d6), c);
+    }
   } else if (alt >= -6) {
     const k = -alt / 6;
     dark = smoothstep(0.38, 0.62, k);
@@ -111,6 +182,11 @@ export function resolveDialTheme(
     lume = smoothstep(0.42, 0.80, k);
     top = mix(fromHex(rising ? 0xe8c5be : 0xdfb98e), fromHex(0x24304b), smoothstep(0.08, 0.92, k));
     bottom = mix(fromHex(rising ? 0xd2b9b7 : 0xc8a37d), fromHex(0x141c30), smoothstep(0.12, 0.95, k));
+    if (cooling > 0) {
+      const c = cooling * 0.50;
+      top = mix(top, fromHex(dark > 0.5 ? 0x1a2130 : 0x9fb0c8), c);
+      bottom = mix(bottom, fromHex(dark > 0.5 ? 0x111724 : 0x8899b4), c);
+    }
     ink = mix(fromHex(0x1a2029), fromHex(0xedf2f9), flip);
     muted = mix(fromHex(0x535c6a), fromHex(0xaab6c8), flip);
     rOut = mix(rOut, fromHex(0x283040), dark);

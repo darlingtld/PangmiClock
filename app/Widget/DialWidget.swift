@@ -57,6 +57,7 @@ struct DialEntry: TimelineEntry {
     let date: Date
     let place: SharedPlaces.Place?
     let snapshot: WeatherSnapshot?
+    var airQuality: AirQualitySnapshot? = nil
     let settings: SharedPlaces.Settings
 }
 
@@ -65,20 +66,29 @@ enum DialWidgetCore {
         let store = SharedStore.shared()
         let apiKey = Bundle.main.object(forInfoDictionaryKey: "OpenMeteoAPIKey") as? String
         var snapshot: WeatherSnapshot?
+        var airQuality: AirQualitySnapshot?
         if let place {
             // Widgets refresh hourly with 0-5 min jitter (spec §7.5); travel cooldown protects quota on GPS moves.
             let jitter = TimeInterval.random(in: 0...300)
             let isCurrent = place.id == nil
-            snapshot = await WeatherService(store: store, provider: OpenMeteoProvider(apiKey: apiKey?.isEmpty == false ? apiKey : nil))
+            let service = WeatherService(store: store, provider: OpenMeteoProvider(apiKey: apiKey?.isEmpty == false ? apiKey : nil))
+            snapshot = await service
                 .snapshot(latitude: place.latitude, longitude: place.longitude, maxAge: 3600 - jitter,
                           reducedAccuracy: place.isReducedAccuracy == true,
                           travelCooldown: isCurrent ? WeatherService.travelFetchCooldown : 0)
+            // Widgets read shared AQ cache or refresh at 360-min fallback TTL (spec §7.2).
+            airQuality = await service
+                .airQuality(latitude: place.latitude, longitude: place.longitude,
+                            maxAge: WeatherService.airQualityFallbackMaxAge)
         }
         let now = Date()
         let start = Calendar.current.dateInterval(of: .minute, for: now)?.start ?? now
         // 1-minute entries for 30 minutes, then 5-minute entries for 2.5 hours: 60 entries (spec §8).
         let offsets = (0..<30).map { Double($0) * 60 } + (0..<30).map { 1800 + Double($0) * 300 }
-        let entries = offsets.map { DialEntry(date: start.addingTimeInterval($0), place: place, snapshot: snapshot, settings: settings) }
+        let entries = offsets.map {
+            DialEntry(date: start.addingTimeInterval($0), place: place, snapshot: snapshot,
+                      airQuality: airQuality, settings: settings)
+        }
         return Timeline(entries: entries, policy: .after(start.addingTimeInterval(1800)))
     }
 
@@ -97,7 +107,8 @@ enum DialWidgetCore {
             at: entry.date,
             observer: Observer(latitude: place?.latitude ?? 39.9, longitude: place?.longitude ?? 116.4),
             timeZone: place.flatMap { TimeZone(identifier: $0.timeZoneID) } ?? .current,
-            snapshot: entry.snapshot, language: entry.settings.language, surface: surface,
+            snapshot: entry.snapshot, airQuality: entry.airQuality,
+            language: entry.settings.language, surface: surface,
             ink: mono ? .monochrome : .fullColor, alwaysDark: entry.settings.alwaysDark,
             strictBeijingTime: entry.settings.strictBeijingTime,
             // Each timeline entry gets its own particle positions, so snow and rain move between refreshes.

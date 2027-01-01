@@ -69,7 +69,7 @@ public enum HourHandResident: String, CaseIterable, Sendable, Equatable, Hashabl
     }
 }
 
-/// The 16 living automaton vignettes performed by the Hour-Hand Resident (spec §2.2 & §2.4).
+/// The 19 living automaton vignettes performed by the Hour-Hand Resident (spec §2.2 & §2.4).
 public enum KeeperVignette: String, CaseIterable, Sendable, Equatable, Hashable {
     // Posture transformations (universal)
     case sitSwing
@@ -87,6 +87,10 @@ public enum KeeperVignette: String, CaseIterable, Sendable, Equatable, Hashable 
     case spyglass
     case popsicle
     case rainPlay
+    // Climate reactions (map-011)
+    case wipeGlass
+    case braceHat
+    case warmHands
     // Circadian & top-of-hour rituals
     case doze
     case stargaze
@@ -193,19 +197,41 @@ public enum KeeperDirector {
         let t = frame.ambientPhase
         let s = frame.secondsIntoMinute
         let storm = frame.weather.prop == .umbrellaInsideOut
+        let offline = frame.weather.freshness == .unavailable
+        let atm = frame.weather.atmosphere
+        let cat = offline ? nil : frame.weather.category
+        let feels = frame.weather.feelsLike ?? frame.weather.temperature ?? 18.0
+        let windy = !offline && atm.isWindyOrStronger
+        let blizzard = !offline && atm.isBlizzard(category: cat)
+        let deepFreeze = !offline && feels <= -10.0
+        let oppressive = !offline && atm.mugginess == .oppressive && feels >= 26.0
+        let foggy = !offline && (cat == .mist || atm.fogKind != .none)
 
-        // 6. Ambient baseline: gentle breathing & natural blinking.
+        // 6. Ambient baseline: gentle breathing, natural blinking, and all-weather baseline kinematics (spec §2.2).
+        let blinkCycle = foggy ? 5.8 : 4.7
         var pose = KeeperPose(
-            breath: 0.016 * sin(t * 2.0),
-            blink: (t + 1.3).truncatingRemainder(dividingBy: 4.7) < 0.14,
-            sway: storm ? 0.30 * sin(t * 9.0) : 0.08 * sin(t * 1.6),
-            fan: 0.55 * sin(t * 7.5),
+            breath: (oppressive ? 0.022 : 0.016) * sin(t * (oppressive ? 2.6 : 2.0)),
+            blink: (t + 1.3).truncatingRemainder(dividingBy: blinkCycle) < 0.14,
+            sway: storm ? 0.30 * sin(t * 9.0) : (windy ? 0.18 * sin(t * 6.5) : 0.08 * sin(t * 1.6)),
+            fan: 0.55 * sin(t * (oppressive ? 9.75 : 7.5)),
             hourDeg: hourDeg,
             t: t
         )
         if storm {
             pose.lean = 0.18 + 0.08 * sin(t * 7.0)
             pose.shiver = 0.018 * sin(t * 36.0)
+        } else {
+            if windy {
+                let windLean = min(0.16, 0.08 + max(0.0, (atm.wind.speedKmh - 29.0) / 250.0))
+                pose.lean = windLean + 0.03 * sin(t * 5.0)
+            }
+            if blizzard || deepFreeze {
+                pose.shiver = 0.010 * sin(t * 28.0)
+                if blizzard { pose.lean = max(pose.lean, 0.15) }
+            }
+            if foggy {
+                pose.glanceX = 0.35 * sin(t * 0.9)
+            }
         }
 
         // Priority 1 overlay: thunderstorm GlassLightning 0.3 s startle.
@@ -291,35 +317,62 @@ public enum KeeperDirector {
         return pose
     }
 
-    /// Context-eligible vignettes with gentle `1.0x` / `2.5x` weights per tickets 026 & 027.
+    /// Context-eligible vignettes with weather, wind, visibility, and mask gates (spec §2.4, tickets 072 & 074).
     public static func eligibleVignettes(for frame: DialFrame) -> [(KeeperVignette, Double)] {
         let outfit = frame.weather.outfit
         let prop = frame.weather.prop
         if prop == .umbrellaInsideOut { return [] }
 
-        let umbrella = prop == .umbrella
+        let offline = frame.weather.freshness == .unavailable
+        let atm = frame.weather.atmosphere
+        let cat = offline ? nil : frame.weather.category
+        let umbrella = prop.holdsUmbrella
+        let wearsMask = !offline && frame.weather.wearsMask
+        let severe = !offline && atm.isSevereHazard(category: cat)
+        let windy = !offline && atm.isWindyOrStronger
+        let blizzard = !offline && atm.isBlizzard(category: cat)
         let night = frame.isNight
         let dawn = frame.sky.sunAltitude >= 0 && frame.sky.sunAltitude < 15 && frame.sky.sunRising
-        let clearSky = frame.weather.freshness == .unavailable
-            || frame.weather.category == .clear || frame.weather.category == .partlyCloudy
-        let cloudy = frame.weather.category == .overcast || frame.weather.category == .mist
+        let clearSky = offline || atm.isClearSkyVisibility(category: cat)
+        let cloudy = cat == .overcast || cat == .mist
         let feels = frame.weather.feelsLike ?? frame.weather.temperature ?? 18.0
         let hour24 = Calendar(identifier: .gregorian).dateComponents(in: frame.timeZone, from: frame.date).hour ?? 12
         let afternoon = hour24 >= 13 && hour24 <= 17
         let resident = HourHandResident.resolve(for: frame)
 
+        // Severe hazards (hail, gale, blizzard, severe/blowing dust) disable all leisure/outdoor vignettes
+        // (including `stretch`, ticket 074) and focus exclusively on climate-matched reactions.
+        if severe {
+            var pool: [(KeeperVignette, Double)] = [(.peer, 1.0)]
+            if windy || blizzard || atm.airQuality.isBlowingDust {
+                pool.append((.braceHat, 3.0))
+            }
+            if feels <= 5.0 && !umbrella && !wearsMask {
+                pool.append((.warmHands, 2.5))
+            }
+            if outfit == .snowman || prop == .snowDusting {
+                pool.append((.snowball, 2.0))
+            }
+            return pool
+        }
+
         var pool: [(KeeperVignette, Double)] = [
             (.sitSwing, 1.0),
             (.stretch, dawn ? 2.5 : 1.0),
-            (.dance, 1.0),
             (.peer, 1.0),
             (.boredSleep, (!night && (afternoon || cloudy)) ? 2.0 : 1.0),
         ]
-        // Happy singing boosted on clear/partly-cloudy mild days.
-        let singWeight = (!night && clearSky && feels >= 10 && feels <= 30) ? 2.5 : 1.0
-        pool.append((.sing, singWeight))
-        // Quiet miniature book reading in dry weather.
-        if !umbrella && frame.weather.category != .snow {
+        if !windy {
+            pool.append((.dance, 1.0))
+        }
+        // Happy singing boosted on clear/partly-cloudy mild days; suppressed while wearing a mask.
+        if !wearsMask {
+            let singWeight = (!night && clearSky && feels >= 10 && feels <= 30) ? 2.5 : 1.0
+            pool.append((.sing, singWeight))
+        }
+        // Quiet miniature book reading in dry, calm-to-breezy, dust-free weather.
+        let dry = offline || (atm.precipitation.phase == .none && cat != .rain && cat != .snow && cat != .storm)
+        if !umbrella && dry && !windy && atm.airQuality.dustTier == nil {
             pool.append((.readBook, 1.6))
         }
         // True behind-the-blade hide-and-peek (excluded on snow-sculptures and umbrellas).
@@ -327,7 +380,7 @@ public enum KeeperDirector {
             let playfulBoost = (resident == .pangmiCat || resident == .littleFox) ? 0.5 : 0.0
             pool.append((.peekBehind, 2.0 + playfulBoost))
         }
-        if (outfit == .parka || outfit == .bundled) && !umbrella {
+        if (outfit == .parka || outfit == .bundled) && !umbrella && !wearsMask {
             pool.append((.warmCup, 2.5))
         }
         if outfit == .snowman || prop == .snowDusting {
@@ -336,10 +389,12 @@ public enum KeeperDirector {
         if (outfit == .content || outfit == .bundled || outfit == .offline) && !umbrella && clearSky {
             pool.append((.spyglass, 2.5))
         }
-        if (outfit == .summer || outfit == .melting) && !umbrella {
+        if (outfit == .summer || outfit == .melting) && !umbrella && !wearsMask {
             pool.append((.popsicle, 2.5))
         }
-        if umbrella {
+        // Rain play is strictly for mild liquid rain/drizzle (never freezing rain, hail, or storm).
+        let mildRain = prop == .umbrella && atm.precipitation.phase != .freezingRain && atm.precipitation.phase != .hail
+        if mildRain {
             pool.append((.rainPlay, 2.8))
         }
         if night {
@@ -347,6 +402,16 @@ public enum KeeperDirector {
             if !umbrella && clearSky {
                 pool.append((.stargaze, 2.5))
             }
+        }
+        // 3 climate vignettes (map-011): fog/overcast glass-wipe, windy hat-brace, cold hand-warming.
+        if !offline && (cat == .mist || cat == .overcast) {
+            pool.append((.wipeGlass, 2.5))
+        }
+        if windy || atm.airQuality.isBlowingDust {
+            pool.append((.braceHat, 3.0))
+        }
+        if !offline && feels <= 5.0 && !umbrella && !wearsMask {
+            pool.append((.warmHands, 2.5))
         }
         return pool
     }
@@ -435,6 +500,10 @@ public enum KeeperDirector {
             pose.sway = 0.25
             return pose
         }
+        if frame.weather.freshness != .unavailable && frame.weather.atmosphere.isWindyOrStronger {
+            pose.lean = 0.12
+            pose.sway = 0.10
+        }
         let pool = eligibleVignettes(for: frame).filter { $0.0.isWidgetFriendly }
         guard !pool.isEmpty else { return pose }
         let bucket = Int(floor(frame.ambientPhase.truncatingRemainder(dividingBy: 1000) + 1000)) % 1000
@@ -521,6 +590,22 @@ public enum KeeperDirector {
         case .stargaze:
             p.headTilt = -0.20 * env
             p.lean = -0.08 * env
+        case .wipeGlass:
+            // Raised left hand wipes a gentle arc across the fogged crystal with curious head tilt.
+            p.leftArm = (1.65 + 0.35 * sin(t * 3.8)) * env
+            p.headTilt = 0.14 * sin(t * 1.9) * env
+            p.glanceX = 0.45 * sin(t * 1.9) * env
+        case .braceHat:
+            // Presses hat brim / shields ears while leaning into a strong gust.
+            p.lean = max(p.lean, 0.16 * env)
+            p.leftArm = 2.05 * env
+            if !umbrella { p.rightArm = -1.65 * env }
+            p.hatTilt = -0.14 * env
+        case .warmHands:
+            // Rubs hands together near mouth with warm breath puff (or snowman snow-pat).
+            p.leftArm = (-0.55 + 0.14 * sin(t * 7.0)) * env
+            if !umbrella { p.rightArm = (0.55 - 0.14 * sin(t * 7.0)) * env }
+            p.headNod = 0.22 * env
         case .hatTip:
             p.hop = 0.15 * sin(env * .pi)
             p.rightArm = umbrella ? 0 : -2.15 * env

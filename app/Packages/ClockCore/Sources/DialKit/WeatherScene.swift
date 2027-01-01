@@ -8,6 +8,11 @@ import SwiftUI
 /// time look the same. `phase` animates them in the app; widgets pass a time-derived phase.
 struct WeatherScene {
     let category: WeatherCategory
+    let atmosphere: AtmosphericProfile
+    let isDaylight: Bool
+    let transmittance: Double
+    let windSlant: Double
+    let cloudSpeed: Double
     let R: CGFloat
     let C: CGPoint
     let dark: Bool
@@ -22,21 +27,50 @@ struct WeatherScene {
 
     var strength: Double { (1 - fade) * (alwaysDark ? 0.6 : 1) }
 
+    private var intensityScale: Double {
+        switch atmosphere.precipitation.intensity {
+        case .none: 0.65
+        case .light: 0.65
+        case .moderate: 1.0
+        case .heavy: 1.45
+        }
+    }
+
+    private var cloudDeckCount: Int {
+        switch atmosphere.cloudDensity {
+        case .clear: 2
+        case .scattered: 3
+        case .broken: 4
+        case .overcast: 5
+        }
+    }
+
     func draw(in ctx: inout GraphicsContext) {
         guard strength > 0.02 else { return }
         var layer = ctx
         layer.clip(to: Path(ellipseIn: CGRect(x: C.x - R * 0.93, y: C.y - R * 0.93, width: R * 1.86, height: R * 1.86)))
         switch category {
-        case .clear: sunbeams(&layer)
-        case .partlyCloudy: clouds(&layer, count: 3, opacity: 0.30)
-        case .overcast: clouds(&layer, count: 5, opacity: 0.42)
-        case .mist: fog(&layer)
-        case .rain: rain(&layer, heavy: false)
-        case .snow: snow(&layer)
+        case .clear:
+            // Daytime + high transmittance only: never emit below-horizon night sunbeams or punch through sandstorms (spec §3.6).
+            if isDaylight && transmittance > 0.2 { sunbeams(&layer) }
+        case .partlyCloudy:
+            clouds(&layer, count: max(2, cloudDeckCount - 1), opacity: 0.30)
+        case .overcast:
+            clouds(&layer, count: max(4, cloudDeckCount), opacity: 0.42)
+        case .mist:
+            fog(&layer)
+        case .rain:
+            let heavy = atmosphere.precipitation.intensity == .heavy
+            clouds(&layer, count: max(3, cloudDeckCount), opacity: heavy ? 0.42 : 0.30, stormy: heavy)
+            rain(&layer, heavy: heavy)
+        case .snow:
+            let heavy = atmosphere.precipitation.intensity == .heavy || atmosphere.isBlizzard(category: .snow)
+            clouds(&layer, count: max(3, cloudDeckCount), opacity: heavy ? 0.38 : 0.26, stormy: false)
+            snow(&layer)
         case .storm:
-            clouds(&layer, count: 4, opacity: 0.45, stormy: true)
+            clouds(&layer, count: max(4, cloudDeckCount + 1), opacity: 0.48, stormy: true)
             rain(&layer, heavy: true)
-            // Lightning strikes in front of the hands: DialRenderer.drawGlassLightning.
+            // Lightning & hailstones strike in front of the hands: DialRenderer.drawGlassLightning / drawGlassRain.
         }
     }
 
@@ -67,17 +101,34 @@ struct WeatherScene {
     // MARK: Snow: six-armed flakes of mixed size, drifting and swaying
 
     func snow(_ ctx: inout GraphicsContext) {
-        let count = compact ? 26 : 70
+        let base = compact ? 24.0 : 62.0
+        let count = max(12, Int((base * intensityScale).rounded()))
         let ink = dark ? Color.white : Color(hex: 0x7B95B8)
         let glow = dark ? Color(hex: 0xCFE3FF) : Color.white
+        let sleet = atmosphere.precipitation.phase == .sleet
+        let snowSpeed = (0.10 + windSlant * 0.14) * (sleet ? 1.6 : 1.0)
+        let snowDrift = 0.02 + windSlant * 0.38
         for i in 0..<count {
-            let p = fall(i, speed: 0.10, drift: 0.02, sway: 0.03)
+            let p = fall(i, speed: snowSpeed, drift: snowDrift, sway: sleet ? 0.01 : 0.03)
             let near = rand(i, 5)
-            let r = R * CGFloat((compact ? 0.030 : 0.014) + near * (compact ? 0.030 : 0.022))
+            let r = R * CGFloat((compact ? 0.028 : 0.013) + near * (compact ? 0.028 : 0.020))
             let alpha = (0.55 + near * 0.45) * strength
             var c = ctx
             c.opacity = alpha
             c.translateBy(x: p.x, y: p.y)
+            if sleet && i % 2 == 0 {
+                // Specular ice grain mixed into sleet (WMO 77).
+                let s = r * 0.72
+                var diamond = Path()
+                diamond.move(to: CGPoint(x: 0, y: -s))
+                diamond.addLine(to: CGPoint(x: s * 0.85, y: 0))
+                diamond.addLine(to: CGPoint(x: 0, y: s))
+                diamond.addLine(to: CGPoint(x: -s * 0.85, y: 0))
+                diamond.closeSubpath()
+                c.fill(diamond, with: .color(Color(hex: 0xEBF6FF)))
+                c.stroke(diamond, with: .color(ink.opacity(0.85)), lineWidth: max(0.6, s * 0.18))
+                continue
+            }
             c.rotate(by: .radians(phase * (rand(i, 6) - 0.5) + Double(i)))
             c.fill(Path(ellipseIn: CGRect(x: -r * 1.2, y: -r * 1.2, width: r * 2.4, height: r * 2.4)),
                    with: .radialGradient(Gradient(colors: [glow.opacity(0.5), .clear]), center: .zero,
@@ -87,7 +138,6 @@ struct WeatherScene {
                 let a = Double(k) * .pi / 3
                 let tip = CGPoint(x: r * cos(a), y: r * sin(a))
                 flake.move(to: .zero); flake.addLine(to: tip)
-                // Little side barbs make it read as a snowflake, not a dot.
                 let mid = CGPoint(x: tip.x * 0.55, y: tip.y * 0.55)
                 for side in [-1.0, 1.0] {
                     let b = a + side * 0.7
@@ -100,22 +150,28 @@ struct WeatherScene {
         // Snow settling on the glass, drift included, is drawn over the hands: DialRenderer.drawGlassSnow.
     }
 
-    // MARK: Rain: slanted teardrops, splashes on the bottom rim, beads on the glass
+    // MARK: Rain: slanted teardrops, splashes on the bottom rim, specular ice pellets in freezing rain
 
     func rain(_ ctx: inout GraphicsContext, heavy: Bool) {
-        let count = (compact ? 22 : 60) + (heavy ? (compact ? 12 : 40) : 0)
+        let phaseKind = atmosphere.precipitation.phase
+        let isDrizzle = phaseKind == .drizzle
+        let isFreezing = phaseKind == .freezingRain
+        let base = compact ? 22.0 : 58.0
+        let count = max(14, Int((base * intensityScale * (isDrizzle ? 1.15 : 1.0) + (heavy ? (compact ? 10 : 32) : 0)).rounded()))
         let col = dark ? Color(hex: 0x9CC8FF) : Color(hex: 0x3D6FB6)
-        let slant = heavy ? 0.28 : 0.16
+        let slant = min(0.75, max(heavy ? 0.24 : 0.12, windSlant * 0.72))
+        let dropSpeed = (isDrizzle ? 0.75 : (heavy ? 1.55 : 1.05)) + windSlant * 0.4
         for i in 0..<count {
-            let p = fall(i, speed: heavy ? 1.5 : 1.0, drift: -slant)
+            let p = fall(i, speed: dropSpeed, drift: -slant)
             let near = rand(i, 5)
-            let len = R * CGFloat((compact ? 0.10 : 0.07) + near * 0.06)
-            let w = R * CGFloat((compact ? 0.014 : 0.008) + near * 0.006)
+            let lenScale: CGFloat = isDrizzle ? 0.55 : (heavy ? 1.15 : 1.0)
+            let widthScale: CGFloat = isDrizzle ? 0.58 : (heavy ? 1.15 : 1.0)
+            let len = R * CGFloat((compact ? 0.10 : 0.07) + near * 0.06) * lenScale
+            let w = R * CGFloat((compact ? 0.014 : 0.008) + near * 0.006) * widthScale
             var c = ctx
-            c.opacity = (0.45 + near * 0.5) * strength
+            c.opacity = (0.45 + near * 0.5) * strength * (isDrizzle ? 0.8 : 1.0)
             c.translateBy(x: p.x, y: p.y)
             c.rotate(by: .radians(slant))
-            // Teardrop: round head at the bottom, tapering streak above.
             var drop = Path()
             drop.move(to: CGPoint(x: 0, y: -len))
             drop.addQuadCurve(to: CGPoint(x: w, y: 0), control: CGPoint(x: w * 0.4, y: -len * 0.3))
@@ -123,9 +179,15 @@ struct WeatherScene {
             drop.addQuadCurve(to: CGPoint(x: 0, y: -len), control: CGPoint(x: -w * 0.4, y: -len * 0.3))
             c.fill(drop, with: .linearGradient(Gradient(colors: [col.opacity(0), col]),
                                                startPoint: CGPoint(x: 0, y: -len), endPoint: .zero))
+            if isFreezing && i % 4 == 0 {
+                // Specular ice glint mixed into freezing rain/drizzle (WMO 56/57/66/67).
+                let s = max(1.4, w * 1.1)
+                c.fill(Path(ellipseIn: CGRect(x: -s, y: -s, width: s * 2, height: s * 2)),
+                       with: .color(Color(hex: 0xEEF8FF).opacity(0.95)))
+            }
         }
         // Splash rings where drops hit the bottom rim.
-        let splashes = compact ? 4 : 9
+        let splashes = max(3, Int((Double(compact ? 4 : 8) * intensityScale * (isDrizzle ? 0.5 : 1.0)).rounded()))
         for i in 0..<splashes {
             let life = wrap(phase * 1.3 + rand(i, 7), 1)
             let x = C.x + R * CGFloat(rand(i, 8) * 1.3 - 0.65)
@@ -139,14 +201,14 @@ struct WeatherScene {
         // Drops stuck to the crystal are drawn over the hands: DialRenderer.drawGlassRain.
     }
 
-    // MARK: Clouds: soft puffy shapes drifting slowly across
+    // MARK: Clouds: soft puffy shapes drifting at wind-coupled speed
 
     func clouds(_ ctx: inout GraphicsContext, count: Int, opacity: Double, stormy: Bool = false) {
         let col = stormy ? Color(hex: 0x4A5468) : dark ? Color(hex: 0x8E9BB2) : Color.white
         let shade = stormy ? Color(hex: 0x2E3546) : dark ? Color(hex: 0x5F6B82) : Color(hex: 0xC9D2DE)
         for i in 0..<count {
             let span = Double(R) * 3
-            let x = C.x - R * 1.5 + CGFloat(wrap(rand(i, 1) * span + phase * Double(R) * 0.02 * (1 + rand(i, 2)), span))
+            let x = C.x - R * 1.5 + CGFloat(wrap(rand(i, 1) * span + phase * Double(R) * 0.02 * cloudSpeed * (1 + rand(i, 2)), span))
             let y = C.y - R * 0.70 + R * CGFloat(i) * (1.2 / CGFloat(count))
             let s = R * CGFloat(0.20 + rand(i, 3) * 0.14) * (compact ? 1.2 : 1)
             var puff = Path()
@@ -183,7 +245,7 @@ struct WeatherScene {
 
     func sunbeams(_ ctx: inout GraphicsContext) {
         var c = ctx
-        c.opacity = (dark ? 0.10 : 0.26) * strength
+        c.opacity = (dark ? 0.10 : 0.26) * strength * transmittance
         let rays = 12
         let turn = phase * 0.02
         for k in 0..<rays {

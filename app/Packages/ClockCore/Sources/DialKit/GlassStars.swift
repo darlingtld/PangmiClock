@@ -14,7 +14,9 @@ extension DialRenderer {
               frame.weather.category == .clear || frame.weather.category == .partlyCloudy else { return }
         // Out from civil dusk (−4°), full by −10°.
         let night = 1 - smoothstep(-10, -4, frame.sky.sunAltitude)
-        let strength = night * (1 - frame.weather.desaturation) * (frame.weather.category == .partlyCloudy ? 0.5 : 1)
+        let strength = night * (1 - frame.weather.desaturation)
+            * AtmosphericOptics.transmittance(for: frame.weather)
+            * (frame.weather.category == .partlyCloudy ? 0.5 : 1)
         guard strength > 0.02 else { return }
 
         let rim = R * 0.97

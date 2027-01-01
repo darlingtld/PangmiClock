@@ -3,6 +3,7 @@ export * from "./ephemeris";
 export * from "./lunisolar";
 export * from "./calendarNames";
 export * from "./weather";
+export * from "./atmospheric";
 export * from "./keeper";
 export * from "./theme";
 export * from "./handRotation";

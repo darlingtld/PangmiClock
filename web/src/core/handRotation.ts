@@ -1,5 +1,13 @@
 import type { DialLanguage } from "./calendarNames";
 import { timeZoneOffsetSeconds } from "./lunisolar";
+import {
+  NEUTRAL_ATMOSPHERE,
+  isClearSkyVisibility,
+  isSevereDust,
+  isSevereHazard,
+  isWindyOrStronger,
+  type AtmosphericProfile,
+} from "./atmospheric";
 import type { WeatherCategory } from "./weather";
 
 export type HandStyle = "observatory" | "inkBrush" | "oilPainting" | "artDeco" | "bauhaus";
@@ -60,12 +68,24 @@ export function resolveLivingHand(
   cadence: HandRotationCadence,
   sunAltitude: number,
   category: WeatherCategory | null,
+  windSpeed: number | null = null,
+  atmosphere: AtmosphericProfile = NEUTRAL_ATMOSPHERE,
 ): LivingHand | null {
   if (form === "classic") return null;
   if (form !== "ambient") return form;
-  // Ambient selection: weather/night cues + periodic rotation across Classic and the 4 v1 Living Hands
-  if (sunAltitude < -3) return "starStream";
-  if (category === "rain" || category === "storm") return "koiStream";
+  // Aligned Ambient priority (spec §2.1a, §8b.4): severe/snow/rain/dry-wind precede clear-night starStream.
+  if (category === "storm" || atmosphere.precipitation.phase === "hail" || isSevereDust(atmosphere.airQuality)) {
+    return "brassExpress";
+  }
+  if (category === "snow" || atmosphere.fogKind === "rimeFog") return "livingBranch";
+  if (category === "rain" || category === "mist") return "koiStream";
+  if ((isWindyOrStronger(atmosphere) || (windSpeed ?? 0) >= 29) && atmosphere.airQuality.kind !== "dust") {
+    return "livingBranch";
+  }
+  if (sunAltitude < -3) {
+    if (category === null || isClearSkyVisibility(atmosphere, category)) return "starStream";
+    return "brassExpress";
+  }
   const slot = rotationSlot(date, timeZone, cadence);
   const pool: readonly (LivingHand | null)[] = [null, "livingBranch", "brassExpress", "koiStream", "starStream"];
   const idx = ((slot % pool.length) + pool.length) % pool.length;
@@ -77,14 +97,20 @@ export function resolveSecondActor(
   category: WeatherCategory | null,
   windSpeed: number | null,
   manualIndex: number | null,
+  atmosphere: AtmosphericProfile = NEUTRAL_ATMOSPHERE,
 ): SecondHandActor {
   if (manualIndex !== null) {
     const idx = ((manualIndex % V1_SECOND_ACTORS.length) + V1_SECOND_ACTORS.length) % V1_SECOND_ACTORS.length;
     return V1_SECOND_ACTORS[idx] ?? "mouse";
   }
-  if (category === "rain" || category === "storm") return "paperBoat";
-  if (sunAltitude < -3) return "firefly";
-  if ((windSpeed ?? 0) >= 18) return "wind";
+  const severe = category !== null && isSevereHazard(atmosphere, category);
+  const precip =
+    category === "rain" || category === "snow" || category === "storm" || atmosphere.precipitation.phase !== "none";
+  if ((windSpeed ?? 0) >= 20 || category === "storm" || severe) return "wind";
+  if (category === "rain") return "paperBoat";
+  if (sunAltitude < -6 && !precip && !severe && (category === null || isClearSkyVisibility(atmosphere, category))) {
+    return "firefly";
+  }
   return "mouse";
 }
 

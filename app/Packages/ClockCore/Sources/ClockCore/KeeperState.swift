@@ -46,22 +46,33 @@ public enum KeeperOutfit: String, Sendable, CaseIterable {
     public var coated: Bool { self == .parka || self == .bundled || self == .content }
 }
 
-/// The prop layered on any outfit, chosen by sky category.
+/// The prop layered on any outfit, chosen by sky category, daylight, and Atmospheric Profile (spec §2.2, §7.3).
 public enum KeeperProp: String, Sendable, CaseIterable {
-    case none, umbrella, umbrellaInsideOut, snowDusting, sunglasses
+    case none, umbrella, umbrellaInsideOut, hailShield, snowDusting, sunglasses
 
-    public init(category: WeatherCategory?, temperature: Double?) {
+    public init(category: WeatherCategory?, temperature: Double?,
+                isDaylight: Bool = true, atmosphere: AtmosphericProfile = .neutral) {
+        if atmosphere.precipitation.phase == .hail {
+            self = .hailShield
+            return
+        }
+        let gusty = atmosphere.isGaleOrStronger || (atmosphere.wind.gustKmh ?? 0) >= 50
         switch category {
-        case .storm: self = .umbrellaInsideOut
-        case .rain: self = .umbrella
-        case .snow: self = .snowDusting
-        case .clear where (temperature ?? 0) > 25: self = .sunglasses
-        default: self = .none
+        case .storm:
+            self = .umbrellaInsideOut
+        case .rain:
+            self = gusty ? .umbrellaInsideOut : .umbrella
+        case .snow:
+            self = .snowDusting
+        case .clear where isDaylight && (temperature ?? 0) > 25 && !atmosphere.airQuality.isHeavyAir:
+            self = .sunglasses
+        default:
+            self = .none
         }
     }
 
     public var isStartled: Bool { self == .umbrellaInsideOut }
-    public var holdsUmbrella: Bool { self == .umbrella || self == .umbrellaInsideOut }
+    public var holdsUmbrella: Bool { self == .umbrella || self == .umbrellaInsideOut || self == .hailShield }
 }
 
 /// Thermal Spine color band on the hour and minute hands (spec §2.1).
@@ -96,6 +107,10 @@ public struct WeatherFace: Sendable, Equatable {
     public var thermalArc: [ThermalMark]
     /// 10 m wind speed in km/h; decides whether the wind or the mouse drives the second hand.
     public var windSpeed: Double?
+    /// Structured 6-dimension weather modifier layer (spec §7.3, GLOSSARY: Atmospheric Profile).
+    public var atmosphere: AtmosphericProfile
+    /// Orthogonal haze/dust mask accessory state across all 5 Hour-Hand Residents (spec §2.2).
+    public var wearsMask: Bool
 
     /// 0 = full color, 0.4 = aging, 1 = neutral (spec §7.6).
     public var desaturation: Double {
@@ -108,7 +123,8 @@ public struct WeatherFace: Sendable, Equatable {
     }
 
     public static let offline = WeatherFace(outfit: .offline, prop: .none, band: .neutral, category: nil,
-                                            temperature: nil, freshness: .unavailable, forecast: [])
+                                            temperature: nil, freshness: .unavailable, forecast: [],
+                                            atmosphere: .neutral, wearsMask: false)
 
     /// 0 (freezing) … 1 (sweltering) of feels-like across `Warmth.scale`; nil when there's no weather.
     public var warmth: Double? {
@@ -118,7 +134,8 @@ public struct WeatherFace: Sendable, Equatable {
 
     public init(outfit: KeeperOutfit, prop: KeeperProp, band: ThermalBand, category: WeatherCategory?,
                 temperature: Double?, feelsLike: Double? = nil, freshness: Freshness, forecast: [ForecastMark],
-                thermalArc: [ThermalMark] = [], windSpeed: Double? = nil) {
+                thermalArc: [ThermalMark] = [], windSpeed: Double? = nil,
+                atmosphere: AtmosphericProfile = .neutral, wearsMask: Bool? = nil) {
         self.outfit = outfit
         self.prop = prop
         self.band = band
@@ -129,11 +146,15 @@ public struct WeatherFace: Sendable, Equatable {
         self.forecast = forecast
         self.thermalArc = thermalArc
         self.windSpeed = windSpeed
+        self.atmosphere = atmosphere
+        self.wearsMask = wearsMask ?? (freshness != .unavailable && atmosphere.wearsMask)
     }
 
     /// Resolves the face for the displayed `date` at real time `now`: the forecast inside its window,
-    /// recorded weather from `archive` past it. Nothing to read, stale data, or no Pass give `.offline`.
-    public init(snapshot: WeatherSnapshot?, archive: WeatherSnapshot? = nil, at date: Date, now: Date) {
+    /// recorded weather from `archive` past it, paired with optional Air Quality and daylight state.
+    public init(snapshot: WeatherSnapshot?, archive: WeatherSnapshot? = nil,
+                airQuality: AirQualitySnapshot? = nil, at date: Date, now: Date,
+                isDaylight: Bool = true) {
         guard let reading = WeatherReading.resolve(forecast: snapshot, archive: archive, at: date) else {
             self = .offline
             return
@@ -142,9 +163,31 @@ public struct WeatherFace: Sendable, Equatable {
         guard freshness != .unavailable else { self = .offline; return }
         let hour = reading.hour
         let feels = reading.apparentTemperature
+        let aqFresh: Bool
+        let aqHour: AirQualityHour?
+        if let airQuality {
+            let sample = airQuality.hour(at: reading.date)
+            switch reading.source {
+            case .forecast:
+                aqFresh = airQuality.freshness(at: reading.date, now: now) != .unavailable
+            case .recorded:
+                aqFresh = sample?.hasAnyReading == true
+            }
+            aqHour = aqFresh ? sample : nil
+        } else {
+            aqFresh = false
+            aqHour = nil
+        }
+        let atmosphere = AtmosphericProfile.derive(
+            hour: hour,
+            temperature: reading.temperature,
+            airQualityHour: aqHour,
+            airQualityAvailable: aqFresh
+        )
         self.init(
             outfit: KeeperOutfit(feelsLike: feels),
-            prop: KeeperProp(category: hour.category, temperature: feels),
+            prop: KeeperProp(category: hour.category, temperature: feels,
+                             isDaylight: isDaylight, atmosphere: atmosphere),
             band: ThermalBand(feelsLike: feels),
             category: hour.category,
             temperature: reading.temperature,
@@ -153,7 +196,9 @@ public struct WeatherFace: Sendable, Equatable {
             // Forecast Ring and Thermal Arc belong to live/forecast views only, hidden in Almanac Scrub.
             forecast: reading.source == .forecast ? reading.series.forecastMarks(at: date) : [],
             thermalArc: reading.source == .forecast ? reading.series.thermalMarks(at: date) : [],
-            windSpeed: hour.windSpeed
+            windSpeed: hour.windSpeed,
+            atmosphere: atmosphere,
+            wearsMask: atmosphere.wearsMask
         )
     }
 }

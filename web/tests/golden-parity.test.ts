@@ -7,19 +7,24 @@ import {
   computeSky,
   coolingForCategory,
   defaultCityForTimeZone,
+  deriveAtmosphericProfile,
   fourPillars,
   ganZhi,
+  isSevereHazard,
   keeperOutfitForFeelsLike,
   keeperPropFor,
   lunarDate,
   makeDialPrinting,
   nearestBundledCity,
   resolveDialTheme,
+  resolveLivingHand,
+  resolveSecondActor,
   searchBundledCities,
   solarTerm,
   sunLongitude,
   thermalBandForFeelsLike,
   warmthFraction,
+  wearsMaskForAir,
   weatherCategoryFromWmo,
   type WeatherCategory,
 } from "../src/core";
@@ -87,17 +92,113 @@ interface GoldenFixture {
     plateTopHex: string;
     plateBottomHex: string;
   }[];
+  atmosphericCases: {
+    id: string;
+    wmoCode: number;
+    precipitationMm: number;
+    windKmh: number;
+    gustKmh?: number;
+    cloudCover: number;
+    temperature: number;
+    feelsLike: number;
+    humidity: number;
+    isDaylight: boolean;
+    pm25?: number;
+    pm10?: number;
+    dust?: number;
+    aod?: number;
+    category: WeatherCategory;
+    precipPhase: string;
+    precipIntensity: string;
+    windTier: string;
+    cloudDensity: string;
+    fogKind: string;
+    mugginess: string;
+    dewPoint: number;
+    airQualityKind: string;
+    airQualityTier?: string;
+    blowingDust: boolean;
+    visualAttenuation: number;
+    prop: string;
+    wearsMask: boolean;
+    isSevereHazard: boolean;
+  }[];
 }
 
 const golden = rawGolden as unknown as GoldenFixture;
 
 describe("ClockCore Golden Parity (web/fixtures/clockcore-golden.json)", () => {
-  it("loads schemaVersion 1 with full case coverage", () => {
-    expect(golden.schemaVersion).toBe(1);
+  it("loads schemaVersion 2 with full case coverage", () => {
+    expect(golden.schemaVersion).toBe(2);
     expect(golden.ephemerisCases.length).toBeGreaterThanOrEqual(12);
     expect(golden.lunisolarCases.length).toBeGreaterThanOrEqual(20);
     expect(golden.keeperCases.length).toBeGreaterThanOrEqual(14);
     expect(golden.themeCases.length).toBeGreaterThanOrEqual(11);
+    expect(golden.atmosphericCases.length).toBeGreaterThanOrEqual(34);
+  });
+
+  describe("AtmosphericProfile golden parity (35 WMO + AQ + compound vectors)", () => {
+    for (const c of golden.atmosphericCases) {
+      it(`matches Swift ClockCore AtmosphericProfile for ${c.id}`, () => {
+        const hour = {
+          timeMs: 1_800_000_000_000,
+          weatherCode: c.wmoCode,
+          temperature: c.temperature,
+          apparentTemperature: c.feelsLike,
+          precipitationProbability: c.precipitationMm > 0 ? 80 : 0,
+          precipitation: c.precipitationMm,
+          cloudCover: c.cloudCover,
+          pressure: 1010,
+          windSpeed: c.windKmh,
+          windGusts: c.gustKmh ?? null,
+          uvIndex: c.isDaylight ? 4 : 0,
+          humidity: c.humidity,
+        };
+        const hasAQ = c.pm25 !== undefined || c.pm10 !== undefined || c.dust !== undefined || c.aod !== undefined;
+        const aqHr = hasAQ
+          ? {
+              timeMs: 1_800_000_000_000,
+              pm25: c.pm25 ?? null,
+              pm10: c.pm10 ?? null,
+              dust: c.dust ?? null,
+              aerosolOpticalDepth: c.aod ?? null,
+            }
+          : null;
+        const atm = deriveAtmosphericProfile(hour, c.temperature, aqHr, hasAQ);
+        const cat = weatherCategoryFromWmo(c.wmoCode);
+        const prop = keeperPropFor(cat, c.feelsLike, c.isDaylight, atm);
+        const aqTier = atm.airQuality.kind === "haze" || atm.airQuality.kind === "dust" ? atm.airQuality.tier : undefined;
+        const blowing = atm.airQuality.kind === "dust" ? atm.airQuality.blowing : false;
+
+        expect(cat).toBe(c.category);
+        expect(atm.precipitation.phase).toBe(c.precipPhase);
+        expect(atm.precipitation.intensity).toBe(c.precipIntensity);
+        expect(atm.wind.tier).toBe(c.windTier);
+        expect(atm.cloudDensity).toBe(c.cloudDensity);
+        expect(atm.fogKind).toBe(c.fogKind);
+        expect(atm.mugginess).toBe(c.mugginess);
+        expect(atm.dewPoint).toBeCloseTo(c.dewPoint, 2);
+        expect(atm.airQuality.kind).toBe(c.airQualityKind);
+        expect(aqTier).toBe(c.airQualityTier);
+        expect(blowing).toBe(c.blowingDust);
+        expect(atm.airQuality.visualAttenuation).toBe(c.visualAttenuation);
+        expect(prop).toBe(c.prop);
+        expect(wearsMaskForAir(atm.airQuality)).toBe(c.wearsMask);
+        expect(isSevereHazard(atm, cat)).toBe(c.isSevereHazard);
+      });
+    }
+
+    it("aligns Web Ambient Living Hand & Second-Hand Actor weather priorities", () => {
+      const now = new Date("2027-01-01T14:00:00Z");
+      // Rainy night chooses koiStream (never starStream) and never spawns firefly
+      expect(resolveLivingHand("ambient", now, "UTC", "hourly", -20, "rain", 8)).toBe("koiStream");
+      expect(resolveSecondActor(-20, "rain", 8, null)).toBe("paperBoat");
+      // Blizzard chooses livingBranch and wind actor (never firefly)
+      expect(resolveLivingHand("ambient", now, "UTC", "hourly", -20, "snow", 45)).toBe("livingBranch");
+      expect(resolveSecondActor(-20, "snow", 45, null)).toBe("wind");
+      // Storm chooses brassExpress
+      expect(resolveLivingHand("ambient", now, "UTC", "hourly", 30, "storm", 40)).toBe("brassExpress");
+    });
   });
 
   describe("EphemerisEngine parity", () => {

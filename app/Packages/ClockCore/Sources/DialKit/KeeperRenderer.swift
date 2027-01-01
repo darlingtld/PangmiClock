@@ -31,11 +31,15 @@ struct KeeperRenderer {
     var resident: HourHandResident = .keeper
     /// 10 m wind speed in km/h (drives subtle rain-umbrella canopy tilt).
     var windSpeed: Double = 0
+    /// Structured weather modifiers (spec §7.3) and orthogonal haze/dust mask state (spec §2.2).
+    var atmosphere: AtmosphericProfile = .neutral
+    var wearsMask: Bool = false
 
     init(size: CGFloat, outfit: KeeperOutfit, prop: KeeperProp, temperature: Double?, theme: DialTheme, mono: Bool,
          simplified: Bool = false, showLabel: Bool = true, desaturation: Double, pose: KeeperPose = .rest,
          handStyle: HandStyle = .observatory, swingRad: Double = 0, tapDip: Double = 0, cradled: Bool = true,
-         resident: HourHandResident = .keeper, windSpeed: Double = 0) {
+         resident: HourHandResident = .keeper, windSpeed: Double = 0,
+         atmosphere: AtmosphericProfile = .neutral, wearsMask: Bool = false) {
         self.size = size
         self.outfit = outfit
         self.prop = prop
@@ -52,6 +56,8 @@ struct KeeperRenderer {
         self.cradled = cradled
         self.resident = resident
         self.windSpeed = windSpeed
+        self.atmosphere = atmosphere
+        self.wearsMask = wearsMask
     }
 
     /// True when the resident is currently tucked behind the Hour Hand blade & Carriage rear (`peekBehind`).
@@ -226,10 +232,18 @@ struct KeeperRenderer {
             }
             head.stroke(head.arc(0, -0.17, 0.09, 0.15 * .pi, 0.85 * .pi), Color(hex: 0x141820), 0.022)
         }
-        // Top hat slides slightly over one eye when dozing and lifts joyfully on :00 Hat Tip.
+        if wearsMask && !mono {
+            // Snowman pulls its scarf up to half-cover the carrot nose in haze/dust (spec §2.2).
+            let scarfEdge = theme.isDark ? Color(hex: 0xDAE4F4).opacity(0.75) : Color(hex: 0x1F242D).opacity(0.65)
+            head.fill(Path(roundedRect: head.rect(-0.16, -0.19, 0.32, 0.13),
+                           cornerSize: CGSize(width: size * 0.04, height: size * 0.04)),
+                      DialTheme.cobalt, edge: scarfEdge)
+        }
+        // Top hat slides slightly over one eye when dozing, tilts in gale/sandstorm, and lifts on :00 Hat Tip.
         var hatPen = head
+        let windDuck = (atmosphere.isGaleOrStronger || atmosphere.airQuality.isSevereDust) ? 0.14 : 0.0
         let hatDrop = drowsy ? 0.07 * pose.envelope : (pose.vignette == .hatTip ? -0.12 * pose.envelope : 0)
-        let hatRot = pose.hatTilt + (drowsy ? 0.22 * pose.envelope : 0)
+        let hatRot = pose.hatTilt + windDuck + (drowsy ? 0.22 * pose.envelope : 0)
         hatPen.ctx.translateBy(x: 0, y: (-0.44 + hatDrop) * size)
         hatPen.ctx.rotate(by: .radians(hatRot))
         hatPen.ctx.translateBy(x: 0, y: 0.44 * size)
@@ -266,23 +280,39 @@ struct KeeperRenderer {
             p.fill(p.circle(-0.15, -0.12, 0.06), Color(hex: 0xE8876A).opacity(0.55), outline: false)
             p.fill(p.circle(0.15, -0.12, 0.06), Color(hex: 0xE8876A).opacity(0.55), outline: false)
         }
+        let drowsy = (pose.vignette == .doze || pose.vignette == .boredSleep) && pose.envelope > 0.25
+        let singing = pose.vignette == .sing && pose.envelope > 0.25
         if prop.isStartled {
             wideEyes(p, y: -0.22, dx: 0.10)
+            p.fill(p.circle(0, -0.08, 0.045), Color(hex: 0x8A3B28))
+        } else if pose.blink || drowsy || singing {
+            p.stroke(p.line((-0.14, -0.22), (-0.06, -0.22)), Color(hex: 0x141820), 0.024)
+            p.stroke(p.line((0.06, -0.22), (0.14, -0.22)), Color(hex: 0x141820), 0.024)
+            if singing {
+                p.fill(p.circle(0, -0.08, 0.038), Color(hex: 0xB84A39), outline: false)
+            } else {
+                p.stroke(p.arc(0, -0.09, 0.055, 0.15 * .pi, 0.85 * .pi), Color(hex: 0x141820), 0.022)
+            }
         } else {
             p.stroke(p.arc(-0.10, -0.22, 0.05, 1.15 * .pi, 1.85 * .pi), Color(hex: 0x141820), 0.028)
             p.stroke(p.arc(0.10, -0.22, 0.05, 1.15 * .pi, 1.85 * .pi), Color(hex: 0x141820), 0.028)
+            p.fill(p.circle(0, -0.08, 0.045), Color(hex: 0x8A3B28))
         }
-        p.fill(p.circle(0, -0.08, 0.045), Color(hex: 0x8A3B28))
+        if wearsMask && !mono { drawMask(p, y: -0.14) }
         for (x, y) in [(-0.30, -0.32), (0.30, -0.38), (0.34, -0.10)] { p.fill(drop(p, x, y), Color(hex: 0x5D9CE6)) }
 
-        // Straw hat, tilted.
+        // Straw hat, tilted (honors :00 Hat Tip).
         var h = p
-        h.ctx.rotate(by: .radians(-0.12))
+        let hatLift = pose.vignette == .hatTip ? -0.10 * pose.envelope : 0.0
+        h.ctx.translateBy(x: 0, y: (-0.42 + hatLift) * size)
+        h.ctx.rotate(by: .radians(-0.12 + pose.hatTilt))
+        h.ctx.translateBy(x: 0, y: 0.42 * size)
         h.fill(Path(ellipseIn: h.rect(-0.46, -0.56, 0.92, 0.32)), Color(hex: 0xE7C97A))
         h.fill(h.arc(0, -0.42, 0.24, .pi, 2 * .pi, close: true), Color(hex: 0xD4B465))
         h.fill(Path(h.rect(-0.23, -0.45, 0.46, 0.05)), DialTheme.vermilion)
 
-        if !simplified && !mono {
+        // Hat-top rising heat waves hide whenever holding an umbrella (spec §2.2).
+        if !simplified && !mono && !prop.holdsUmbrella {
             for x in [-0.28, 0.28] {
                 var w = Path()
                 w.move(to: p.pt(x, -0.62))
@@ -425,9 +455,13 @@ struct KeeperRenderer {
                 p.fill(p.circle(x, -0.10, 0.045), Color(hex: 0xE8665A).opacity(parka ? 0.6 : 0.4), outline: false)
             }
         }
+        if wearsMask && !mono { drawMask(head, y: -0.14) }
         if summer && !mono {
-            // A bead of sweat on his temple.
+            // A bead of sweat on his temple; oppressive mugginess adds a second heavier drop (spec §2.2).
             p.fill(drop(p, 0.20, -0.26), Color(hex: 0x7EC3F0))
+            if atmosphere.mugginess == .oppressive && (temperature ?? 0) >= 26 {
+                p.fill(drop(p, -0.21, -0.22), Color(hex: 0x5D9CE6))
+            }
         }
         var hat = head
         let tipLift = pose.vignette == .hatTip ? -0.10 * pose.envelope : 0
@@ -435,7 +469,9 @@ struct KeeperRenderer {
         hat.ctx.rotate(by: .radians(pose.hatTilt))
         hat.ctx.translateBy(x: 0, y: 0.36 * size)
         drawKeeperHat(hat, parka: parka, cold: cold, summer: summer, offline: offline, gray: gray, isMelting: false)
-        if parka && !mono && !simplified {
+        // Visible cold breath puffs extended to all non-snowman residents at feels-like <= 2°C (spec §2.2).
+        let coldBreath = parka || ((temperature ?? 20) <= 2.0 && !offline)
+        if coldBreath && !mono && !simplified && !wearsMask {
             let puff = 0.5 + 0.5 * sin(pose.t * 2.4)
             for (i, r) in [0.04, 0.055, 0.07].enumerated() {
                 head.fill(head.circle(-0.30 - Double(i) * 0.09, -0.10 - Double(i) * 0.04, r * (0.8 + 0.3 * puff)),
@@ -626,8 +662,8 @@ struct KeeperRenderer {
                     p.fill(p.circle(x, y, 0.032), .white, edge: edge)
                 }
             }
-        case .umbrella, .umbrellaInsideOut:
-            umbrella(p, insideOut: prop == .umbrellaInsideOut)
+        case .umbrella, .umbrellaInsideOut, .hailShield:
+            umbrella(p, insideOut: prop == .umbrellaInsideOut, hailShield: prop == .hailShield)
         }
         if prop.isStartled && !simplified {
             var lines = Path()
@@ -638,18 +674,36 @@ struct KeeperRenderer {
         }
     }
 
-    func umbrella(_ p0: Pen, insideOut: Bool) {
+    /// Compact haze/dust mask with dual-polarity hairline edge stroke so light-furred residents stay sharp on Widgets & Watch.
+    private func drawMask(_ p: Pen, y: Double) {
+        let fill = Color(hex: 0xECE8E0)
+        let edge = theme.isDark ? Color(hex: 0xDAE4F4).opacity(0.75) : Color(hex: 0x1F242D).opacity(0.65)
+        let strap = Color(hex: 0x98A0AE).opacity(0.75)
+        p.stroke(p.line((-0.23, y + 0.03), (-0.13, y + 0.04)), strap, 0.015)
+        p.stroke(p.line((0.13, y + 0.04), (0.23, y + 0.03)), strap, 0.015)
+        let maskRect = Path(roundedRect: p.rect(-0.14, y - 0.01, 0.28, 0.12),
+                            cornerSize: CGSize(width: size * 0.04, height: size * 0.04))
+        p.fill(maskRect, fill, edge: edge)
+        p.stroke(p.line((-0.09, y + 0.05), (0.09, y + 0.05)), Color(hex: 0xB8B2A6).opacity(0.7), 0.012)
+    }
+
+    func umbrella(_ p0: Pen, insideOut: Bool, hailShield: Bool = false) {
         var p = p0
-        let cx = 0.18, base = -0.80, r = 0.62
+        let cx = hailShield ? 0.08 : 0.18
+        let base = hailShield ? -0.58 : -0.80
+        let r = hailShield ? 0.66 : 0.62
         let shaft = Color(hex: theme.isDark ? 0xC8D1DC : 0x2A303B)
-        let canopyA = Color(hex: 0x3D6FB6), canopyB = Color(hex: 0x6FA8EC)
-        // Upgraded animated rain umbrella: subtle wind tilt, periodic shake-off flick, and lightning duck (spec §2.2).
-        let windTilt = insideOut ? 0.0 : (-0.08 - min(1.0, max(0.0, windSpeed / 32.0)) * 0.14)
+        let canopyA = hailShield ? Color(hex: 0x24324A) : Color(hex: 0x3D6FB6)
+        let canopyB = hailShield ? Color(hex: 0x3B4F70) : Color(hex: 0x6FA8EC)
+        let isFreezing = atmosphere.precipitation.phase == .freezingRain
+        let isDrizzle = atmosphere.precipitation.phase == .drizzle
+        // Upgraded animated rain umbrella: subtle wind tilt, gentler sway in drizzle, low brace in hail, and lightning duck (spec §2.2).
+        let windTilt = insideOut ? 0.0 : (hailShield ? -0.06 : (-0.08 - min(1.0, max(0.0, windSpeed / 32.0)) * (isDrizzle ? 0.07 : 0.14)))
         let shakePhase = pose.t.truncatingRemainder(dividingBy: 12.0)
-        let shake = (!insideOut && !mono && shakePhase > 11.2) ? sin(pose.t * 42.0) * 0.11 : 0.0
+        let shake = (!insideOut && !hailShield && !mono && shakePhase > 11.2) ? sin(pose.t * 42.0) * 0.11 : 0.0
         let stormDuck = pose.flinch * 0.14
         p.ctx.translateBy(x: cx * size, y: (0.08 + stormDuck) * size)
-        p.ctx.rotate(by: .radians(pose.sway + windTilt + shake))
+        p.ctx.rotate(by: .radians(pose.sway * (isDrizzle ? 0.5 : 1.0) + windTilt + shake))
         p.ctx.translateBy(x: -cx * size, y: -0.08 * size)
         if insideOut {
             p.ctx.translateBy(x: cx * size, y: base * size)
@@ -706,8 +760,19 @@ struct KeeperRenderer {
             p.stroke(canopy, theme.isDark ? Color(red: 220 / 255, green: 235 / 255, blue: 1).opacity(0.55)
                                           : Color(red: 30 / 255, green: 45 / 255, blue: 70 / 255).opacity(0.55), 0.02)
             p.fill(p.circle(cx, base - r, 0.035), shaft)
-            // Rhythmic water-splash glints popping off the umbrella canopy in rain!
-            if !mono && !simplified {
+            if isFreezing && !mono {
+                // Thin specular icy rim highlight along the umbrella edge in freezing rain (spec §2.2a).
+                p.stroke(p.arc(cx, base, r, .pi * 1.08, .pi * 1.92), Color(hex: 0xE6F6FF).opacity(0.92), 0.028)
+            }
+            if hailShield && !mono && !simplified {
+                // Crisp white hailstones bouncing off the braced reinforced canopy (spec §2.2a).
+                for (idx, hx) in [-0.30, 0.04, 0.32].enumerated() {
+                    let bounce = abs(sin(pose.t * 5.8 + Double(idx) * 2.1))
+                    let hy = base - r - 0.04 - bounce * 0.16
+                    p.fill(p.circle(cx + hx, hy, 0.040), .white, edge: Color(hex: 0x5E7CA0))
+                }
+            } else if !mono && !simplified {
+                // Rhythmic water-splash glints popping off the umbrella canopy in rain.
                 for s in 0..<2 {
                     let sp = (pose.t * 0.85 + Double(s) * 0.52).truncatingRemainder(dividingBy: 1.0)
                     if sp < 0.34 {

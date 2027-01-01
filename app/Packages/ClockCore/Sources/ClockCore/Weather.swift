@@ -4,16 +4,22 @@ import Foundation
 public enum WeatherCategory: String, Sendable, Codable, CaseIterable {
     case clear, partlyCloudy, overcast, mist, rain, snow, storm
 
-    /// Maps a WMO weather interpretation code (Open-Meteo `weather_code`).
+    /// Maps a WMO weather interpretation code (Open-Meteo `weather_code`, 29 codes + decade fallback, spec §2.3, §7.3).
+    /// Freezing drizzle/rain (`56, 57, 66, 67`) maps to `.rain` (paired with `.freezingRain` phase);
+    /// WMO `97` maps to `.storm`.
     public init(wmoCode: Int) {
         switch wmoCode {
         case 0, 1: self = .clear
         case 2: self = .partlyCloudy
         case 3: self = .overcast
         case 45, 48: self = .mist
-        case 51...55, 61...65, 80...82: self = .rain
-        case 56, 57, 66, 67, 71...77, 85, 86: self = .snow
-        case 95, 96, 99: self = .storm
+        case 51...57, 61...67, 80...82: self = .rain
+        case 71...77, 85, 86: self = .snow
+        case 95, 96, 97, 99: self = .storm
+        case 90...99: self = .storm
+        case 80...89, 50...69: self = .rain
+        case 70...79: self = .snow
+        case 40...49: self = .mist
         default: self = .overcast
         }
     }
@@ -53,12 +59,14 @@ public struct HourWeather: Sendable, Codable, Equatable {
     public var cloudCover: Double
     public var pressure: Double
     public var windSpeed: Double
+    /// 10 m wind gusts in km/h (`wind_gusts_10m`, optional for legacy caches).
+    public var windGusts: Double?
     public var uvIndex: Double
     public var humidity: Double
 
     public init(time: Date, weatherCode: Int, temperature: Double, apparentTemperature: Double,
                 precipitationProbability: Double, precipitation: Double, cloudCover: Double, pressure: Double,
-                windSpeed: Double, uvIndex: Double, humidity: Double) {
+                windSpeed: Double, windGusts: Double? = nil, uvIndex: Double, humidity: Double) {
         self.time = time
         self.weatherCode = weatherCode
         self.temperature = temperature
@@ -68,11 +76,16 @@ public struct HourWeather: Sendable, Codable, Equatable {
         self.cloudCover = cloudCover
         self.pressure = pressure
         self.windSpeed = windSpeed
+        self.windGusts = windGusts
         self.uvIndex = uvIndex
         self.humidity = humidity
     }
 
     public var category: WeatherCategory { WeatherCategory(wmoCode: weatherCode) }
+    /// True for freezing drizzle/rain (`56, 57, 66, 67`), which preserves the Forecast Ring ice alert mark.
+    public var isFreezingPrecipitation: Bool {
+        weatherCode == 56 || weatherCode == 57 || weatherCode == 66 || weatherCode == 67
+    }
 }
 
 public enum PressureTrend: String, Sendable, Codable {
@@ -268,7 +281,7 @@ public struct WeatherSnapshot: Sendable, Codable, Equatable {
             guard let h = hour(at: date.addingTimeInterval(Double(ahead) * 3600)),
                   h.precipitationProbability >= 30
             else { return nil }
-            return ForecastMark(hoursAhead: ahead, isSnow: h.category == .snow,
+            return ForecastMark(hoursAhead: ahead, isSnow: h.category == .snow || h.isFreezingPrecipitation,
                                 probability: h.precipitationProbability / 100)
         }
     }

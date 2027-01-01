@@ -5,19 +5,27 @@ import Testing
 
 @Suite("Living Hands")
 struct LivingHandTests {
-    @Test("Ambient selection prioritizes wind, rain/mist, storm, snow, and clear night")
+    @Test("Ambient selection prioritizes storm/sandstorm, snow/blizzard, rain/mist, dry high wind, and clear night")
     func ambientSelection() {
-        let windy = CompanionTests.frame(at: 20, wind: 25, category: .clear, handForm: .ambient)
+        let windy = CompanionTests.frame(at: 20, wind: 32, category: .clear, handForm: .ambient)
         #expect(windy.livingHand == .windLeaves)
 
         let rain = CompanionTests.frame(at: 20, wind: 8, category: .rain, handForm: .ambient)
         #expect(rain.livingHand == .koiStream)
 
-        let storm = CompanionTests.frame(at: 20, wind: 10, category: .storm, handForm: .ambient)
+        let storm = CompanionTests.frame(at: 20, wind: 42, category: .storm, handForm: .ambient)
         #expect(storm.livingHand == .brassExpress)
 
         let snow = CompanionTests.frame(at: 20, wind: 5, category: .snow, handForm: .ambient)
         #expect(snow.livingHand == .livingBranch)
+
+        // Blizzard (snow + high wind) MUST choose livingBranch, never windLeaves (spec §2.1a).
+        let blizzard = CompanionTests.frame(at: 20, wind: 45, category: .snow, handForm: .ambient)
+        #expect(blizzard.livingHand == .livingBranch)
+
+        // Rainy night MUST choose koiStream, never starStream.
+        let rainyNight = CompanionTests.frame(at: 20, wind: 8, category: .rain, sunAltitude: -18, handForm: .ambient)
+        #expect(rainyNight.livingHand == .koiStream)
 
         let clearNight = CompanionTests.frame(at: 20, wind: 4, category: .clear, sunAltitude: -18, handForm: .ambient)
         #expect(clearNight.livingHand == .starStream)

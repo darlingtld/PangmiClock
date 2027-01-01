@@ -8,14 +8,28 @@ import SwiftUI
 /// cloud: a storm, or 10 m wind of at least `SecondHandCast.highWindThreshold`.
 extension DialRenderer {
     func drawGlassWind(_ ctx: inout GraphicsContext) {
-        guard !mono, let gust = SecondHandCast.windGust(for: frame.weather) else { return }
+        guard !mono, frame.weather.freshness != .unavailable else { return }
+        let atm = frame.weather.atmosphere
+        let blizzard = atm.isBlizzard(category: frame.weather.category)
+        let blowingDust = atm.airQuality.isBlowingDust
+        let baseGust = SecondHandCast.windGust(for: frame.weather)
+        let gust: Double
+        if let baseGust {
+            gust = baseGust
+        } else if blizzard || blowingDust || (atm.wind.gustKmh ?? 0) >= 50 {
+            gust = 0.65
+        } else {
+            return
+        }
         let strength = (1 - frame.weather.desaturation) * (frame.alwaysDark ? 0.6 : 1)
         guard strength > 0.02 else { return }
 
         let compact = frame.surface == .widgetCompact
+        let watch = frame.surface == .watch
         let widget = frame.surface != .app
         let scale = thermalScale
         let dark = theme.isDark
+        let pale = theme.darkness < 0.35
         let live = frame.motion == .live
         let t = live ? frame.ambientPhase : 0
         let (keeperSize, feet) = keeperGeometry(hourDeg: frame.handAngles().hour)
@@ -25,9 +39,16 @@ extension DialRenderer {
         c.clip(to: circle(C, R * 0.97))
         c.opacity = strength
 
-        // Gust streaks: long dashed curves sweeping left to right, more and bolder in stronger wind.
-        let streaks = (compact ? 3 : widget ? 4 : 6) + Int(gust * 2)
-        let ink = dark ? Color(hex: 0xDCE6F5) : Color(hex: 0x7F9BBE)
+        // Gust streaks: long dashed curves sweeping left to right, adapted for blizzard snow and sandstorms.
+        let streaks = (compact || watch ? 3 : widget ? 4 : 6) + Int(gust * 2) + (blizzard ? 2 : 0)
+        let ink: Color = if blizzard {
+            pale ? Color(hex: 0x7090B8) : Color(hex: 0xEBF5FF)
+        } else if atm.airQuality.dustTier != nil {
+            pale ? Color(hex: 0x9C6E34) : Color(hex: 0xE4BE7A)
+        } else {
+            dark ? Color(hex: 0xDCE6F5) : Color(hex: 0x7F9BBE)
+        }
+        let streakSpeed: CGFloat = blizzard ? 0.90 : 0.60
         for i in 0..<streaks {
             let y = C.y + R * CGFloat(-0.62 + 1.24 * (Double(i) + 0.5) / Double(streaks)) + R * 0.05 * CGFloat(Companions.rand(i, 41) - 0.5)
             let x0 = C.x - R * CGFloat(0.95 - 0.3 * Companions.rand(i, 42))
@@ -38,21 +59,43 @@ extension DialRenderer {
             g.addCurve(to: CGPoint(x: x1, y: y - bow * 0.3),
                        control1: CGPoint(x: x0 + (x1 - x0) * 0.35, y: y + bow),
                        control2: CGPoint(x: x0 + (x1 - x0) * 0.7, y: y - bow))
-            // A small curl at the end of every other streak.
-            if i % 2 == 1 {
+            if i % 2 == 1 && !blizzard {
                 let r = R * 0.035 * min(scale, 1.6)
                 g.addArc(center: CGPoint(x: x1, y: y - bow * 0.3 - r), radius: r,
                          startAngle: .degrees(90), endAngle: .degrees(-200), clockwise: true)
             }
-            let w = max(1, R * CGFloat(0.006 + 0.004 * gust) * scale * 0.8)
-            c.stroke(g, with: .color(ink.opacity(0.35 + 0.35 * gust)),
+            let w = max(1, R * CGFloat((blizzard ? 0.007 : 0.006) + 0.004 * gust) * scale * 0.8)
+            c.stroke(g, with: .color(ink.opacity((blizzard ? 0.45 : 0.35) + 0.35 * gust)),
                      style: StrokeStyle(lineWidth: w, lineCap: .round,
                                         dash: [R * 0.09 * scale, R * 0.05 * scale],
-                                        dashPhase: -CGFloat(t) * R * 0.6))
+                                        dashPhase: -CGFloat(t) * R * streakSpeed))
         }
 
-        // Leaves: autumn colors in the cold, greener when it's warm. Snow carries none.
-        guard frame.weather.category != .snow else { return }
+        // Blizzard replaces blowing leaves with fine horizontal driving-snow grit across the crystal (spec §3.6).
+        if blizzard {
+            let gritCount = compact || watch ? 14 : widget ? 22 : 36
+            let gritFill = pale ? Color.white : Color(hex: 0xE8F3FF)
+            let gritEdge = pale ? Color(hex: 0x6F8FB5).opacity(0.65) : Color.clear
+            for i in 0..<gritCount {
+                let u = live
+                    ? (Companions.rand(i, 91) + t * (0.42 + 0.25 * gust)).truncatingRemainder(dividingBy: 1)
+                    : Companions.rand(i, 91)
+                let p = CGPoint(x: C.x + R * CGFloat(-0.92 + 1.84 * u),
+                                y: C.y + R * CGFloat(-0.82 + 1.64 * Companions.rand(i, 92)))
+                if hypot(p.x - C.x, p.y - C.y) > R * 0.94 { continue }
+                let r = R * CGFloat(0.005 + 0.006 * Companions.rand(i, 93)) * min(scale, 1.8)
+                if hypot(p.x - keeper.x, p.y - keeper.y) < keeperSize * 0.9 + r { continue }
+                let pellet = Path(ellipseIn: CGRect(x: p.x - r * 1.5, y: p.y - r * 0.75, width: r * 3.0, height: r * 1.5))
+                c.fill(pellet, with: .color(gritFill.opacity(0.85)))
+                if pale { c.stroke(pellet, with: .color(gritEdge), lineWidth: 0.6) }
+            }
+            return
+        }
+
+        // Leaves: skip in snow, hail, and dust/sandstorms (spec §3.6, ticket 074).
+        guard frame.weather.category != .snow,
+              atm.precipitation.phase != .hail,
+              atm.airQuality.dustTier == nil else { return }
         let warm = frame.weather.warmth ?? 0.5
         let palette = warm > 0.6
             ? [Color(hex: 0x7FA34A), Color(hex: 0x9BBB55), Color(hex: 0xC9A640), Color(hex: 0x6E9440)]

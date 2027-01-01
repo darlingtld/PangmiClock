@@ -9,6 +9,10 @@ public struct SharedStore: Sendable {
     public static let dailyCallCap = 36
     /// Standalone Apple Watch daily fallback cap (spec §8a.3); paired watches further clamp to `36 - phoneCount`.
     public static let watchDailyCallCap = 8
+    /// Maximum daily Air Quality calls inside the shared `36/day` iPhone budget (reserving `>= 28/day` for Forecast; spec §7.2).
+    public static let airQualityDailySubCap = 8
+    /// Maximum daily Air Quality fallback calls on an unpaired Apple Watch (spec §8a.3).
+    public static let watchAirQualityDailySubCap = 2
 
     /// UserDefaults is thread-safe; the SDK just doesn't annotate it Sendable.
     nonisolated(unsafe) let defaults: UserDefaults
@@ -60,41 +64,95 @@ public struct SharedStore: Sendable {
         try? data.write(to: target, options: .atomic)
     }
 
-    /// Removes unused `wx_*.json` (and `-archive.json`) cache files outside `protectedKeys`
-    /// when older than `maxAge` (7 days) or exceeding `maxExtraCells` (16 LRU cells; spec §7.4).
+    // MARK: Air Quality cache (`0.1°`, decoupled from forecast)
+
+    func airQualityURL(_ key: AirQualityLocationKey) -> URL {
+        directory.appendingPathComponent(key.storageName + ".json")
+    }
+
+    func airQualityArchiveURL(_ key: AirQualityLocationKey, windowStartTag: String) -> URL {
+        directory.appendingPathComponent(key.archiveStorageName(windowStartTag: windowStartTag) + ".json")
+    }
+
+    public func airQuality(for key: AirQualityLocationKey) -> AirQualitySnapshot? {
+        guard let data = try? Data(contentsOf: airQualityURL(key)) else { return nil }
+        return try? JSONDecoder().decode(AirQualitySnapshot.self, from: data)
+    }
+
+    public func save(_ snapshot: AirQualitySnapshot, for key: AirQualityLocationKey) {
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        try? data.write(to: airQualityURL(key), options: .atomic)
+    }
+
+    /// Saves a WatchConnectivity-synced Air Quality slice under a precomputed `aq_` storage name.
+    public func save(_ snapshot: AirQualitySnapshot, storageName: String) {
+        guard storageName.hasPrefix("aq_"), !storageName.contains("/"), !storageName.contains("..") else { return }
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        let target = directory.appendingPathComponent(storageName + ".json")
+        try? data.write(to: target, options: .atomic)
+    }
+
+    public func airQualityArchive(for key: AirQualityLocationKey, windowStartTag: String) -> AirQualitySnapshot? {
+        guard let data = try? Data(contentsOf: airQualityArchiveURL(key, windowStartTag: windowStartTag)) else { return nil }
+        return try? JSONDecoder().decode(AirQualitySnapshot.self, from: data)
+    }
+
+    public func saveAirQualityArchive(_ snapshot: AirQualitySnapshot, for key: AirQualityLocationKey, windowStartTag: String) {
+        guard let data = try? JSONEncoder().encode(snapshot) else { return }
+        try? data.write(to: airQualityArchiveURL(key, windowStartTag: windowStartTag), options: .atomic)
+    }
+
+    /// Removes unused `wx_*.json`, `aq_*.json`, and `aq_hist_*.json` cache files outside `protectedKeys`
+    /// when older than `maxAge` (7 days) or exceeding `maxExtraCells` (16 LRU cells per kind; spec §7.2, §7.4).
     public func pruneCache(keeping protectedKeys: Set<LocationKey>, now: Date = Date(),
                            maxAge: TimeInterval = 7 * 86_400, maxExtraCells: Int = 16) {
         let fm = FileManager.default
         guard let urls = try? fm.contentsOfDirectory(at: directory, includingPropertiesForKeys: [.contentModificationDateKey],
                                                      options: [.skipsHiddenFiles])
         else { return }
-        let protectedNames = Set(protectedKeys.map(\.storageName))
-        var groups: [String: (urls: [URL], latestMtime: Date)] = [:]
-        for file in urls where file.pathExtension == "json" {
-            let stem = file.deletingPathExtension().lastPathComponent
-            guard stem.hasPrefix("wx_") else { continue }
-            let base = stem.hasSuffix("-archive") ? String(stem.dropLast("-archive".count)) : stem
-            guard !protectedNames.contains(base) else { continue }
-            let mtime = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
-            var entry = groups[base] ?? ([], .distantPast)
-            entry.urls.append(file)
-            if mtime > entry.latestMtime { entry.latestMtime = mtime }
-            groups[base] = entry
-        }
-        var survivors: [(base: String, urls: [URL], latestMtime: Date)] = []
-        for (base, entry) in groups {
-            if now.timeIntervalSince(entry.latestMtime) > maxAge {
-                for u in entry.urls { try? fm.removeItem(at: u) }
-            } else {
-                survivors.append((base, entry.urls, entry.latestMtime))
+        let protectedWx = Set(protectedKeys.map(\.storageName))
+        let protectedAQ = Set(protectedKeys.map { AirQualityLocationKey(locationKey: $0).storageName })
+
+        func prune(matching extractBase: (String) -> String?, protected: Set<String>) {
+            var groups: [String: (urls: [URL], latestMtime: Date)] = [:]
+            for file in urls where file.pathExtension == "json" {
+                let stem = file.deletingPathExtension().lastPathComponent
+                guard let base = extractBase(stem), !protected.contains(base) else { continue }
+                let mtime = (try? file.resourceValues(forKeys: [.contentModificationDateKey]).contentModificationDate) ?? .distantPast
+                var entry = groups[base] ?? ([], .distantPast)
+                entry.urls.append(file)
+                if mtime > entry.latestMtime { entry.latestMtime = mtime }
+                groups[base] = entry
+            }
+            var survivors: [(base: String, urls: [URL], latestMtime: Date)] = []
+            for (base, entry) in groups {
+                if now.timeIntervalSince(entry.latestMtime) > maxAge {
+                    for u in entry.urls { try? fm.removeItem(at: u) }
+                } else {
+                    survivors.append((base, entry.urls, entry.latestMtime))
+                }
+            }
+            if survivors.count > maxExtraCells {
+                survivors.sort { $0.latestMtime < $1.latestMtime }
+                for drop in survivors.prefix(survivors.count - maxExtraCells) {
+                    for u in drop.urls { try? fm.removeItem(at: u) }
+                }
             }
         }
-        if survivors.count > maxExtraCells {
-            survivors.sort { $0.latestMtime < $1.latestMtime }
-            for drop in survivors.prefix(survivors.count - maxExtraCells) {
-                for u in drop.urls { try? fm.removeItem(at: u) }
+
+        prune(matching: { stem in
+            guard stem.hasPrefix("wx_") else { return nil }
+            return stem.hasSuffix("-archive") ? String(stem.dropLast("-archive".count)) : stem
+        }, protected: protectedWx)
+
+        prune(matching: { stem in
+            guard stem.hasPrefix("aq_") else { return nil }
+            if stem.hasPrefix("aq_hist_") {
+                // `aq_hist_<lat>_<lon>_<YYYY-MM-DD>` groups by its own window stem so unused history windows expire cleanly.
+                return stem
             }
-        }
+            return stem
+        }, protected: protectedAQ)
     }
 
     // MARK: Travel fetch cooldown
@@ -186,6 +244,50 @@ public struct SharedStore: Sendable {
         defaults.set(0, forKey: "backoff.failures")
         defaults.set(0, forKey: "backoff.until")
     }
+
+    // MARK: Isolated Air Quality Quota & Backoff (spec §7.2)
+
+    /// Claims one Air Quality call against both the AQ daily sub-cap (`<= 8` iOS, `<= 2` Watch)
+    /// and the shared daily Open-Meteo cap (`36/day`), reserving `>= 28/day` for Forecast.
+    public func claimAirQualityCall(now: Date = Date(), calendar: Calendar = .current,
+                                    subCap: Int? = nil, totalCap: Int? = nil) -> Bool {
+        let day = calendar.startOfDay(for: now).timeIntervalSince1970
+        if defaults.double(forKey: "aq.quota.day") != day {
+            defaults.set(day, forKey: "aq.quota.day")
+            defaults.set(0, forKey: "aq.quota.count")
+        }
+        let defaultSubCap: Int = {
+            #if os(watchOS)
+            return Self.watchAirQualityDailySubCap
+            #else
+            return Self.airQualityDailySubCap
+            #endif
+        }()
+        let aqLimit = subCap ?? defaultSubCap
+        let aqCount = defaults.integer(forKey: "aq.quota.count")
+        guard aqCount < aqLimit else { return false }
+        guard claimCall(now: now, calendar: calendar, cap: totalCap) else { return false }
+        defaults.set(aqCount + 1, forKey: "aq.quota.count")
+        return true
+    }
+
+    /// Isolated Air Quality backoff timestamp; never stalls Forecast refreshes.
+    public func airQualityBackoffUntil() -> Date {
+        Date(timeIntervalSince1970: defaults.double(forKey: "aq.backoff.until"))
+    }
+
+    public func recordAirQualityFailure(now: Date = Date()) {
+        let failures = min(defaults.integer(forKey: "aq.backoff.failures") + 1, 8)
+        defaults.set(failures, forKey: "aq.backoff.failures")
+        let base: TimeInterval = [60, 300, 900, 3600][min(failures, 4) - 1]
+        defaults.set(now.addingTimeInterval(base * Double.random(in: 0.8...1.2)).timeIntervalSince1970,
+                     forKey: "aq.backoff.until")
+    }
+
+    public func recordAirQualitySuccess() {
+        defaults.set(0, forKey: "aq.backoff.failures")
+        defaults.set(0, forKey: "aq.backoff.until")
+    }
 }
 
 /// Fetch policy shared by the app and the widget: Pass gate, cache age, cap, backoff, dedup by key.
@@ -214,6 +316,9 @@ public struct WeatherService: Sendable {
 
     /// The archive is refetched weekly; recorded weather doesn't change, only the window slides.
     public static let archiveMaxAge: TimeInterval = 7 * 86_400
+    /// Default Air Quality TTL (180 minutes on iPhone; 360 minutes fallback for Widgets / unpaired Watch; spec §7.2).
+    public static let airQualityMaxAge: TimeInterval = 180 * 60
+    public static let airQualityFallbackMaxAge: TimeInterval = 360 * 60
 
     /// Recorded hourly weather covering the last 367 days, for the Almanac Scrub past the forecast window.
     public func archive(latitude: Double, longitude: Double, reducedAccuracy: Bool = false,
@@ -223,6 +328,74 @@ public struct WeatherService: Sendable {
                                  travelCooldown: 0, now: now) {
             try await provider.archive(latitude: key.latitude, longitude: key.longitude,
                                        start: now.addingTimeInterval(-367 * 86_400), end: now)
+        }
+    }
+
+    /// Returns cached Air Quality (`0.1°`), refreshing on an isolated TTL, sub-cap, and 429 backoff (spec §7.2).
+    /// Failures never affect Forecast `.fresh` state.
+    public func airQuality(latitude: Double, longitude: Double,
+                           maxAge: TimeInterval = WeatherService.airQualityMaxAge,
+                           allowFetch: Bool = true, subCap: Int? = nil,
+                           now: Date = Date()) async -> AirQualitySnapshot? {
+        guard store.hasObservatoryPass else { return nil }
+        let key = AirQualityLocationKey(latitude: latitude, longitude: longitude)
+        let cached = store.airQuality(for: key)
+        if let cached, now.timeIntervalSince(cached.fetchedAt) < maxAge { return cached }
+        guard allowFetch, now >= store.airQualityBackoffUntil(),
+              store.claimAirQualityCall(now: now, subCap: subCap)
+        else { return cached }
+        do {
+            let fresh = try await provider.airQuality(latitude: key.latitude, longitude: key.longitude)
+            store.recordAirQualitySuccess()
+            if let fresh {
+                store.save(fresh, for: key)
+                return fresh
+            }
+            return cached
+        } catch WeatherError.http(let code) where code == 403 || code == 429 || code >= 500 {
+            log.error("Air quality fetch HTTP \(code, privacy: .public); backing off AQ only")
+            store.recordAirQualityFailure(now: now)
+            return cached
+        } catch WeatherError.malformed {
+            log.error("Air quality fetch returned malformed payload; backing off AQ only")
+            store.recordAirQualityFailure(now: now)
+            return cached
+        } catch {
+            log.error("Air quality fetch failed: \(String(describing: error), privacy: .private)")
+            return cached
+        }
+    }
+
+    /// On-demand `<= 14-day` historical Air Quality window for Almanac Scrub dates `>= 2022-08-04` (spec §7.2).
+    /// Returns `nil` silently for earlier dates, offline sessions, or exhausted AQ quota.
+    public func airQualityForScrub(latitude: Double, longitude: Double, date: Date,
+                                   now: Date = Date()) async -> AirQualitySnapshot? {
+        guard store.hasObservatoryPass else { return nil }
+        guard let window = AirQualityLocationKey.scrubWindow(for: date, now: now) else { return nil }
+        let key = AirQualityLocationKey(latitude: latitude, longitude: longitude)
+        if let cached = store.airQualityArchive(for: key, windowStartTag: window.startTag) {
+            return cached
+        }
+        guard now >= store.airQualityBackoffUntil(), store.claimAirQualityCall(now: now) else {
+            return nil
+        }
+        do {
+            let fresh = try await provider.airQualityArchive(latitude: key.latitude, longitude: key.longitude,
+                                                             start: window.start, end: window.end)
+            store.recordAirQualitySuccess()
+            if let fresh {
+                store.saveAirQualityArchive(fresh, for: key, windowStartTag: window.startTag)
+                return fresh
+            }
+            return nil
+        } catch WeatherError.http(let code) where code == 403 || code == 429 || code >= 500 {
+            store.recordAirQualityFailure(now: now)
+            return nil
+        } catch WeatherError.malformed {
+            store.recordAirQualityFailure(now: now)
+            return nil
+        } catch {
+            return nil
         }
     }
 

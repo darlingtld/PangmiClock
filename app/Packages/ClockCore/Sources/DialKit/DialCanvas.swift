@@ -39,6 +39,7 @@ public enum DialSpeech {
             let prop: String = switch f.weather.prop {
             case .umbrella: " with an umbrella"
             case .umbrellaInsideOut: ", startled, umbrella blown inside out"
+            case .hailShield: ", bracing under an umbrella against hail"
             case .snowDusting: " with snow on his hat"
             case .sunglasses: " in sunglasses"
             case .none: ""

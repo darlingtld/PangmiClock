@@ -74,8 +74,24 @@ struct WatchSyncTests {
             WatchSyncEnvelope.SnapshotEntry(storageName: "wx_3027_12015", snapshot: snap),
             WatchSyncEnvelope.SnapshotEntry(storageName: "wx_3568_13969", snapshot: snap),
         ]
-        let envelope = WatchSyncEnvelope(state: state, snapshots: entries, sentAt: now)
+        let aqFull = AirQualitySnapshot(
+            latitude: 37.33, longitude: -122.03, fetchedAt: now,
+            hours: (-24..<72).map { h in
+                AirQualityHour(time: now.addingTimeInterval(Double(h) * 3600),
+                               pm25: 42, pm10: 60, dust: 10, aerosolOpticalDepth: 0.35)
+            }
+        )
+        let aqTrimmed = aqFull.trimmedForWatch(now: now)
+        #expect(aqTrimmed.hours.count <= 39 && aqTrimmed.hours.count >= 35)
+        let aqEntries = [
+            WatchSyncEnvelope.AirQualityEntry(storageName: "aq_37.3_-122.0", snapshot: aqTrimmed),
+            WatchSyncEnvelope.AirQualityEntry(storageName: "aq_30.3_120.2", snapshot: aqTrimmed),
+            WatchSyncEnvelope.AirQualityEntry(storageName: "aq_35.7_139.7", snapshot: aqTrimmed),
+        ]
+
+        let envelope = WatchSyncEnvelope(state: state, snapshots: entries, airQuality: aqEntries, sentAt: now)
         #expect(envelope.snapshots.count == 2)
+        #expect(envelope.airQuality.count == 2)
 
         let context = try envelope.encodeToContext()
         let decoded = WatchSyncEnvelope.decode(from: context)

@@ -39,17 +39,31 @@ public struct WatchSyncEnvelope: Sendable, Equatable {
         }
     }
 
+    public struct AirQualityEntry: Codable, Equatable, Sendable {
+        public var storageName: String
+        public var snapshot: AirQualitySnapshot
+
+        public init(storageName: String, snapshot: AirQualitySnapshot) {
+            self.storageName = storageName
+            self.snapshot = snapshot
+        }
+    }
+
     public var version: Int
     public var state: StatePayload
     /// Up to 2 watch-trimmed snapshots (current location + active selected city), ~2–5 KB zlib total.
     public var snapshots: [SnapshotEntry]
+    /// Up to 2 watch-trimmed 36 h Air Quality slices (~1 KB zlib total; spec §8a.3).
+    public var airQuality: [AirQualityEntry]
     public var sentAt: Date
 
     public init(version: Int = Self.currentVersion, state: StatePayload,
-                snapshots: [SnapshotEntry], sentAt: Date = Date()) {
+                snapshots: [SnapshotEntry], airQuality: [AirQualityEntry] = [],
+                sentAt: Date = Date()) {
         self.version = version
         self.state = state
         self.snapshots = Array(snapshots.prefix(2))
+        self.airQuality = Array(airQuality.prefix(2))
         self.sentAt = sentAt
     }
 
@@ -60,13 +74,21 @@ public struct WatchSyncEnvelope: Sendable, Equatable {
         let rawSnapshots = try encoder.encode(Array(snapshots.prefix(2)))
         let compressed = (try? (rawSnapshots as NSData).compressed(using: .zlib) as Data) ?? rawSnapshots
         let isCompressed = compressed.count < rawSnapshots.count
-        return [
+        var dict: [String: Any] = [
             "v": version,
             "state": stateData,
             "snapshots": isCompressed ? compressed : rawSnapshots,
             "snapshotsCompressed": isCompressed,
             "sentAt": sentAt.timeIntervalSince1970,
         ]
+        if !airQuality.isEmpty {
+            let rawAQ = try encoder.encode(Array(airQuality.prefix(2)))
+            let compressedAQ = (try? (rawAQ as NSData).compressed(using: .zlib) as Data) ?? rawAQ
+            let aqIsCompressed = compressedAQ.count < rawAQ.count
+            dict["airQuality"] = aqIsCompressed ? compressedAQ : rawAQ
+            dict["airQualityCompressed"] = aqIsCompressed
+        }
+        return dict
     }
 
     /// Decodes a `WCSession` context dictionary, returning `nil` for incompatible versions or malformed payloads.
@@ -87,8 +109,19 @@ public struct WatchSyncEnvelope: Sendable, Equatable {
                 decodedSnapshots = Array(entries.prefix(2))
             }
         }
+        var decodedAQ: [AirQualityEntry] = []
+        if let aqData = context["airQuality"] as? Data {
+            let compressed = (context["airQualityCompressed"] as? Bool) ?? false
+            let jsonBytes: Data? = compressed
+                ? (try? (aqData as NSData).decompressed(using: .zlib) as Data)
+                : aqData
+            if let jsonBytes, let entries = try? decoder.decode([AirQualityEntry].self, from: jsonBytes) {
+                decodedAQ = Array(entries.prefix(2))
+            }
+        }
         let sentAt = (context["sentAt"] as? TimeInterval).map { Date(timeIntervalSince1970: $0) } ?? Date()
-        return WatchSyncEnvelope(version: version, state: state, snapshots: decodedSnapshots, sentAt: sentAt)
+        return WatchSyncEnvelope(version: version, state: state, snapshots: decodedSnapshots,
+                                 airQuality: decodedAQ, sentAt: sentAt)
     }
 
     /// Applies an incoming iPhone envelope to the watch's isolated App Group container (spec §8a.3).
@@ -115,6 +148,9 @@ public struct WatchSyncEnvelope: Sendable, Equatable {
         }
 
         for entry in snapshots {
+            store.save(entry.snapshot, storageName: entry.storageName)
+        }
+        for entry in airQuality {
             store.save(entry.snapshot, storageName: entry.storageName)
         }
 

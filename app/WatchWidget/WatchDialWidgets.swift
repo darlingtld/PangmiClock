@@ -62,6 +62,7 @@ struct WatchDialEntry: TimelineEntry {
     let cityID: String
     let place: SharedPlaces.Place?
     let snapshot: WeatherSnapshot?
+    var airQuality: AirQualitySnapshot? = nil
     let settings: SharedPlaces.Settings
     let overrides: SharedPlaces.WatchOverrides
     let hasPass: Bool
@@ -176,8 +177,11 @@ struct WatchDialProvider: AppIntentTimelineProvider {
             ? SharedPlaces.currentLocation()
             : SharedPlaces.saved().first { $0.id == chosen.id }
         let snap: WeatherSnapshot? = (hasPass && place != nil) ? store.snapshot(for: place!.locationKey) : nil
+        let aq: AirQualitySnapshot? = (hasPass && place != nil)
+            ? store.airQuality(for: AirQualityLocationKey(locationKey: place!.locationKey))
+            : nil
         return WatchDialEntry(date: date, cityID: chosen.id, place: place, snapshot: snap,
-                              settings: settings, overrides: overrides, hasPass: hasPass)
+                              airQuality: aq, settings: settings, overrides: overrides, hasPass: hasPass)
     }
 }
 
@@ -194,6 +198,7 @@ private extension WatchDialEntry {
     }
 
     var weatherSnapshot: WeatherSnapshot? { hasPass ? snapshot : nil }
+    var weatherAirQuality: AirQualitySnapshot? { hasPass ? airQuality : nil }
 
     var printing: DialPrinting? {
         DialPrinting.make(for: date, timeZone: timeZone, language: settings.language,
@@ -221,6 +226,7 @@ private extension WatchDialEntry {
             timeZone: timeZone,
             snapshot: weatherSnapshot,
             archive: nil,
+            airQuality: weatherAirQuality,
             language: settings.language,
             surface: .widgetCompact,
             ink: mono ? .monochrome : .fullColor,

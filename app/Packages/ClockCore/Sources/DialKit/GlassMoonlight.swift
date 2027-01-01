@@ -24,6 +24,7 @@ extension DialRenderer {
         default: (sky, halo) = (0.2, false)
         }
         let strength = night * moonUp * phase * sky * (1 - frame.weather.desaturation)
+            * AtmosphericOptics.transmittance(for: frame.weather)
         guard strength > 0.02 else { return }
 
         let rim = R * 0.97

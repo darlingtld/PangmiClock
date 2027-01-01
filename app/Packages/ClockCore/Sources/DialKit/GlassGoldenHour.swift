@@ -20,6 +20,7 @@ extension DialRenderer {
         default: 0.2
         }
         let strength = golden * sky * (1 - frame.weather.desaturation)
+            * max(0.25, AtmosphericOptics.transmittance(for: frame.weather))
         guard strength > 0.02 else { return }
 
         let rim = R * 0.97

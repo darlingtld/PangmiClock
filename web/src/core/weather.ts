@@ -14,22 +14,22 @@ export function weatherCategoryFromWmo(wmoCode: number): WeatherCategory {
   if (wmoCode === 2) return "partlyCloudy";
   if (wmoCode === 3) return "overcast";
   if (wmoCode === 45 || wmoCode === 48) return "mist";
-  if ((wmoCode >= 51 && wmoCode <= 55) || (wmoCode >= 61 && wmoCode <= 65) || (wmoCode >= 80 && wmoCode <= 82)) {
+  if ((wmoCode >= 51 && wmoCode <= 57) || (wmoCode >= 61 && wmoCode <= 67) || (wmoCode >= 80 && wmoCode <= 82)) {
     return "rain";
   }
-  if (
-    wmoCode === 56 ||
-    wmoCode === 57 ||
-    wmoCode === 66 ||
-    wmoCode === 67 ||
-    (wmoCode >= 71 && wmoCode <= 77) ||
-    wmoCode === 85 ||
-    wmoCode === 86
-  ) {
+  if ((wmoCode >= 71 && wmoCode <= 77) || wmoCode === 85 || wmoCode === 86) {
     return "snow";
   }
-  if (wmoCode === 95 || wmoCode === 96 || wmoCode === 99) return "storm";
+  if (wmoCode === 95 || wmoCode === 96 || wmoCode === 97 || wmoCode === 99) return "storm";
+  if (wmoCode >= 90 && wmoCode <= 99) return "storm";
+  if ((wmoCode >= 80 && wmoCode <= 89) || (wmoCode >= 50 && wmoCode <= 69)) return "rain";
+  if (wmoCode >= 70 && wmoCode <= 79) return "snow";
+  if (wmoCode >= 40 && wmoCode <= 49) return "mist";
   return "overcast";
+}
+
+export function isFreezingPrecipitationCode(wmoCode: number): boolean {
+  return wmoCode === 56 || wmoCode === 57 || wmoCode === 66 || wmoCode === 67;
 }
 
 export function weatherCategoryName(category: WeatherCategory, language: DialLanguage): string {
@@ -55,6 +55,7 @@ export interface HourWeather {
   cloudCover: number;
   pressure: number;
   windSpeed: number;
+  windGusts?: number | null;
   uvIndex: number;
   humidity: number;
 }
@@ -149,7 +150,7 @@ export function forecastMarks(snapshot: WeatherSnapshot, dateMs: number): Foreca
     if (h && h.precipitationProbability >= 30) {
       out.push({
         hoursAhead: ahead,
-        isSnow: weatherCategoryFromWmo(h.weatherCode) === "snow",
+        isSnow: weatherCategoryFromWmo(h.weatherCode) === "snow" || isFreezingPrecipitationCode(h.weatherCode),
         probability: h.precipitationProbability / 100,
       });
     }

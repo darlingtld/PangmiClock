@@ -30,6 +30,7 @@ final class WatchClockModel {
     private(set) var savedPlaces: [SharedPlaces.Place]
     private(set) var currentLocation: SharedPlaces.Place?
     private(set) var snapshot: WeatherSnapshot?
+    private(set) var airQuality: AirQualitySnapshot?
 
     /// Watch-local presentation overrides that never overwrite iPhone/iPad settings (spec §8a.3).
     var overrides: SharedPlaces.WatchOverrides {
@@ -184,6 +185,7 @@ final class WatchClockModel {
         let ink: DialInk = isLuminanceReduced ? .monochrome : .fullColor
         let motion: DialMotion = (isLuminanceReduced || lowPower || reduceMotion) ? .still : .live
         let weatherSnapshot: WeatherSnapshot? = (pass.isActive && scrubMode != .almanac) ? snapshot : nil
+        let weatherAQ: AirQualitySnapshot? = (pass.isActive && scrubMode != .almanac) ? airQuality : nil
 
         let tapEvent: KeeperTapEvent?
         if !isLuminanceReduced, let tap = keeperTapState {
@@ -206,6 +208,7 @@ final class WatchClockModel {
             timeZone: activeTimeZone,
             snapshot: weatherSnapshot,
             archive: nil,
+            airQuality: weatherAQ,
             language: settings.language,
             surface: .watch,
             ink: ink,
@@ -243,8 +246,9 @@ final class WatchClockModel {
 
     private func loadCachedSnapshot() {
         let place = activePlace
-        guard place.id != "fallback" else { snapshot = nil; return }
+        guard place.id != "fallback" else { snapshot = nil; airQuality = nil; return }
         snapshot = shared.snapshot(for: place.locationKey)
+        airQuality = shared.airQuality(for: AirQualityLocationKey(locationKey: place.locationKey))
     }
 
     /// Foreground/background refresh: resolves Watch GPS only when stale (> 15 min) or unpaired,
@@ -290,27 +294,40 @@ final class WatchClockModel {
     }
 
     private func refreshWeatherIfStale() async {
-        guard pass.isActive else { snapshot = nil; return }
+        guard pass.isActive else { snapshot = nil; airQuality = nil; return }
         let place = activePlace
         guard place.id != "fallback" else { return }
         let key = place.locationKey
         let cached = shared.snapshot(for: key)
         snapshot = cached
+        airQuality = shared.airQuality(for: AirQualityLocationKey(locationKey: key))
 
         let cacheAge = cached.map { Date().timeIntervalSince($0.fetchedAt) } ?? .infinity
         // Paired watches wait up to 90 min for iPhone WC snapshots before claiming a Watch fallback call (spec §8a.3).
         let threshold: TimeInterval = sync.isReachable ? 90 * 60 : 60 * 60
-        guard cacheAge >= threshold else { return }
-
-        let fresh = await weather.snapshot(
+        var updated = false
+        if cacheAge >= threshold, let fresh = await weather.snapshot(
             latitude: place.latitude,
             longitude: place.longitude,
             maxAge: threshold,
             reducedAccuracy: place.isReducedAccuracy == true,
             travelCooldown: place.id == nil ? WeatherService.travelFetchCooldown : 0
-        )
-        if let fresh {
+        ) {
             snapshot = fresh
+            updated = true
+        }
+        // Paired watches consume the synced 36 h AQ slice; unpaired watches may fetch at 360-min TTL (<= 2/day; spec §8a.3).
+        if !sync.isReachable, let freshAQ = await weather.airQuality(
+            latitude: place.latitude,
+            longitude: place.longitude,
+            maxAge: WeatherService.airQualityFallbackMaxAge,
+            allowFetch: true,
+            subCap: SharedStore.watchAirQualityDailySubCap
+        ) {
+            if freshAQ != airQuality { updated = true }
+            airQuality = freshAQ
+        }
+        if updated {
             WidgetCenter.shared.reloadAllTimelines()
         }
     }

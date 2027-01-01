@@ -118,6 +118,7 @@ public struct DialFrame: Sendable {
     /// `archive` supplies recorded weather past the forecast window.
     public static func make(at date: Date, now: Date? = nil, observer: Observer, timeZone: TimeZone,
                             snapshot: WeatherSnapshot?, archive: WeatherSnapshot? = nil,
+                            airQuality: AirQualitySnapshot? = nil,
                             language: DialLanguage, surface: DialSurface, ink: DialInk = .fullColor,
                             alwaysDark: Bool = false, strictBeijingTime: Bool = false,
                             ambientPhase: Double = 0, isPreview: Bool = false, beat: Double = 8,
@@ -136,11 +137,13 @@ public struct DialFrame: Sendable {
         case .auto: HandStyleDirector.style(at: date, timeZone: timeZone, cadence: handRotationCadence)
         case .fixed(let s): s
         }
+        let sky = EphemerisEngine.sky(at: date, observer: observer)
         return DialFrame(
             date: date,
             timeZone: timeZone,
-            sky: EphemerisEngine.sky(at: date, observer: observer),
-            weather: WeatherFace(snapshot: snapshot, archive: archive, at: date, now: now ?? date),
+            sky: sky,
+            weather: WeatherFace(snapshot: snapshot, archive: archive, airQuality: airQuality,
+                                 at: date, now: now ?? date, isDaylight: sky.sunAltitude > -0.833),
             printing: DialPrinting.make(for: date, timeZone: timeZone, language: language,
                                         strictBeijingTime: strictBeijingTime),
             seconds: (rawSeconds * beat).rounded(.down) / beat,

@@ -21,6 +21,8 @@ struct HandPainter {
     var detailScale: CGFloat = 1
     /// Compact widgets extend the hour tip to 0.60R so it stays unobstructed past the enlarged Carriage.
     var compact: Bool = false
+    /// Structured modifiers for subtle ice/sand counterweight highlights (spec §2.3).
+    var atmosphere: AtmosphericProfile = .neutral
 
     enum Kind { case hour, minute }
 
@@ -280,7 +282,7 @@ struct HandPainter {
     // MARK: Second hand: style-matched shaft, weather counterweight
 
     func accent(_ category: WeatherCategory?) -> Color {
-        switch category {
+        let base: Color = switch category {
         case .clear: DialTheme.gold
         case .partlyCloudy, .overcast: theme.isDark ? Color(hex: 0xBCC7D6) : Color(hex: 0x6A7688)
         case .mist: theme.isDark ? Color(hex: 0xA6B6C9) : Color(hex: 0x7E8D9E)
@@ -289,6 +291,12 @@ struct HandPainter {
         case .storm: DialTheme.vermilion
         case nil: theme.isDark ? Color(hex: 0xB8C4D4) : Color(hex: 0x4E5B6E)
         }
+        // Subtle matte sand-gold tint on clear/cloudy heavy dust without inventing a new icon (spec §2.3).
+        if atmosphere.airQuality.dustTier == .heavy,
+           category == .clear || category == .partlyCloudy || category == .overcast {
+            return base.blended(with: Color(hex: 0xC8A05A), by: 0.45)
+        }
+        return base
     }
 
     func drawSecond(_ ctx: inout GraphicsContext, deg: Double, center: CGPoint) {
@@ -376,6 +384,9 @@ struct HandPainter {
             drop.addCurve(to: CGPoint(x: 0, y: cy - cr * 1.35), control1: CGPoint(x: -cr * 1.1, y: cy + cr * 0.95),
                           control2: CGPoint(x: -cr * 1.05, y: cy - cr * 0.1))
             c.fill(drop, with: .color(color))
+            if atmosphere.precipitation.phase == .freezingRain {
+                c.fill(circle(cr * 0.34), with: .color(Color(hex: 0xEBF8FF).opacity(0.95)))
+            }
         case .snow:
             var crystal = Path()
             for k in 0..<3 {
@@ -391,6 +402,9 @@ struct HandPainter {
                            CGPoint(x: cr * 0.78, y: cy + cr * 0.1), CGPoint(x: -cr * 0.12, y: cy + cr * 0.1)])
             bolt.closeSubpath()
             c.fill(bolt, with: .color(color))
+            if atmosphere.precipitation.phase == .hail {
+                c.fill(circle(cr * 0.30), with: .color(Color(hex: 0xEBF8FF).opacity(0.95)))
+            }
         case nil:
             c.fill(circle(cr * 0.7), with: .color(color))
         }

@@ -142,10 +142,17 @@ public enum MinuteMoverDirector {
         let sunLow: Bool
         let offline: Bool
         let category: WeatherCategory?
-        let feelsCold: Bool
+        let feelsCoolButterfly: Bool
+        let feelsFrogCold: Bool
         let feelsFreezing: Bool
         let windMid: Bool
         let windHigh: Bool
+        let windyPlus: Bool
+        let severe: Bool
+        let clearSky: Bool
+        let dry: Bool
+        let dustAny: Bool
+        let dustHeavy: Bool
         let moonExtreme: Bool
         let season: DialSeason
         let hasFestival: Bool
@@ -169,9 +176,17 @@ public enum MinuteMoverDirector {
         let night = frame.isNight
         let wx = frame.weather
         let offline = wx.freshness == .unavailable
+        let atm = wx.atmosphere
         let cat = offline ? nil : wx.category
         let feels = offline ? nil : wx.feelsLike
         let wind = offline ? 0.0 : (wx.windSpeed ?? 0.0)
+        let windyPlus = !offline && atm.isWindyOrStronger
+        let severe = !offline && atm.isSevereHazard(category: cat)
+        let clearSky = offline || atm.isClearSkyVisibility(category: cat)
+        let dry = offline || (atm.precipitation.phase == .none && cat != .rain && cat != .snow && cat != .storm)
+        let dustAny = !offline && atm.airQuality.dustTier != nil
+        let dustHeavy = !offline && atm.airQuality.dustTier == .heavy
+        let hail = !offline && atm.precipitation.phase == .hail
         let isQuarter = ((minuteOfHour % 15) + 15) % 15 == 0
 
         var out: [(MinuteHandMover, Double)] = []
@@ -180,27 +195,29 @@ public enum MinuteMoverDirector {
         for mover in MinuteHandMover.allCases {
             switch mover {
             case .sparrow:
-                guard !night else { continue }
+                guard !night, !severe else { continue }
                 let clearish = cat == .clear || cat == .partlyCloudy
                 out.append((mover, clearish ? 2.2 : 1.0))
 
             case .owl:
-                guard night else { continue }
+                guard night, !severe else { continue }
                 out.append((mover, cat == .clear ? 2.4 : 1.0))
 
             case .flyingSquirrel:
-                guard night else { continue }
+                guard night, !severe else { continue }
                 out.append((mover, (season == .autumn || season == .winter) ? 2.4 : 1.0))
 
             case .origamiCrane:
+                guard !severe else { continue }
                 out.append((mover, hasFestival ? 2.6 : 1.0))
 
             case .monarchButterfly:
-                guard !night, cat != .snow, cat != .storm else { continue }
+                let sunnySky = offline || cat == .clear || cat == .partlyCloudy
+                guard !night, sunnySky, dry, (feels ?? 18) >= 12, !windyPlus, !dustAny else { continue }
                 out.append((mover, (season == .spring || season == .summer) ? 2.8 : 1.0))
 
             case .treeFrog:
-                guard cat != .snow, (feels ?? 15) >= 2 else { continue }
+                guard cat != .snow, cat != .storm, !hail, !dustHeavy, (feels ?? 15) >= 4 else { continue }
                 let wet = cat == .rain || cat == .mist || season == .summer
                 out.append((mover, wet ? 3.0 : 1.0))
 
@@ -223,24 +240,24 @@ public enum MinuteMoverDirector {
                 out.append((mover, w))
 
             case .starSpark:
-                guard night, cat != .rain, cat != .snow else { continue }
+                guard night, clearSky else { continue }
                 let moonBoost = frame.sky.moonIllumination >= 0.9 || frame.sky.moonIllumination <= 0.1
                 out.append((mover, (cat == .clear || moonBoost) ? 2.8 : 1.0))
 
             case .dandelionSeed:
-                guard frame.sky.sunAltitude > -6, cat != .rain, cat != .snow else { continue }
+                guard frame.sky.sunAltitude > -6, dry, !dustHeavy, cat != .snow, cat != .storm else { continue }
                 let boost = wind >= 12 || season == .spring || season == .summer
                 out.append((mover, boost ? 2.6 : 1.0))
 
             case .seasonalSwirl:
-                let boost = wind >= 15 || cat == .storm
+                let boost = wind >= 15 || cat == .storm || severe
                 out.append((mover, boost ? 2.8 : 1.0))
 
             case .watchmakerMallet:
                 out.append((mover, isQuarter ? 4.5 : 0.7))
             }
         }
-        return out.isEmpty ? [(.origamiCrane, 1.0)] : out
+        return out.isEmpty ? [(.watchmakerMallet, 1.0)] : out
     }
 
     /// Deterministically resolves the mover assigned to `targetEpochMinute` with a 3-minute anti-repeat cooldown.
@@ -251,6 +268,8 @@ public enum MinuteMoverDirector {
         let offline = wx.freshness == .unavailable
         let feels = offline ? nil : wx.feelsLike
         let wind = offline ? 0.0 : (wx.windSpeed ?? 0.0)
+        let atm = wx.atmosphere
+        let cat = offline ? nil : wx.category
         let cacheKey = MoverCacheKey(
             targetEpochMinute: targetEpochMinute,
             seed: frame.castSeed,
@@ -258,11 +277,18 @@ public enum MinuteMoverDirector {
             night: frame.isNight,
             sunLow: frame.sky.sunAltitude <= -6,
             offline: offline,
-            category: offline ? nil : wx.category,
-            feelsCold: (feels ?? 15) < 2,
+            category: cat,
+            feelsCoolButterfly: (feels ?? 18) < 12,
+            feelsFrogCold: (feels ?? 15) < 4,
             feelsFreezing: (feels ?? 15) <= 2,
             windMid: wind >= 12,
             windHigh: wind >= 15,
+            windyPlus: !offline && atm.isWindyOrStronger,
+            severe: !offline && atm.isSevereHazard(category: cat),
+            clearSky: offline || atm.isClearSkyVisibility(category: cat),
+            dry: offline || (atm.precipitation.phase == .none && cat != .rain && cat != .snow && cat != .storm),
+            dustAny: !offline && atm.airQuality.dustTier != nil,
+            dustHeavy: !offline && atm.airQuality.dustTier == .heavy,
             moonExtreme: frame.sky.moonIllumination >= 0.9 || frame.sky.moonIllumination <= 0.1,
             season: season,
             hasFestival: hasFestival,

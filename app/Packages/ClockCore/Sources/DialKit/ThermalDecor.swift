@@ -46,7 +46,8 @@ extension DialRenderer {
 
     // MARK: Plate
 
-    /// The plate cools to ice blue in the cold and warms to sun-baked apricot in the heat, day and night.
+    /// The plate cools to ice blue in the cold, warms to apricot in the heat, and shifts subtly for haze/dust.
+    /// When thermal heat and dust coincide, the warm blend caps via `max(heatMix, dustMix)` instead of stacking (spec §2.2a, §3.1).
     func plateColors(_ look: ThermalLook) -> (Color, Color) {
         var top = theme.plateTop, bottom = theme.plateBottom
         if look.frost > 0 {
@@ -55,11 +56,30 @@ extension DialRenderer {
             top = top.blended(with: a, by: min(1, look.frost * 0.6 * tintStrength))
             bottom = bottom.blended(with: b, by: min(1, look.frost * 0.6 * tintStrength))
         }
-        if look.heat > 0 {
-            let (a, b) = theme.isDark ? (Color(hex: 0x2E1D15), Color(hex: 0x1E130D))
-                                      : (Color(hex: 0xF8DAB0), Color(hex: 0xF0C08E))
-            top = top.blended(with: a, by: min(1, look.heat * 0.55 * tintStrength))
-            bottom = bottom.blended(with: b, by: min(1, look.heat * 0.55 * tintStrength))
+
+        let heatMix = look.heat > 0 ? min(1, look.heat * 0.55 * tintStrength) : 0
+        let aqTint = AtmosphericOptics.plateTint(for: frame.weather)
+
+        if let aqTint, aqTint.kind == .dust {
+            let (a, b) = theme.isDark ? (Color(hex: 0x221A12), Color(hex: 0x18120C))
+                                      : (Color(hex: 0xDFC396), Color(hex: 0xD2B180))
+            let capped = min(0.55, max(heatMix, aqTint.mix * tintStrength))
+            top = top.blended(with: a, by: capped)
+            bottom = bottom.blended(with: b, by: capped)
+        } else {
+            if heatMix > 0 {
+                let (a, b) = theme.isDark ? (Color(hex: 0x2E1D15), Color(hex: 0x1E130D))
+                                          : (Color(hex: 0xF8DAB0), Color(hex: 0xF0C08E))
+                top = top.blended(with: a, by: heatMix)
+                bottom = bottom.blended(with: b, by: heatMix)
+            }
+            if let aqTint, aqTint.kind == .haze {
+                let (a, b) = theme.isDark ? (Color(hex: 0x161A22), Color(hex: 0x10131A))
+                                          : (Color(hex: 0xD5D0C5), Color(hex: 0xC7C2B6))
+                let hazeMix = min(0.38, aqTint.mix * tintStrength)
+                top = top.blended(with: a, by: hazeMix)
+                bottom = bottom.blended(with: b, by: hazeMix)
+            }
         }
         return (top, bottom)
     }
